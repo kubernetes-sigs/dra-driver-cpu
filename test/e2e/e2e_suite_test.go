@@ -211,22 +211,45 @@ func getTesterPodCPUAllocation(cs kubernetes.Interface, ctx context.Context, pod
 func getTesterContainerCPUAllocation(cs kubernetes.Interface, ctx context.Context, pod *v1.Pod, containerName string) CPUAllocation {
 	ginkgo.GinkgoHelper()
 
+	alloc, err := readTesterContainerCPUAllocation(ctx, cs, pod, containerName)
+	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read the CPU allocation of %s/%s/%s", pod.Namespace, pod.Name, containerName)
+	return alloc
+}
+
+// readTesterContainerCPUAllocation reads the CPU allocation a tester container
+// reports. It returns errors instead of failing the spec, so callers can poll it
+// from an Eventually block.
+func readTesterContainerCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, containerName string) (CPUAllocation, error) {
 	data, err := e2epod.GetLogsForContainer(ctx, cs, pod.Namespace, pod.Name, containerName)
-	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot get logs for %s/%s/%s", pod.Namespace, pod.Name, containerName)
+	if err != nil {
+		return CPUAllocation{}, fmt.Errorf("get logs for %s/%s/%s: %w", pod.Namespace, pod.Name, containerName, err)
+	}
 
 	testerInfo := discovery.DRACPUTester{}
-	gomega.Expect(unmarshalLatestReport(data, &testerInfo)).To(gomega.Succeed(), "cannot unmarshal tester report from logs")
+	if err := unmarshalLatestReport(data, &testerInfo); err != nil {
+		return CPUAllocation{}, fmt.Errorf("read the tester report of %s/%s/%s: %w", pod.Namespace, pod.Name, containerName, err)
+	}
 
 	ret := CPUAllocation{}
 	ret.CPUAssigned, err = cpuset.Parse(testerInfo.Allocation.CPUs)
-	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse assigned cpuset: %q", testerInfo.Allocation.CPUs)
-	ret.CPUAffinity, err = cpuset.Parse(testerInfo.Runtimeinfo.CPUAffinity)
-	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse affinity cpuset: %q", testerInfo.Runtimeinfo.CPUAffinity)
-	ret.CPUReported, err = testerInfo.Runtimeinfo.Environ.AssignedCPUSet()
-	if !errors.Is(err, discovery.ErrNotFound) { // no exclusive claims reports NotFound
-		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse assigned cpuset env var")
+	if err != nil {
+		return CPUAllocation{}, fmt.Errorf("parse the assigned cpuset %q of %s/%s/%s: %w", testerInfo.Allocation.CPUs, pod.Namespace, pod.Name, containerName, err)
 	}
-	return ret
+	ret.CPUAffinity, err = cpuset.Parse(testerInfo.Runtimeinfo.CPUAffinity)
+	if err != nil {
+		return CPUAllocation{}, fmt.Errorf("parse the affinity cpuset %q of %s/%s/%s: %w", testerInfo.Runtimeinfo.CPUAffinity, pod.Namespace, pod.Name, containerName, err)
+	}
+	ret.CPUReported, err = testerInfo.Runtimeinfo.Environ.AssignedCPUSet()
+	if err != nil && !errors.Is(err, discovery.ErrNotFound) { // no exclusive claims reports NotFound
+		return CPUAllocation{}, fmt.Errorf("parse the assigned cpuset environment variable of %s/%s/%s: %w", pod.Namespace, pod.Name, containerName, err)
+	}
+	return ret, nil
+}
+
+// readTesterPodCPUAllocation reads the CPU allocation reported by the first
+// container of the tester pod.
+func readTesterPodCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod) (CPUAllocation, error) {
+	return readTesterContainerCPUAllocation(ctx, cs, pod, pod.Spec.Containers[0].Name)
 }
 
 func observeAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod) func() cpuset.CPUSet {

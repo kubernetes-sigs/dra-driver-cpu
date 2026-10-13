@@ -59,3 +59,15 @@ The two components in detail:
   - It dynamically updates the shared pool cpuset for all shared containers whenever guaranteed allocations change (containers are created or removed).
   - When a claim is unprepared, its CPUs return to the shared pool at once, but running shared containers keep the narrower cpuset until their next container creation or driver restart. On runtimes known to support it, or when [`forceImmediateSharedCPUReclaim`](configuration.md#driver-configuration) is `true`, the driver widens them immediately through an unsolicited NRI update.
   - On restart, the NRI plugin can synchronize its state by inspecting existing containers and their environment variables to rebuild the current CPU allocations.
+
+## Surviving node reboots, restarts and pod recreation
+
+A restart of the node, of the kubelet or of the driver affects a running workload differently.
+
+- **A node reboot brings the workload back on its own.** The pods come back without recreating the workload or the claim, with the same number of exclusive CPUs. The concrete CPUs are not guaranteed to be the same as before the reboot.
+
+- **Restarting only the kubelet does not disturb the containers.** They keep running and keep their CPUs.
+
+- **Restarting only the driver is transparent to the workloads.** A DaemonSet rollout neither recreates containers nor changes their CPUs. If the driver cannot recover its state at startup, it refuses to start instead of guessing which CPUs are in use.
+
+- **Deleting and recreating a pod releases and re-acquires the claim.** Deleting the pod frees the CPUs, and creating a pod again against the same `ResourceClaim` allocates them again. The same CPUs are normally selected when the idle CPU pool is unchanged, but exact reuse is not guaranteed when that pool differs.
