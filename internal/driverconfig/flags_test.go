@@ -22,28 +22,26 @@ import (
 	"testing"
 )
 
-// TestFlagToJSONKey_CoversAllFlags: every AddFlags flag has a flagToJSONKey entry.
+// TestFlagToJSONKey_CoversAllFlags: every FromFlags flag has a flagToJSONKey entry.
 func TestFlagToJSONKey_CoversAllFlags(t *testing.T) {
-	cfg := Config{}
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
-	cfg.AddFlags(fs)
+	FromFlags(fs)
 
 	fs.VisitAll(func(f *flag.Flag) {
 		if _, ok := flagToJSONKey[f.Name]; !ok {
-			t.Errorf("flag %q is registered via AddFlags but missing from flagToJSONKey", f.Name)
+			t.Errorf("flag %q is registered via FromFlags but missing from flagToJSONKey", f.Name)
 		}
 	})
 }
 
 // TestFlagToJSONKey_NoStaleEntries: every flagToJSONKey entry maps to a real flag.
 func TestFlagToJSONKey_NoStaleEntries(t *testing.T) {
-	cfg := Config{}
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
-	cfg.AddFlags(fs)
+	FromFlags(fs)
 
 	for flagName := range flagToJSONKey {
 		if fs.Lookup(flagName) == nil {
-			t.Errorf("flagToJSONKey has entry %q but AddFlags does not register this flag", flagName)
+			t.Errorf("flagToJSONKey has entry %q but FromFlags does not register this flag", flagName)
 		}
 	}
 }
