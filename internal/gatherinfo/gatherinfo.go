@@ -326,20 +326,39 @@ func knownConfigArgs(fs *flag.FlagSet, args []string) []string {
 		if arg == "--" {
 			break
 		}
-		name, hasValue, ok := splitFlag(arg)
-		if !ok || fs.Lookup(name) == nil {
+		name, hasValue, isFlag := splitFlag(arg)
+		if !isFlag {
+			continue
+		}
+		f := fs.Lookup(name)
+		if f == nil {
+			// Skip an unknown flag's separate value (e.g. "--v 4") unless
+			// the next token starts a new flag.
 			if !hasValue && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
 				i++
 			}
 			continue
 		}
 		out = append(out, arg)
-		if !hasValue && i+1 < len(args) {
+		if !hasValue && !isBoolFlag(f) && i+1 < len(args) {
 			out = append(out, args[i+1])
 			i++
 		}
 	}
 	return out
+}
+
+// boolFlag mirrors the unexported interface checked by Go's flag package to
+// identify boolean flags that do not take a separate command-line argument.
+type boolFlag interface {
+	IsBoolFlag() bool
+}
+
+func isBoolFlag(f *flag.Flag) bool {
+	if bf, ok := f.Value.(boolFlag); ok {
+		return bf.IsBoolFlag()
+	}
+	return false
 }
 
 func splitFlag(arg string) (name string, hasValue bool, ok bool) {
