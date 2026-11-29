@@ -1327,6 +1327,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Pool:             testNodeName,
 						Device:           "cpudevsocket000",
 						Request:          "req-0",
+						ShareID:          new(types.UID("share-socket-0")),
 						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 					{
@@ -1334,6 +1335,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Pool:             testNodeName,
 						Device:           "cpudevsocket000",
 						Request:          "req-1",
+						ShareID:          new(types.UID("share-socket-1")),
 						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 				}),
@@ -1352,6 +1354,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Pool:             testNodeName,
 						Device:           "cpudevnuma000",
 						Request:          "req-0",
+						ShareID:          new(types.UID("share-numa-0")),
 						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 					{
@@ -1359,6 +1362,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Pool:             testNodeName,
 						Device:           "cpudevnuma000",
 						Request:          "req-1",
+						ShareID:          new(types.UID("share-numa-1")),
 						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 				}),
@@ -1518,6 +1522,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 							expectedPreparedDevices = append(expectedPreparedDevices, kubeletplugin.Device{
 								PoolName:     res.Pool,
 								DeviceName:   res.Device,
+								ShareID:      res.ShareID,
 								CDIDeviceIDs: []string{cdiQualifiedName},
 								Requests:     []string{res.Request},
 								Metadata:     expectedGroupMetadata(tc.groupBy, tc.cpuInfos, tc.reservedCPUs, res.Device, smtEnabled, allocatedCPUs, tc.exposeExtAttrs),
@@ -1568,7 +1573,19 @@ func lessPreparedDevice(a, b kubeletplugin.Device) bool {
 	if a.DeviceName != b.DeviceName {
 		return a.DeviceName < b.DeviceName
 	}
-	return strings.Join(a.Requests, "\x00") < strings.Join(b.Requests, "\x00")
+	aReqs := strings.Join(a.Requests, "\x00")
+	bReqs := strings.Join(b.Requests, "\x00")
+	if aReqs != bReqs {
+		return aReqs < bReqs
+	}
+	var aShare, bShare types.UID
+	if a.ShareID != nil {
+		aShare = *a.ShareID
+	}
+	if b.ShareID != nil {
+		bShare = *b.ShareID
+	}
+	return aShare < bShare
 }
 
 func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T) {

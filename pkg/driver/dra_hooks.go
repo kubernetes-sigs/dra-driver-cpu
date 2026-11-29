@@ -355,6 +355,7 @@ func (cp *CPUDriver) prepareDevices(logger logr.Logger, claim *resourceapi.Resou
 		preparedDevice := kubeletplugin.Device{
 			PoolName:     allocResult.Pool,
 			DeviceName:   allocResult.Device,
+			ShareID:      allocResult.ShareID,
 			CDIDeviceIDs: []string{qualifiedName},
 		}
 		if allocResult.Request != "" {
