@@ -130,6 +130,22 @@ on - is configured through other Helm values, not through this file.
   of the kubelet's `kubeReserved` and `systemReserved` settings, so that the kubelet
   subtracts the right number of CPUs from `Node.Status.Allocatable`.
 
+`sharedOnlyCPUs` (string)
+
+- CPUs kept for the containers without a claim, given as a cpuset, e.g. `"0-1"`. The driver
+  excludes them from the `ResourceSlice` and never allocates them to claims, so the
+  containers without a claim always have at least these CPUs (plus any unallocated CPUs
+  from the `ResourceSlice`) and exclusive claims cannot exhaust the shared pool.
+- `sharedOnlyCPUs` may overlap `reservedCPUs`. Containers without a claim then run on the
+  overlapping CPUs.
+- All the CPUs must be online, otherwise the driver refuses to start.
+- Changing `sharedOnlyCPUs` is recommended on a drained node. The driver refuses to start
+  when a claim it restores holds a CPU that became shared-only.
+- The driver does not check `Node.Status.Allocatable`. With
+  `publishNodeAllocatableResourceMapping: true`, the scheduler counts claimed CPUs against
+  node allocatable `cpu`; without it, size claims so that claimed CPUs plus the requests of
+  the other containers fit the node.
+
 `hostnameOverride` (string, deprecated)
 
 - The Helm chart refuses it.

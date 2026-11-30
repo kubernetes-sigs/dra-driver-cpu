@@ -32,6 +32,7 @@ type Config struct {
 	HostnameOverride string `json:"hostnameOverride,omitempty"`
 	BindAddress      string `json:"bindAddress,omitempty"`
 	ReservedCPUs     string `json:"reservedCPUs,omitempty"`
+	SharedOnlyCPUs   string `json:"sharedOnlyCPUs,omitempty"`
 	CPUDeviceMode    string `json:"cpuDeviceMode,omitempty"`
 	GroupBy          string `json:"groupBy,omitempty"`
 	ExposePCIeRoots  bool   `json:"exposePCIeRoots,omitempty"`
@@ -63,6 +64,7 @@ func (c Config) LogValues() []any {
 		"cpuDeviceMode", c.CPUDeviceMode,
 		"groupBy", c.GroupBy,
 		"reservedCPUs", c.ReservedCPUs,
+		"sharedOnlyCPUs", c.SharedOnlyCPUs,
 		"hostnameOverride", c.HostnameOverride,
 		"exposePCIeRoots", c.ExposePCIeRoots,
 		"sysfsOverlay", c.SysFSOverlay,
@@ -81,6 +83,7 @@ type dumpConfig struct {
 	HostnameOverride                      string `json:"hostnameOverride"`
 	BindAddress                           string `json:"bindAddress"`
 	ReservedCPUs                          string `json:"reservedCPUs"`
+	SharedOnlyCPUs                        string `json:"sharedOnlyCPUs"`
 	CPUDeviceMode                         string `json:"cpuDeviceMode"`
 	GroupBy                               string `json:"groupBy"`
 	ExposePCIeRoots                       bool   `json:"exposePCIeRoots"`
@@ -101,6 +104,7 @@ func (c Config) Dump() string {
 		HostnameOverride:                      c.HostnameOverride,
 		BindAddress:                           c.BindAddress,
 		ReservedCPUs:                          c.ReservedCPUs,
+		SharedOnlyCPUs:                        c.SharedOnlyCPUs,
 		CPUDeviceMode:                         c.CPUDeviceMode,
 		GroupBy:                               c.GroupBy,
 		ExposePCIeRoots:                       c.ExposePCIeRoots,
