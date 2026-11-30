@@ -288,6 +288,9 @@
         "reservedCPUs": {
           "type": "string"
         },
+        "sharedOnlyCPUs": {
+          "type": "string"
+        },
         "sysfsOverlay": {
           "type": "string"
         }
