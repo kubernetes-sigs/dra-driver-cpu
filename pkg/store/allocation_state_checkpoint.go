@@ -166,7 +166,7 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 			return false, fmt.Errorf("restoring claim %q: CPUs are empty", claimIdent)
 		}
 		// reserved CPU can change across driver restarts. We intentionally allow this change, logging only.
-		// Therefore, we can "just" validate is that all the claims are against CPUs in the available (all - reserved) set.
+		// Therefore, we can "just" validate is that all the claims are against CPUs in the available (all - reserved - shared-only) set.
 		if !cpus.IsSubsetOf(s.availableCPUs) {
 			return false, fmt.Errorf("restoring claim %q: CPUs outside the available set: %s", claimIdent, claimData.CPUs)
 		}

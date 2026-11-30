@@ -331,6 +331,7 @@ type AllocationState struct {
 	availableCPUs            cpuset.CPUSet
 	reservedCPUs             cpuset.CPUSet
 	preparedCPUs             cpuset.CPUSet
+	sharedOnlyCPUs           cpuset.CPUSet
 	resourceClaimAllocations map[types.UID]claimAllocation
 	topologyFingerprint      string
 	intraPodSharingAllowed   bool
@@ -338,8 +339,10 @@ type AllocationState struct {
 
 // AllocationStateConfig configures an AllocationState.
 type AllocationStateConfig struct {
-	NodeName               string
-	ReservedCPUs           cpuset.CPUSet
+	NodeName     string
+	ReservedCPUs cpuset.CPUSet
+	// SharedOnlyCPUs are never claimed and always belong to the shared pool.
+	SharedOnlyCPUs         cpuset.CPUSet
 	IntraPodSharingAllowed bool
 }
 
@@ -359,13 +362,15 @@ func NewAllocationState(cpuTopology *cpuinfo.CPUTopology, config AllocationState
 	}
 	allCPUsSet := cpuset.New(cpuIDs...)
 	reservedCPUs := config.ReservedCPUs.Clone()
-	availableCPUs := allCPUsSet.Difference(reservedCPUs)
+	sharedOnlyCPUs := config.SharedOnlyCPUs.Clone()
+	availableCPUs := allCPUsSet.Difference(reservedCPUs).Difference(sharedOnlyCPUs)
 
 	return &AllocationState{
 		nodeName:                 config.NodeName,
 		availableCPUs:            availableCPUs,
 		reservedCPUs:             reservedCPUs,
 		preparedCPUs:             cpuset.New(),
+		sharedOnlyCPUs:           sharedOnlyCPUs,
 		resourceClaimAllocations: make(map[types.UID]claimAllocation),
 		topologyFingerprint:      MakeTopologyFingerprint(*cpuTopology),
 		intraPodSharingAllowed:   config.IntraPodSharingAllowed,
@@ -402,11 +407,10 @@ func (s *AllocationState) Reserve(logger logr.Logger, checkpointMgr checkpoint.M
 		}
 		return nil
 	}
-	sharedCPUs := s.availableCPUs.Difference(s.preparedCPUs)
-	if !cpus.IsSubsetOf(sharedCPUs) {
+	if !cpus.IsSubsetOf(s.availableLocked()) {
 		return fmt.Errorf("claim %q has overlapping CPU assignment %q", claim.UID, cpus.String())
 	}
-	if hasSharedContainers && sharedCPUs.Difference(cpus).IsEmpty() {
+	if hasSharedContainers && s.sharedLocked().Difference(cpus).IsEmpty() {
 		return fmt.Errorf("claim %q would exhaust the shared CPU pool while shared containers are running", claim.UID)
 	}
 	candidate := s.cloneLocked()
@@ -545,11 +549,26 @@ func (s *AllocationState) IsOwner(podUID types.UID, containerName string, req Cl
 	return true
 }
 
+// GetAvailableCPUs returns the CPUs exclusive claims can still be prepared on.
+func (s *AllocationState) GetAvailableCPUs() cpuset.CPUSet {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.availableLocked()
+}
+
 // GetSharedCPUs returns CPUs available to shared containers.
 func (s *AllocationState) GetSharedCPUs() cpuset.CPUSet {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.sharedLocked()
+}
+
+func (s *AllocationState) availableLocked() cpuset.CPUSet {
 	return s.availableCPUs.Difference(s.preparedCPUs)
+}
+
+func (s *AllocationState) sharedLocked() cpuset.CPUSet {
+	return s.availableLocked().Union(s.sharedOnlyCPUs)
 }
 
 // GetResourceClaimAllocation returns the cpuset for a given resource claim.
@@ -595,7 +614,7 @@ func (s *AllocationState) Snapshot() AllocationSnapshot {
 	defer s.mu.RUnlock()
 	return AllocationSnapshot{
 		AllocatedCPUs:        s.preparedCPUs.Size(),
-		AvailableCPUs:        s.availableCPUs.Difference(s.preparedCPUs).Size(),
+		AvailableCPUs:        s.availableLocked().Size(),
 		ReservedCPUs:         s.reservedCPUs.Size(),
 		ActiveResourceClaims: len(s.resourceClaimAllocations),
 	}
@@ -614,6 +633,7 @@ func (s *AllocationState) cloneEmptyLocked() *AllocationState {
 		availableCPUs:            s.availableCPUs.Clone(),
 		reservedCPUs:             s.reservedCPUs.Clone(),
 		preparedCPUs:             cpuset.New(),
+		sharedOnlyCPUs:           s.sharedOnlyCPUs.Clone(),
 		resourceClaimAllocations: make(map[types.UID]claimAllocation),
 		topologyFingerprint:      s.topologyFingerprint,
 		intraPodSharingAllowed:   s.intraPodSharingAllowed,
@@ -631,6 +651,7 @@ func (s *AllocationState) cloneLocked() *AllocationState {
 		availableCPUs:            s.availableCPUs.Clone(),
 		reservedCPUs:             s.reservedCPUs.Clone(),
 		preparedCPUs:             s.preparedCPUs.Clone(),
+		sharedOnlyCPUs:           s.sharedOnlyCPUs.Clone(),
 		resourceClaimAllocations: allocations,
 		topologyFingerprint:      s.topologyFingerprint,
 		intraPodSharingAllowed:   s.intraPodSharingAllowed,

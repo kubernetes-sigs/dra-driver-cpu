@@ -209,6 +209,7 @@ type Config struct {
 	DriverName       string
 	NodeName         string
 	ReservedCPUs     cpuset.CPUSet
+	SharedOnlyCPUs   cpuset.CPUSet
 	CPUDeviceMode    string
 	CPUDeviceGroupBy string
 	Allocator        string
@@ -301,6 +302,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	plugin.allocationState = store.NewAllocationState(topo, store.AllocationStateConfig{
 		NodeName:               config.NodeName,
 		ReservedCPUs:           config.ReservedCPUs,
+		SharedOnlyCPUs:         config.SharedOnlyCPUs,
 		IntraPodSharingAllowed: config.PublishNodeAllocatableResourceMapping,
 	})
 	// Fail closed: a checkpoint we cannot trust must not be replaced by guesses from the runtime env.
