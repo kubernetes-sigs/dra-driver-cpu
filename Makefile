@@ -126,6 +126,8 @@ DRACPU_E2E_ALLOCATOR ?= cpumanager
 # forceImmediateSharedCPUReclaim driverConfig option. Only safe on a runtime whose
 # NRI adaptation includes containerd/nri#301; see docs/user/configuration.md.
 DRACPU_E2E_FORCE_IMMEDIATE_SHARED_CPU_RECLAIM ?= false
+# CPUs ci-kind-setup deploys as the sharedOnlyCPUs driverConfig option.
+DRACPU_E2E_SHARED_ONLY_CPUS ?=
 # Extra arguments passed to golangci-lint in the lint target.
 # For example, set GOLANGCI_LINT_EXTRA_ARGS=--fix to auto-fix issues.
 GOLANGCI_LINT_EXTRA_ARGS ?=
@@ -225,7 +227,8 @@ endif
 		--set args.exposePCIeRoots=true \
 		--set driverConfig.publishNodeAllocatableResourceMapping=$(DRACPU_E2E_NODE_ALLOCATABLE_MAPPING) \
 		--set driverConfig.allocator=$(DRACPU_E2E_ALLOCATOR) \
-		--set driverConfig.forceImmediateSharedCPUReclaim=$(DRACPU_E2E_FORCE_IMMEDIATE_SHARED_CPU_RECLAIM)
+		--set driverConfig.forceImmediateSharedCPUReclaim=$(DRACPU_E2E_FORCE_IMMEDIATE_SHARED_CPU_RECLAIM) \
+		--set-string driverConfig.sharedOnlyCPUs=$(DRACPU_E2E_SHARED_ONLY_CPUS)
 	hack/ci/wait-resourcelices.sh
 
 build-test-image: ## build tests image
