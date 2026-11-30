@@ -20,19 +20,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"iter"
 	"math"
-	"net/http"
 	"os"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
+	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/portforward"
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
 	dto "github.com/prometheus/client_model/go"
@@ -43,6 +43,7 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/utils/cpuset"
 )
 
@@ -77,16 +78,20 @@ func (s allocationMetricSnapshot) String() string {
 // again when the workload stops.
 var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), func() {
 
-	var dracpuTesterImage string
-	var rootFxt *fixture.Fixture
-	var metricsFxt *fixture.Fixture
-	var targetNode *v1.Node
-	var daemonSet *appsv1.DaemonSet
-	var orgDaemonSet *appsv1.DaemonSet
-	var cfgValues driverConfigValues
-	var claimSpec resourcev1.ResourceClaimSpec
-	var rawMetrics string
-	var allocBaseline allocationMetricSnapshot
+	var (
+		dracpuTesterImage string
+		rootFxt           *fixture.Fixture
+		metricsFxt        *fixture.Fixture
+		targetNode        *v1.Node
+		daemonSet         *appsv1.DaemonSet
+		orgDaemonSet      *appsv1.DaemonSet
+		cfgValues         driverConfigValues
+		claimSpec         resourcev1.ResourceClaimSpec
+		portForwardConfig *rest.Config
+		metricsURL        string
+		rawMetrics        string
+		allocBaseline     allocationMetricSnapshot
+	)
 
 	ginkgo.BeforeEach(func(ctx context.Context) {
 		dracpuTesterImage = os.Getenv("DRACPU_E2E_TEST_IMAGE")
@@ -131,7 +136,10 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			claimSpec = makeResourceClaimSpec(1, cpuDeviceMode == "grouped")
 		}
 
-		rawMetrics, err = getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+		portForwardConfig, err = client.NewK8SConfig()
+		gomega.Expect(err).NotTo(gomega.HaveOccurred(), "load kubeconfig for driver port-forward")
+		metricsURL = forwardDriverMetrics(ctx, metricsFxt.K8SClientset, portForwardConfig, targetNode.Name)
+		rawMetrics, err = portforward.GetHTTPEndpoint(ctx, metricsURL)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw allocation metrics")
 		allocBaseline, err = parseAllocationMetricSnapshot(rawMetrics)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline allocation metrics")
@@ -161,7 +169,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 
 			ginkgo.By("verifying allocation metrics reflect the new claim")
 			gomega.Eventually(func(g gomega.Gomega) {
-				rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+				rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw allocation metrics")
 				snapshot, err := parseAllocationMetricSnapshot(rawMetrics)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline allocation metrics")
@@ -184,10 +192,12 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			ginkgo.By("restoring the driver on the target node")
 			restoreDriverDaemonSet(ctx, rootFxt.K8SClientset, orgDaemonSet)
 			waitForDriverPodReadyOnNode(ctx, rootFxt.K8SClientset, targetNode.Name)
+			// creates new tunnel since the previous pod got deleted.
+			metricsURL = forwardDriverMetrics(ctx, metricsFxt.K8SClientset, portForwardConfig, targetNode.Name)
 
 			ginkgo.By("verifying allocation metrics were rebuilt after restart")
 			gomega.Eventually(func(g gomega.Gomega) {
-				rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+				rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw allocation metrics")
 				snapshot, err := parseAllocationMetricSnapshot(rawMetrics)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline allocation metrics")
@@ -202,7 +212,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			ginkgo.By("deleting the workload and verifying allocation metrics return to baseline")
 			gomega.Expect(e2epod.DeleteSync(ctx, metricsFxt.K8SClientset, createdPod)).To(gomega.Succeed(), "cannot delete tester pod %s", e2epod.Identify(createdPod))
 			gomega.Eventually(func(g gomega.Gomega) {
-				rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+				rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw allocation metrics")
 				snapshot, err := parseAllocationMetricSnapshot(rawMetrics)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline allocation metrics")
@@ -214,7 +224,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 
 	ginkgo.Context("NRI specific", func() {
 		ginkgo.It("reconciles metrics across driver restart and workload deletion", func(ctx context.Context) {
-			rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+			rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch baseline NRI metrics")
 			baseline, err := parseNRIMetricSnapshot(rawMetrics)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline NRI metrics")
@@ -237,7 +247,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 
 			ginkgo.By("verifying NRI metrics reflect the new claim")
 			gomega.Eventually(func(g gomega.Gomega) {
-				rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+				rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw NRI metrics snapshot")
 				snapshot, err := parseNRIMetricSnapshot(rawMetrics)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse raw NRI metrics snapshot")
@@ -265,8 +275,10 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			ginkgo.By("restoring the driver on the target node")
 			restoreDriverDaemonSet(ctx, metricsFxt.K8SClientset, orgDaemonSet)
 			waitForDriverPodReadyOnNode(ctx, metricsFxt.K8SClientset, targetNode.Name)
+			// creates new tunnel since the previous pod got deleted.
+			metricsURL = forwardDriverMetrics(ctx, metricsFxt.K8SClientset, portForwardConfig, targetNode.Name)
 
-			rawMetricsRestarted, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+			rawMetricsRestarted, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch baseline NRI metrics post driver restart")
 			baselineRestarted, err := parseNRIMetricSnapshot(rawMetricsRestarted)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline NRI metrics post driver restart")
@@ -274,7 +286,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 
 			ginkgo.By("verifying NRI metrics correctly reflect synchronization on restart")
 			gomega.Eventually(func(g gomega.Gomega) {
-				rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+				rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw NRI metrics snapshot")
 				snapshot, err := parseNRIMetricSnapshot(rawMetrics)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse raw NRI metrics snapshot")
@@ -295,7 +307,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			ginkgo.By("deleting the workload and verifying NRI metrics update accordingly")
 			gomega.Expect(e2epod.DeleteSync(ctx, metricsFxt.K8SClientset, createdPod)).To(gomega.Succeed(), "cannot delete tester pod %s", e2epod.Identify(createdPod))
 			gomega.Eventually(func(g gomega.Gomega) {
-				rawMetrics, err := getDriverRawMetrics(ctx, metricsFxt, targetNode.Name)
+				rawMetrics, err := portforward.GetHTTPEndpoint(ctx, metricsURL)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot fetch raw NRI metrics snapshot")
 				snapshot, err := parseNRIMetricSnapshot(rawMetrics)
 				g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse raw NRI metrics snapshot")
@@ -344,44 +356,11 @@ func discoverAvailableCPUs(ctx context.Context, fxt *fixture.Fixture, nodeName, 
 	return allocatableCPUs.Difference(reservedCPUs), nil
 }
 
-func getDriverRawMetrics(ctx context.Context, fxt *fixture.Fixture, nodeName string) (string, error) {
-	dracpuPod, err := e2epod.GetDRACPUPod(ctx, fxt.K8SClientset, nodeName, daemonSetNamespace)
-	if err != nil {
-		return "", err
-	}
-
-	podIP, err := waitForPodIP(ctx, fxt.K8SClientset, dracpuPod.Name)
-	if err != nil {
-		return "", err
-	}
-
-	rawMetrics, err := getMetricsFromPodIP(podIP)
-	if err != nil {
-		return "", fmt.Errorf("cannot get metrics from the dracpu pod: %w", err)
-	}
-	return rawMetrics, nil
-}
-
-func metricsURL(podIP string) string {
-	return fmt.Sprintf("http://%s:%d%s", podIP, driverHTTPPort, metricsPath)
-}
-
-func getMetricsFromPodIP(podIP string) (string, error) {
-	httpClient := &http.Client{Timeout: 10 * time.Second}
-	resp, err := httpClient.Get(metricsURL(podIP)) //nolint:noctx // httpClient.Timeout covers this
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	bodyBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GET %s returned %d: %s", metricsURL(podIP), resp.StatusCode, string(bodyBytes))
-	}
-	return string(bodyBytes), nil
+func forwardDriverMetrics(ctx context.Context, kubeClient kubernetes.Interface, config *rest.Config, nodeName string) string {
+	ginkgo.GinkgoHelper()
+	pod, err := e2epod.GetDRACPUPod(ctx, kubeClient, nodeName, daemonSetNamespace)
+	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "find driver pod on node %q", nodeName)
+	return portforward.ForwardHTTP(ctx, kubeClient, config, pod, driverHTTPPort) + metricsPath
 }
 
 func parseAllocationMetricSnapshot(rawMetrics string) (allocationMetricSnapshot, error) {

@@ -28,34 +28,12 @@ import (
 	"github.com/onsi/gomega"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/client-go/kubernetes"
 )
 
 const (
 	healthzPath    = "/healthz"
 	driverHTTPPort = 8080
 )
-
-func waitForPodIP(ctx context.Context, client kubernetes.Interface, podName string) (string, error) {
-	var podIP string
-	err := wait.PollUntilContextTimeout(ctx, driverPodPollInterval, driverPodPollTimeout, true,
-		func(ctx context.Context) (bool, error) {
-			pod, err := client.CoreV1().Pods(daemonSetNamespace).Get(ctx, podName, metav1.GetOptions{})
-			if err != nil {
-				return false, err
-			}
-			if pod.Status.PodIP == "" {
-				return false, nil
-			}
-			podIP = pod.Status.PodIP
-			return true, nil
-		})
-	if err != nil {
-		return "", fmt.Errorf("waiting for PodIP on %q: %w", podName, err)
-	}
-	return podIP, nil
-}
 
 var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, func() {
 	var fxt *fixture.Fixture
