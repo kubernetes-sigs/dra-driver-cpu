@@ -28,16 +28,18 @@ import (
 )
 
 type External struct {
-	driverName   string
-	managedCPUs  cpuset.CPUSet
-	reservedCPUs cpuset.CPUSet
+	driverName     string
+	managedCPUs    cpuset.CPUSet
+	reservedCPUs   cpuset.CPUSet
+	sharedOnlyCPUs cpuset.CPUSet
 }
 
-func NewExternal(driverName string, managedCPUs, reservedCPUs cpuset.CPUSet) *External {
+func NewExternal(driverName string, managedCPUs, reservedCPUs, sharedOnlyCPUs cpuset.CPUSet) *External {
 	return &External{
-		driverName:   driverName,
-		managedCPUs:  managedCPUs,
-		reservedCPUs: reservedCPUs,
+		driverName:     driverName,
+		managedCPUs:    managedCPUs,
+		reservedCPUs:   reservedCPUs,
+		sharedOnlyCPUs: sharedOnlyCPUs,
 	}
 }
 
@@ -79,7 +81,7 @@ func (alc *External) GetPreferredCPUs(logger logr.Logger, allocation *resourceap
 	if err != nil {
 		return cpuset.New(), err
 	}
-	if err := validateOpaqueCPUSet(preferred, alc.managedCPUs, alc.reservedCPUs, total); err != nil {
+	if err := validateOpaqueCPUSet(preferred, alc.managedCPUs, alc.reservedCPUs, alc.sharedOnlyCPUs, total); err != nil {
 		return cpuset.New(), err
 	}
 	return preferred, nil
@@ -136,7 +138,7 @@ func getOpaqueCPUSet(logger logr.Logger, driverName string, allocation *resource
 	return cpuset.New(), false, nil
 }
 
-func validateOpaqueCPUSet(opaqueCPUs, managedCPUs, reservedCPUs cpuset.CPUSet, total int) error {
+func validateOpaqueCPUSet(opaqueCPUs, managedCPUs, reservedCPUs, sharedOnlyCPUs cpuset.CPUSet, total int) error {
 	// Verify the opaque cpuset covers exactly the request's total CPU capacity.
 	if opaqueCPUs.Size() != total {
 		return fmt.Errorf("opaque cpuset size %d does not match the request total of %d CPUs", opaqueCPUs.Size(), total)
@@ -151,6 +153,11 @@ func validateOpaqueCPUSet(opaqueCPUs, managedCPUs, reservedCPUs cpuset.CPUSet, t
 	reservedOverlap := opaqueCPUs.Intersection(reservedCPUs)
 	if reservedOverlap.Size() > 0 {
 		return fmt.Errorf("requested CPUs %s from preferred CPUs contain reserved cores: %s", opaqueCPUs.String(), reservedOverlap.String())
+	}
+	// Verify CPUs are not part of the sharedOnlyCPUs config passed to the driver
+	sharedOnlyOverlap := opaqueCPUs.Intersection(sharedOnlyCPUs)
+	if sharedOnlyOverlap.Size() > 0 {
+		return fmt.Errorf("requested CPUs %s from preferred CPUs contain shared-only cores: %s", opaqueCPUs.String(), sharedOnlyOverlap.String())
 	}
 	return nil
 }
