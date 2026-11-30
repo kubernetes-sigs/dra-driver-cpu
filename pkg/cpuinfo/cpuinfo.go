@@ -112,10 +112,14 @@ func (c *CoreType) UnmarshalJSON(b []byte) error {
 
 // CPUInfo holds information about a single CPU.
 type CPUInfo struct {
-	// CpuID is the enumerated CPU ID
+	// CpuID is the Linux logical CPU ID (cpuN in sysfs), aka a hardware thread.
+	// This follows the Kubernetes CPU Manager terminology.
+	// SMT siblings have distinct CpuIDs.
 	CpuID int `json:"cpuID"`
 
-	// CoreID is the logical core ID, unique within each SocketID
+	// CoreID identifies the physical core.
+	// Discovery uses the raw ID; DisambiguateTopology makes it node-unique.
+	// SMT siblings have the same CoreID.
 	CoreID int `json:"coreID"`
 
 	// SocketID is the physical socket ID
