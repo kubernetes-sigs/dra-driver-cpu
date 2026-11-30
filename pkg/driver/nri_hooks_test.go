@@ -279,6 +279,44 @@ func TestCreateContainer(t *testing.T) {
 			),
 		},
 		{
+			name:     "shared container gets the shared-only CPUs when claims hold every allocatable CPU",
+			podState: store.NewPodState(),
+			allocationState: func() *store.AllocationState {
+				allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New(0), cpuset.New(1))
+				require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpuset.New(2, 3, 4, 5, 6, 7)), true))
+				return allocationState
+			}(),
+			container: newTestContainer("", ""),
+			expectedContainerAdjustment: &api.ContainerAdjustment{
+				Linux: &api.LinuxContainerAdjustment{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "1"}}},
+			},
+			expectedContainerUpdates: []*api.ContainerUpdate{},
+		},
+		{
+			name: "guaranteed container taking every allocatable CPU moves other shared containers to the shared-only CPUs",
+			podState: func() *store.PodState {
+				conf := store.NewPodState()
+				conf.SetContainerState("shared-pod-1", store.NewContainerState("shared-ctr-1", "shared-uid-1"))
+				return conf
+			}(),
+			allocationState: func() *store.AllocationState {
+				allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New(0), cpuset.New(1))
+				require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpuset.New(2, 3, 4, 5, 6, 7)), true))
+				return allocationState
+			}(),
+			container: newTestContainer(claimUID, "2-7"),
+			expectedContainerAdjustment: &api.ContainerAdjustment{
+				Env:   []*api.KeyValue{{Key: dracpuapi.EnvVarExclusiveAssignedCPUSet, Value: "2-7"}},
+				Linux: &api.LinuxContainerAdjustment{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "2-7"}}},
+			},
+			expectedContainerUpdates: []*api.ContainerUpdate{
+				{
+					ContainerId: "shared-uid-1",
+					Linux:       &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "1"}}},
+				},
+			},
+		},
+		{
 			name:     "container with DRA env that differs from prepared allocation fails closed",
 			podState: store.NewPodState(),
 			allocationState: func() *store.AllocationState {

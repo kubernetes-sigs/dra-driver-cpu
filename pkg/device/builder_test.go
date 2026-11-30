@@ -170,6 +170,54 @@ func TestMachineGroupedUsesTopologyValidatedCPUs(t *testing.T) {
 	require.Equal(t, int64(4), *numCPUs.IntValue)
 }
 
+func TestBuildExcludesSharedOnlyCPUs(t *testing.T) {
+	// CPU 0 is in both sets and CPU 2 is shared-only: only CPUs 1 and 3 are left to claims.
+	inventory := device.Inventory{
+		CPUTopology:    fakeTopology(),
+		ReservedCPUs:   cpuset.New(0),
+		SharedOnlyCPUs: cpuset.New(0, 2),
+	}
+	require.Equal(t, "1,3", inventory.AllocatableCPUs().String())
+
+	tests := []struct {
+		name           string
+		layout         device.Layout
+		wantCapacities []int64 // per grouped device
+	}{
+		{name: "socket", layout: device.LayoutSocket, wantCapacities: []int64{1, 1}},
+		{name: "numanode", layout: device.LayoutNUMANode, wantCapacities: []int64{1, 1}},
+		{name: "machine", layout: device.LayoutMachine, wantCapacities: []int64{2}},
+		{name: "individual", layout: device.LayoutIndividual},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := device.Build(device.BuildInput{
+				Inventory:      inventory,
+				Layout:         tc.layout,
+				PCIeRootMapper: store.NewPCIeRootMapper(),
+			})
+			require.NoError(t, err)
+
+			if tc.layout == device.LayoutIndividual {
+				require.Len(t, res.Devices, 2)
+				cpuIDs := []int{}
+				for _, cpuID := range res.Mapping.NameToCPUID {
+					cpuIDs = append(cpuIDs, cpuID)
+				}
+				require.ElementsMatch(t, []int{1, 3}, cpuIDs)
+				return
+			}
+			capacities := []int64{}
+			for _, dev := range res.Devices {
+				capacity := dev.Capacity[resourceapi.QualifiedName(device.CPUResourceQualifiedName)]
+				capacities = append(capacities, capacity.Value.Value())
+			}
+			require.Equal(t, tc.wantCapacities, capacities)
+		})
+	}
+}
+
 // TestBuildPublishesScalarNUMANodeAttribute pins the shape of the standard
 // numaNode attribute published for a device bound to a single NUMA node: the
 // standard name, the scalar int type and the value. The value is built by the

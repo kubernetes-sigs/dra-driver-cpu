@@ -44,6 +44,8 @@ const (
 type Inventory struct {
 	CPUTopology  *cpuinfo.CPUTopology
 	ReservedCPUs cpuset.CPUSet
+	// SharedOnlyCPUs are left to containers without a claim and never advertised.
+	SharedOnlyCPUs cpuset.CPUSet
 }
 
 // ManagedCPUs returns CPUs reports the validated online CPUs.
@@ -55,7 +57,12 @@ func (inv Inventory) ManagedCPUs() cpuset.CPUSet {
 // NOTE this DOES NOT take into account currently allocated CPUs: it returns
 // the maximum available theoretical pool depending only on static configuration
 func (inv Inventory) AllocatableCPUs() cpuset.CPUSet {
-	return inv.ManagedCPUs().Difference(inv.ReservedCPUs)
+	return inv.ManagedCPUs().Difference(inv.excludedCPUs())
+}
+
+// excludedCPUs returns the CPUs the configuration keeps out of claims.
+func (inv Inventory) excludedCPUs() cpuset.CPUSet {
+	return inv.ReservedCPUs.Union(inv.SharedOnlyCPUs)
 }
 
 // Mapping includes the reverse lookup maps to bind the exposed DRA device names
@@ -221,7 +228,7 @@ func groupedCPUDeviceInfos(layout Layout, machine Inventory) []groupedCPUDeviceI
 	case LayoutSocket:
 		socketIDs := topo.CPUDetails.Sockets().List()
 		for _, socketID := range socketIDs {
-			allocatableCPUs := topo.CPUDetails.CPUsInSockets(socketID).Difference(machine.ReservedCPUs)
+			allocatableCPUs := topo.CPUDetails.CPUsInSockets(socketID).Difference(machine.excludedCPUs())
 			if allocatableCPUs.Size() == 0 {
 				continue
 			}
@@ -234,7 +241,7 @@ func groupedCPUDeviceInfos(layout Layout, machine Inventory) []groupedCPUDeviceI
 	case LayoutNUMANode:
 		numaNodeIDs := topo.CPUDetails.NUMANodes().List()
 		for _, numaID := range numaNodeIDs {
-			allocatableCPUs := topo.CPUDetails.CPUsInNUMANodes(numaID).Difference(machine.ReservedCPUs)
+			allocatableCPUs := topo.CPUDetails.CPUsInNUMANodes(numaID).Difference(machine.excludedCPUs())
 			if allocatableCPUs.Size() == 0 {
 				continue
 			}
@@ -267,16 +274,16 @@ func groupedCPUDeviceInfos(layout Layout, machine Inventory) []groupedCPUDeviceI
 func cpuDeviceInfos(machine Inventory) []cpuDeviceInfo {
 	topo := machine.CPUTopology // shortcut
 
-	reservedCPUs := make(map[int]bool)
-	for _, cpuID := range machine.ReservedCPUs.List() {
-		reservedCPUs[cpuID] = true
+	excludedCPUs := make(map[int]bool)
+	for _, cpuID := range machine.excludedCPUs().List() {
+		excludedCPUs[cpuID] = true
 	}
 
 	allCPUs := make([]cpuinfo.CPUInfo, 0, len(topo.CPUDetails))
 	availableCPUs := []cpuinfo.CPUInfo{}
 	for _, cpu := range topo.CPUDetails {
 		allCPUs = append(allCPUs, cpu)
-		if !reservedCPUs[cpu.CpuID] {
+		if !excludedCPUs[cpu.CpuID] {
 			availableCPUs = append(availableCPUs, cpu)
 		}
 	}
@@ -295,7 +302,7 @@ func cpuDeviceInfos(machine Inventory) []cpuDeviceInfo {
 		if processedCpus[cpu.CpuID] {
 			continue
 		}
-		if cpu.SiblingCPUID == -1 || reservedCPUs[cpu.SiblingCPUID] {
+		if cpu.SiblingCPUID == -1 || excludedCPUs[cpu.SiblingCPUID] {
 			coreGroups = append(coreGroups, []cpuinfo.CPUInfo{cpu})
 			processedCpus[cpu.CpuID] = true
 		} else {

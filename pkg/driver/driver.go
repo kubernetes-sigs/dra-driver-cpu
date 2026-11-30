@@ -257,7 +257,8 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		kubeClient:      providers.K8SClient,
 		topology: deviceTopology{
 			Inventory: device.Inventory{
-				ReservedCPUs: config.ReservedCPUs,
+				ReservedCPUs:   config.ReservedCPUs,
+				SharedOnlyCPUs: config.SharedOnlyCPUs,
 			},
 		},
 		cpuDeviceMode:           config.CPUDeviceMode,
@@ -299,6 +300,20 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		}
 	}
 
+	if !config.SharedOnlyCPUs.IsEmpty() {
+		// Shared-only CPUs go into container cpusets as is, so they must be
+		// online in the kernel; the topology-validated set may omit valid CPUs.
+		onlineCPUs, err := cpuinfo.ReadOnlineCPUs(providers.EnsureSysFS())
+		if err != nil {
+			return nil, fmt.Errorf("failed to read online CPUs: %w", err)
+		}
+		if !config.SharedOnlyCPUs.IsSubsetOf(onlineCPUs) {
+			return nil, fmt.Errorf("sharedOnlyCPUs %q are not all online (online CPUs %q)", config.SharedOnlyCPUs.String(), onlineCPUs.String())
+		}
+		if overlap := config.SharedOnlyCPUs.Intersection(config.ReservedCPUs); !overlap.IsEmpty() {
+			logger.Info("sharedOnlyCPUs overlap reservedCPUs, containers without a claim will run on the overlapping CPUs", "cpus", overlap.String())
+		}
+	}
 	plugin.allocationState = store.NewAllocationState(config.NodeName, topo, config.ReservedCPUs, config.SharedOnlyCPUs)
 	// Fail closed: a checkpoint we cannot trust must not be replaced by guesses from the runtime env.
 	restored, err := plugin.allocationState.LoadState(logger, manager)
@@ -314,7 +329,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	logger.Info("creating CPU allocator", "method", config.Allocator)
 	switch config.Allocator {
 	case cpuallocator.ModeExternal:
-		plugin.cpuAllocator = cpuallocator.NewExternal(config.DriverName, managedCPUs, config.ReservedCPUs)
+		plugin.cpuAllocator = cpuallocator.NewExternal(config.DriverName, managedCPUs, config.ReservedCPUs, config.SharedOnlyCPUs)
 		exposeExtAttrs = true
 	default:
 		plugin.cpuAllocator = cpuallocator.NewCPUManager(config.DriverName, topo)
