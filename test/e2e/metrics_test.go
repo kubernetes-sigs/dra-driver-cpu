@@ -121,6 +121,12 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			}
 			availableCPUs, err := discoverAvailableCPUs(ctx, metricsFxt, targetNode.Name, dracpuTesterImage, reservedCPUs)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
+			if len(cfgValues.SharedOnlyCPUs) > 0 {
+				// The driver rejects an opaque cpuset that names a shared-only CPU.
+				sharedOnlyCPUs, err := cpuset.Parse(cfgValues.SharedOnlyCPUs)
+				gomega.Expect(err).ToNot(gomega.HaveOccurred())
+				availableCPUs = availableCPUs.Difference(sharedOnlyCPUs)
+			}
 			if availableCPUs.Size() == 0 {
 				ginkgo.Skip(fmt.Sprintf("no allocatable CPUs left on node %q", targetNode.Name))
 			}
