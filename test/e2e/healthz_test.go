@@ -19,13 +19,14 @@ package e2e
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
-	"time"
+	"slices"
 
+	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
+	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/portforward"
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
+	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
@@ -56,12 +57,6 @@ func waitForPodIP(ctx context.Context, client kubernetes.Interface, podName stri
 	return podIP, nil
 }
 
-// healthzURL returns the full URL the test will GET, using the pod's IP
-// directly rather than going through a Service, so each pod is probed individually.
-func healthzURL(podIP string) string {
-	return fmt.Sprintf("http://%s:%d%s", podIP, driverHTTPPort, healthzPath)
-}
-
 var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, func() {
 	var fxt *fixture.Fixture
 
@@ -73,43 +68,33 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 
 	ginkgo.Context("when the driver DaemonSet is deployed and running", func() {
 
-		// Test 1: verify the HTTP handler itself.
-		// We hit /healthz directly on each pod IP and assert HTTP 200. The call
-		// is wrapped in Eventually to tolerate the initialDelaySeconds window
-		// (10 s liveness / 5 s readiness) during which Kubernetes hasn't started
-		// probing yet either — so the server may still be initialising.
-		ginkgo.It("should return HTTP 200 from /healthz on each driver pod", func(ctx context.Context) {
+		ginkgo.It("should successfully GET /healthz on each driver pod", func(ctx context.Context) {
+			config, err := client.NewK8SConfig()
+			gomega.Expect(err).NotTo(gomega.HaveOccurred(), "load kubeconfig for driver port-forward")
 			pods := waitForRunningDriverPods(ctx, fxt.K8SClientset)
 
-			httpClient := &http.Client{Timeout: 10 * time.Second}
-
 			for _, pod := range pods {
-				podIP, err := waitForPodIP(ctx, fxt.K8SClientset, pod.Name)
-				gomega.Expect(err).NotTo(gomega.HaveOccurred(),
-					"obtaining PodIP for pod %q", pod.Name)
+				// A refused connection to a Running pod can close the entire tunnel.
+				// Wait for readiness so the listener is up before attempting a GET.
+				gomega.Eventually(func(ctx context.Context) (bool, error) {
+					current, err := fxt.K8SClientset.CoreV1().Pods(pod.Namespace).Get(ctx, pod.Name, metav1.GetOptions{})
+					if err != nil {
+						return false, fmt.Errorf("get driver pod %s/%s: %w", pod.Namespace, pod.Name, err)
+					}
+					return slices.ContainsFunc(current.Status.Conditions, func(condition v1.PodCondition) bool {
+						return condition.Type == v1.PodReady && condition.Status == v1.ConditionTrue
+					}), nil
+				}).WithContext(ctx).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).
+					Should(gomega.BeTrue(), "driver pod %s/%s did not become Ready before port-forwarding", pod.Namespace, pod.Name)
 
-				url := healthzURL(podIP)
-				ginkgo.By(fmt.Sprintf("GET %s (pod %s, node %s)", url, pod.Name, pod.Spec.NodeName))
+				ginkgo.By(fmt.Sprintf("GET /healthz via port-forward for pod %s/%s on node %s", pod.Namespace, pod.Name, pod.Spec.NodeName))
+				url := portforward.ForwardHTTP(ctx, fxt.K8SClientset, config, &pod, driverHTTPPort) + healthzPath
 
-				var lastStatus int
-				var lastBody string
-				gomega.Eventually(func(g gomega.Gomega) {
-					resp, err := httpClient.Get(url) //nolint:noctx // httpClient.Timeout covers this
-					g.Expect(err).NotTo(gomega.HaveOccurred(),
-						"GET %s failed for pod %q on node %q", url, pod.Name, pod.Spec.NodeName)
-					defer resp.Body.Close()
-
-					bodyBytes, readErr := io.ReadAll(resp.Body)
-					g.Expect(readErr).NotTo(gomega.HaveOccurred(), "reading response body")
-					lastStatus = resp.StatusCode
-					lastBody = string(bodyBytes)
-
-					g.Expect(resp.StatusCode).To(gomega.Equal(http.StatusOK),
-						"expected HTTP 200 from %s (pod %q, node %q), got %d; body: %s",
-						url, pod.Name, pod.Spec.NodeName, resp.StatusCode, lastBody)
-				}, driverPodPollTimeout, driverPodPollInterval).Should(gomega.Succeed(),
-					"/healthz on %s did not return 200 within timeout (last status=%d, body=%q)",
-					url, lastStatus, lastBody)
+				gomega.Eventually(func(ctx context.Context) error {
+					// /healthz reports readiness with the HTTP status and sends no body.
+					_, err := portforward.GetHTTPEndpoint(ctx, url)
+					return err
+				}).WithContext(ctx).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
 			}
 		})
 
