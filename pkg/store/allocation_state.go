@@ -239,6 +239,7 @@ type AllocationState struct {
 	availableCPUs            cpuset.CPUSet
 	reservedCPUs             cpuset.CPUSet
 	preparedCPUs             cpuset.CPUSet
+	sharedOnlyCPUs           cpuset.CPUSet
 	resourceClaimAllocations map[types.UID]claimAllocation
 	topologyFingerprint      string
 }
@@ -252,19 +253,21 @@ type AllocationSnapshot struct {
 }
 
 // NewAllocationState creates a new AllocationState bound to a node.
-func NewAllocationState(nodeName string, cpuTopology *cpuinfo.CPUTopology, reservedCPUs cpuset.CPUSet) *AllocationState {
+// sharedOnlyCPUs are never claimed and always belong to the shared pool.
+func NewAllocationState(nodeName string, cpuTopology *cpuinfo.CPUTopology, reservedCPUs, sharedOnlyCPUs cpuset.CPUSet) *AllocationState {
 	cpuIDs := []int{}
 	for cpuID := range cpuTopology.CPUDetails {
 		cpuIDs = append(cpuIDs, cpuID)
 	}
 	allCPUsSet := cpuset.New(cpuIDs...)
-	availableCPUs := allCPUsSet.Difference(reservedCPUs)
+	availableCPUs := allCPUsSet.Difference(reservedCPUs).Difference(sharedOnlyCPUs)
 
 	return &AllocationState{
 		nodeName:                 nodeName,
 		availableCPUs:            availableCPUs,
 		reservedCPUs:             reservedCPUs,
 		preparedCPUs:             cpuset.New(),
+		sharedOnlyCPUs:           sharedOnlyCPUs,
 		resourceClaimAllocations: make(map[types.UID]claimAllocation),
 		topologyFingerprint:      MakeTopologyFingerprint(*cpuTopology),
 	}
@@ -294,11 +297,10 @@ func (s *AllocationState) Reserve(logger logr.Logger, checkpointMgr checkpoint.M
 		}
 		return fmt.Errorf("claim %q is already prepared with CPUs %q (requested %q)", claim.UID, allocation.cpus.String(), cpus.String())
 	}
-	sharedCPUs := s.availableCPUs.Difference(s.preparedCPUs)
-	if !cpus.IsSubsetOf(sharedCPUs) {
+	if !cpus.IsSubsetOf(s.availableLocked()) {
 		return fmt.Errorf("claim %q has overlapping CPU assignment %q", claim.UID, cpus.String())
 	}
-	if hasSharedContainers && sharedCPUs.Difference(cpus).IsEmpty() {
+	if hasSharedContainers && s.sharedLocked().Difference(cpus).IsEmpty() {
 		return fmt.Errorf("claim %q would exhaust the shared CPU pool while shared containers are running", claim.UID)
 	}
 	candidate := s.cloneLocked()
@@ -440,11 +442,26 @@ func (s *AllocationState) IsOwner(claimUID types.UID, podUID types.UID, containe
 	return slices.Contains(info.AllClaimOwners(), OwnerIdentifier{PodUID: podUID, ContainerName: containerName})
 }
 
+// GetAvailableCPUs returns the CPUs exclusive claims can still be prepared on.
+func (s *AllocationState) GetAvailableCPUs() cpuset.CPUSet {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.availableLocked()
+}
+
 // GetSharedCPUs returns CPUs available to shared containers.
 func (s *AllocationState) GetSharedCPUs() cpuset.CPUSet {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	return s.sharedLocked()
+}
+
+func (s *AllocationState) availableLocked() cpuset.CPUSet {
 	return s.availableCPUs.Difference(s.preparedCPUs)
+}
+
+func (s *AllocationState) sharedLocked() cpuset.CPUSet {
+	return s.availableLocked().Union(s.sharedOnlyCPUs)
 }
 
 // GetResourceClaimAllocation returns the cpuset for a given resource claim.
@@ -475,7 +492,7 @@ func (s *AllocationState) Snapshot() AllocationSnapshot {
 	defer s.mu.RUnlock()
 	return AllocationSnapshot{
 		AllocatedCPUs:        s.preparedCPUs.Size(),
-		AvailableCPUs:        s.availableCPUs.Difference(s.preparedCPUs).Size(),
+		AvailableCPUs:        s.availableLocked().Size(),
 		ReservedCPUs:         s.reservedCPUs.Size(),
 		ActiveResourceClaims: len(s.resourceClaimAllocations),
 	}
@@ -494,6 +511,7 @@ func (s *AllocationState) cloneEmptyLocked() *AllocationState {
 		availableCPUs:            s.availableCPUs.Clone(),
 		reservedCPUs:             s.reservedCPUs.Clone(),
 		preparedCPUs:             cpuset.New(),
+		sharedOnlyCPUs:           s.sharedOnlyCPUs.Clone(),
 		resourceClaimAllocations: make(map[types.UID]claimAllocation),
 		topologyFingerprint:      s.topologyFingerprint,
 	}
@@ -510,6 +528,7 @@ func (s *AllocationState) cloneLocked() *AllocationState {
 		availableCPUs:            s.availableCPUs.Clone(),
 		reservedCPUs:             s.reservedCPUs.Clone(),
 		preparedCPUs:             s.preparedCPUs.Clone(),
+		sharedOnlyCPUs:           s.sharedOnlyCPUs.Clone(),
 		resourceClaimAllocations: allocations,
 		topologyFingerprint:      s.topologyFingerprint,
 	}

@@ -209,6 +209,7 @@ type Config struct {
 	DriverName       string
 	NodeName         string
 	ReservedCPUs     cpuset.CPUSet
+	SharedOnlyCPUs   cpuset.CPUSet
 	CPUDeviceMode    string
 	CPUDeviceGroupBy string
 	Allocator        string
@@ -298,7 +299,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		}
 	}
 
-	plugin.allocationState = store.NewAllocationState(config.NodeName, topo, config.ReservedCPUs)
+	plugin.allocationState = store.NewAllocationState(config.NodeName, topo, config.ReservedCPUs, config.SharedOnlyCPUs)
 	// Fail closed: a checkpoint we cannot trust must not be replaced by guesses from the runtime env.
 	restored, err := plugin.allocationState.LoadState(logger, manager)
 	if err != nil {

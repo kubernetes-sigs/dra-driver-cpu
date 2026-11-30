@@ -1069,7 +1069,7 @@ func TestPrepareResourceClaimsDoesNotCommitAllocationWhenCDIFails(t *testing.T) 
 					},
 				},
 			},
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New()),
 			checkpointMgr:   noop,
 			podState:        store.NewPodState(),
 			metrics:         cpumetrics.Noop(),
@@ -1097,7 +1097,7 @@ func TestPrepareResourceClaimsDoesNotCommitAllocationWhenCDIFails(t *testing.T) 
 					NameToNUMANodeID: map[string]int{},
 				},
 			},
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New()),
 			checkpointMgr:   noop,
 			podState:        store.NewPodState(),
 			metrics:         cpumetrics.Noop(),
@@ -1804,7 +1804,7 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 		cdiMgr := newMockCdiMgr()
 		mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_DualSocket_4CPUsPerSocket_HT}
 		topo, _ := mockProvider.GetCPUTopology(logger)
-		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New())
+		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New())
 		return &CPUDriver{
 			driverName:       testDriverName,
 			cpuDeviceMode:    devattr.CPU_DEVICE_MODE_GROUPED,
@@ -1830,7 +1830,7 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 		cdiMgr := newMockCdiMgr()
 		mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_DualSocket_4CPUsPerSocket_HT}
 		topo, _ := mockProvider.GetCPUTopology(logger)
-		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New())
+		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New())
 		return &CPUDriver{
 			driverName:       testDriverName,
 			cpuDeviceMode:    devattr.CPU_DEVICE_MODE_GROUPED,
@@ -2041,7 +2041,7 @@ func newDriverWithAllocatedClaim(t *testing.T, logger logr.Logger, claimUID type
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_SingleSocket_4CPUS_HT}
 	topo, err := mockProvider.GetCPUTopology(logger)
 	require.NoError(t, err)
-	allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+	allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New())
 	require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(allocatedCPUs), false))
 	_, err = allocationState.Bind(logger, noop, "pod", "container", map[types.UID]cpuset.CPUSet{claimUID: allocatedCPUs})
 	require.NoError(t, err)
@@ -2533,7 +2533,7 @@ func createCPUDriverExternalAllocForTest(t *testing.T, groupBy string, cpuInfos 
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: cpuInfos}
 	driver.topology.CPUTopology, _ = mockProvider.GetCPUTopology(logger)
 	driver.topology.ReservedCPUs = reservedCPUs
-	driver.allocationState = store.NewAllocationState(testNodeName, driver.topology.CPUTopology, reservedCPUs)
+	driver.allocationState = store.NewAllocationState(testNodeName, driver.topology.CPUTopology, reservedCPUs, cpuset.New())
 	driver.podState = store.NewPodState()
 	driver.cpuAllocator = cpuallocator.NewExternal(testDriverName, driver.topology.ManagedCPUs(), reservedCPUs)
 	for claimUID, cpus := range initialAllocations {
