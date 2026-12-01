@@ -80,10 +80,3 @@ To clean up the environment when finished, run:
 ```bash
 make delete-kind-cluster
 ```
-
-## Writing E2E tests
-
-### Pod endpoints access
-
-If you need to access an HTTP endpoint (health, metrics...) please use the
-Kubernetes pod proxy, not direct pod-IP access from the test runner.

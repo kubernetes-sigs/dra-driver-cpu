@@ -97,6 +97,11 @@ Go consumers of the opaque allocation configuration API must update their import
 
 The serialized `v1alpha1` schema and parsing behavior are unchanged.
 
+#### healthz and metrics endpoint
+
+The driver no longer uses `hostNetwork`. Therefore, the healthz and metrics endpoint
+now use the pod IP address, no longer the node IP address.
+
 ### Early warning
 
 Before the driver enters beta stage, a batch of **breaking** changes are planned.

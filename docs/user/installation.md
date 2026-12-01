@@ -38,8 +38,8 @@ First, the driver must be made aware of Kubernetes feature gate status (see abov
 | PCIe root attributes              | `DRAListTypeAttributes`       |
 | NodeAllocatable resources mapping | `DRANodeAllocatableResources` |
 
-The driver is Linux-only and needs node-level privileges (host networking, and NRI socket,
-CDI directory, and kubelet plugin directory access) — see
+The driver is Linux-only and needs host access to the NRI socket,
+CDI directory, and kubelet plugin directories — see
 [Security considerations](#security-considerations).
 
 The deployment must preserve the [singleton ownership
@@ -132,8 +132,8 @@ systemctl restart containerd
 
 ## Security considerations
 
-The driver needs node-level privileges: `hostNetwork: true`, and hostPath mounts for the NRI
-socket (`/var/run/nri`), the CDI spec directory (`/var/run/cdi`), and the kubelet plugin
+The driver needs hostPath mounts for the NRI socket (`/var/run/nri`),
+the CDI spec directory (`/var/run/cdi`), and the kubelet plugin
 directories.
 
 ## Upgrading (generic instructions)
