@@ -316,7 +316,11 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		plugin.cpuAllocator = cpuallocator.NewExternal(config.DriverName, managedCPUs, config.ReservedCPUs)
 		exposeExtAttrs = true
 	default:
-		plugin.cpuAllocator = cpuallocator.NewCPUManager(config.DriverName, topo)
+		// TODO: we do publish coreID in individual mode. Therefore, this is a breaking change
+		// because it changes the IDs. We would need at least another attribute to publish the
+		// raw, hardware coreID. But all of this is moot because individual mode is slated to
+		// be removed once we reach consensus in https://github.com/kubernetes-sigs/dra-driver-cpu/issues/399
+		plugin.cpuAllocator = cpuallocator.NewCPUManager(config.DriverName, cpuinfo.DisambiguateTopology(logger, topo))
 	}
 
 	result, err := device.Build(device.BuildInput{

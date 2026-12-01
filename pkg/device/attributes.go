@@ -41,15 +41,18 @@ const (
 	AttributeSMTEnabled resourceapi.QualifiedName = "dra.cpu/smtEnabled"
 	AttributeCacheL3ID  resourceapi.QualifiedName = "dra.cpu/cacheL3ID"
 	AttributeCoreType   resourceapi.QualifiedName = "dra.cpu/coreType"
-	AttributeCoreID     resourceapi.QualifiedName = "dra.cpu/coreID"
-	AttributeCPUID      resourceapi.QualifiedName = "dra.cpu/cpuID"
-	AttributeNumCPUs    resourceapi.QualifiedName = "dra.cpu/numCPUs"
+	// Physical core ID. SMT Siblings have the same coreID.
+	AttributeCoreID resourceapi.QualifiedName = "dra.cpu/coreID"
+	// Logical CPU ID aka hardware thread. SMT Siblings have different cpuID.
+	AttributeCPUID   resourceapi.QualifiedName = "dra.cpu/cpuID"
+	AttributeNumCPUs resourceapi.QualifiedName = "dra.cpu/numCPUs"
 	// AttributeAllocatedNumCPUs is a metadata-only attribute (not published in
 	// ResourceSlice) that indicates how many CPUs were allocated to a specific
 	// claim from a grouped device's capacity.
 	AttributeAllocatedNumCPUs resourceapi.QualifiedName = "dra.cpu/allocatedNumCPUs"
-	AttributeCPUIDs           resourceapi.QualifiedName = "dra.cpu/cpuIDs"
-	AttributeSMTLayout        resourceapi.QualifiedName = "dra.cpu/smtLayout"
+	// Set in linux cpuset(7) notation of all the cpuIDs in a grouped device.
+	AttributeCPUIDs    resourceapi.QualifiedName = "dra.cpu/cpuIDs"
+	AttributeSMTLayout resourceapi.QualifiedName = "dra.cpu/smtLayout"
 )
 
 // addCompatibilityAttributes add attributes to enable compatibility (e.g. alignment) with other
