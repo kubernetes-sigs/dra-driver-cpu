@@ -173,7 +173,7 @@ func (cp *CPUDriver) prepareGroupedResourceClaimLocked(logger logr.Logger, claim
 	}
 
 	var assignedCPUs cpuset.CPUSet
-	allocatableCPUs := cp.allocationState.GetSharedCPUs()
+	allocatableCPUs := cp.allocationState.GetAvailableCPUs()
 
 	for _, alloc := range claim.Status.Allocation.Devices.Results {
 		if alloc.Driver != cp.driverName {
@@ -217,7 +217,7 @@ func (cp *CPUDriver) prepareGroupedResourceClaimLocked(logger logr.Logger, claim
 			cur, err = cp.cpuAllocator.Allocate(logger, availableCPUsForDevice, preferredCPUs, claimCPUCount)
 		case device.GROUP_BY_MACHINE:
 			// no mapping needed in machine mode - just one device = the whole machine
-			availableCPUs := topo.CPUDetails.CPUs().Difference(cp.topology.ReservedCPUs)
+			availableCPUs := cp.topology.AllocatableCPUs()
 			logger.V(4).Info("Machine CPU availability", "availableCPUs", availableCPUs.String())
 			cur, err = cp.cpuAllocator.Allocate(logger, availableCPUs, preferredCPUs, claimCPUCount)
 			logger.V(2).Info("using opaque config CPU assignment", "device", alloc.Device, "assigned", cur.String())
@@ -315,7 +315,7 @@ func (cp *CPUDriver) prepareIndividualResourceClaimLocked(logger logr.Logger, cl
 	}
 
 	// All the CPUs allocated to a claim must not be prepared for another claim.
-	allocatableCPUs := cp.allocationState.GetSharedCPUs()
+	allocatableCPUs := cp.allocationState.GetAvailableCPUs()
 	if !claimCPUSet.IsSubsetOf(allocatableCPUs) {
 		return kubeletplugin.PrepareResult{
 			Err: fmt.Errorf("claim %s/%s has overlapping device assignment with other claims", claim.Namespace, claim.Name),

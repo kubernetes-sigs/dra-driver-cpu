@@ -69,6 +69,7 @@ apiVersion: v1alpha1
 cpuDeviceMode: individual
 groupBy: socket
 reservedCPUs: "0-3"
+sharedOnlyCPUs: "2-5"
 sysfsOverlay: /custom/sysfs
 publishNodeAllocatableResourceMapping: true
 forceImmediateSharedCPUReclaim: true
@@ -83,6 +84,7 @@ checkpointDir: /custom/checkpoints/
 	assert.Equal(t, device.CPU_DEVICE_MODE_INDIVIDUAL, result.CPUDeviceMode)
 	assert.Equal(t, device.GROUP_BY_SOCKET, result.GroupBy)
 	assert.Equal(t, "0-3", result.ReservedCPUs)
+	assert.Equal(t, "2-5", result.SharedOnlyCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
 	assert.True(t, result.PublishNodeAllocatableResourceMapping)
 	require.NotNil(t, result.ForceImmediateSharedCPUReclaim)

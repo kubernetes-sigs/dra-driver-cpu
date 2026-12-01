@@ -375,6 +375,16 @@ func TestPublishResources(t *testing.T) {
 			expectedDevices:            0,
 			expectedDevicesPerNUMANode: map[int]int{},
 		},
+		{
+			name:                       "shared-only cpus are not published",
+			config:                     Config{SharedOnlyCPUs: cpuset.New(1)},
+			cpuInfos:                   mockCPUInfos_SingleSocket_4CPUS_HT,
+			reservedCPUs:               cpuset.New(0),
+			expectPublish:              true,
+			expectedNumSlices:          1,
+			expectedDevices:            len(mockCPUInfos_SingleSocket_4CPUS_HT) - 2,
+			expectedDevicesPerNUMANode: map[int]int{0: 2},
+		},
 	}
 
 	for _, tc := range testCases {
@@ -392,6 +402,7 @@ func TestPublishResources(t *testing.T) {
 				DriverName:      testDriverName,
 				NodeName:        testNodeName,
 				ReservedCPUs:    tc.reservedCPUs,
+				SharedOnlyCPUs:  tc.config.SharedOnlyCPUs,
 				ExposePCIeRoots: tc.config.ExposePCIeRoots,
 			}
 			cp, err := New(testr.New(t), prov, &conf)
@@ -476,12 +487,13 @@ func TestPublishResources(t *testing.T) {
 					cpuIDToDeviceName[cpuID] = device.Name
 				}
 			}
+			unpublishedCPUs := tc.reservedCPUs.Union(tc.config.SharedOnlyCPUs)
 			for _, info := range tc.cpuInfos {
 				if info.SiblingCPUID == -1 || info.CpuID > info.SiblingCPUID {
 					continue
 				}
 
-				if tc.reservedCPUs.Contains(info.CpuID) || tc.reservedCPUs.Contains(info.SiblingCPUID) {
+				if unpublishedCPUs.Contains(info.CpuID) || unpublishedCPUs.Contains(info.SiblingCPUID) {
 					continue
 				}
 
@@ -921,6 +933,159 @@ func TestPrepareResourceClaimsRejectsExhaustingSharedPool(t *testing.T) {
 	}
 }
 
+func TestSharedOnlyCPUs(t *testing.T) {
+	logger := testr.New(t)
+	allCPUs := cpuset.New(0, 1, 2, 3)
+	reserved := cpuset.New(0)
+	claimUID := types.UID("claim-full")
+	socketClaim := func(count int) *resourceapi.ResourceClaim {
+		return testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": int64(count)})
+	}
+	opaqueClaim := func(device string, cpus cpuset.CPUSet) *resourceapi.ResourceClaim {
+		return testClaimWithOpaqueConfig(claimUID, testDriverName, testNodeName, map[string]int64{device: int64(cpus.Size())}, cpus.String())
+	}
+	machineClaim := func(cpus cpuset.CPUSet) *resourceapi.ResourceClaim {
+		return opaqueClaim(devattr.CPUDeviceMachineGrouped, cpus)
+	}
+
+	tests := []struct {
+		name       string
+		reserved   cpuset.CPUSet
+		sharedOnly cpuset.CPUSet
+		groupBy    string
+		external   bool                       // machine grouping always uses the external allocator
+		claim      *resourceapi.ResourceClaim // nil: only New is checked
+		wantNewErr string
+		wantErr    string
+		wantShared cpuset.CPUSet
+	}{
+		{
+			name:       "unset: rejects a claim for every allocatable CPU while shared containers exist",
+			reserved:   reserved,
+			groupBy:    devattr.GROUP_BY_SOCKET,
+			claim:      socketClaim(3),
+			wantErr:    "would exhaust the shared CPU pool",
+			wantShared: cpuset.New(1, 2, 3),
+		},
+		{
+			name:       "overlapping reservedCPUs: allows a claim for every allocatable CPU",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(0),
+			groupBy:    devattr.GROUP_BY_SOCKET,
+			claim:      socketClaim(3),
+			wantShared: cpuset.New(0),
+		},
+		{
+			name:       "disjoint from reservedCPUs: allows a claim for every allocatable CPU",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(1),
+			groupBy:    devattr.GROUP_BY_SOCKET,
+			claim:      socketClaim(2),
+			wantShared: cpuset.New(1),
+		},
+		// Machine grouping prepares from the inventory rather than from the store.
+		{
+			name:       "unset, machine: rejects a claim for every allocatable CPU while shared containers exist",
+			reserved:   reserved,
+			groupBy:    devattr.GROUP_BY_MACHINE,
+			claim:      machineClaim(cpuset.New(1, 2, 3)),
+			wantErr:    "would exhaust the shared CPU pool",
+			wantShared: cpuset.New(1, 2, 3),
+		},
+		{
+			name:       "disjoint from reservedCPUs, machine: allows a claim for every allocatable CPU",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(1),
+			groupBy:    devattr.GROUP_BY_MACHINE,
+			claim:      machineClaim(cpuset.New(2, 3)),
+			wantShared: cpuset.New(1),
+		},
+		{
+			name:       "machine: rejects an opaque cpuset that includes a shared-only CPU",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(1),
+			groupBy:    devattr.GROUP_BY_MACHINE,
+			claim:      machineClaim(cpuset.New(1, 2)),
+			wantErr:    "contain shared-only cores",
+			wantShared: cpuset.New(1, 2, 3),
+		},
+		{
+			name:       "socket, external: rejects an opaque cpuset that includes a shared-only CPU",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(1),
+			groupBy:    devattr.GROUP_BY_SOCKET,
+			external:   true,
+			claim:      opaqueClaim("cpudevsocket000", cpuset.New(1, 2)),
+			wantErr:    "contain shared-only cores",
+			wantShared: cpuset.New(1, 2, 3),
+		},
+		{
+			name:       "numa, external: rejects an opaque cpuset that includes a shared-only CPU",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(1),
+			groupBy:    devattr.GROUP_BY_NUMA_NODE,
+			external:   true,
+			claim:      opaqueClaim("cpudevnuma000", cpuset.New(1, 2)),
+			wantErr:    "contain shared-only cores",
+			wantShared: cpuset.New(1, 2, 3),
+		},
+		{
+			name:       "New rejects shared-only CPUs that are not online",
+			reserved:   reserved,
+			sharedOnly: cpuset.New(1, 9),
+			groupBy:    devattr.GROUP_BY_SOCKET,
+			wantNewErr: "not all online",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			prov := Providers{
+				CPUInfo: &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_SingleSocket_4CPUS_HT},
+				SysFS:   testSysFS(mockCPUInfos_SingleSocket_4CPUS_HT),
+			}
+			allocator := cpuallocator.ModeCPUManager
+			if tc.external || tc.groupBy == devattr.GROUP_BY_MACHINE {
+				allocator = cpuallocator.ModeExternal
+			}
+			conf := Config{
+				CheckpointDir:    t.TempDir(),
+				DriverName:       testDriverName,
+				NodeName:         testNodeName,
+				ReservedCPUs:     tc.reserved,
+				SharedOnlyCPUs:   tc.sharedOnly,
+				CPUDeviceMode:    devattr.CPU_DEVICE_MODE_GROUPED,
+				CPUDeviceGroupBy: tc.groupBy,
+				Allocator:        allocator,
+			}
+			driver, err := New(logger, prov, &conf)
+			if tc.wantNewErr != "" {
+				require.ErrorContains(t, err, tc.wantNewErr)
+				return
+			}
+			require.NoError(t, err)
+			driver.cdiMgr = newMockCdiMgr()
+			driver.podState.SetContainerState("shared-pod", store.NewContainerState("shared-ctr", "shared-uid"))
+			driver.hasSynchronized = true
+
+			prepared, err := driver.PrepareResourceClaims(context.Background(), []*resourceapi.ResourceClaim{tc.claim})
+			require.NoError(t, err)
+			allocated, ok := driver.allocationState.GetResourceClaimAllocation(claimUID)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, prepared[claimUID].Err, tc.wantErr)
+				require.False(t, ok)
+			} else {
+				allocatable := allCPUs.Difference(tc.reserved).Difference(tc.sharedOnly)
+				require.NoError(t, prepared[claimUID].Err)
+				require.True(t, ok)
+				require.True(t, allocated.Equals(allocatable), "claim must receive only allocatable CPUs: got %s", allocated)
+				require.True(t, driver.allocationState.GetAvailableCPUs().IsEmpty())
+			}
+			require.True(t, driver.allocationState.GetSharedCPUs().Equals(tc.wantShared), "shared cpus: got %s", driver.allocationState.GetSharedCPUs())
+		})
+	}
+}
+
 func TestPrepareResourceClaimsRejectAdminAccess(t *testing.T) {
 	baseCPUDriver := func(t *testing.T) *CPUDriver {
 		t.Helper()
@@ -1069,7 +1234,7 @@ func TestPrepareResourceClaimsDoesNotCommitAllocationWhenCDIFails(t *testing.T) 
 					},
 				},
 			},
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New()),
 			checkpointMgr:   noop,
 			podState:        store.NewPodState(),
 			metrics:         cpumetrics.Noop(),
@@ -1097,7 +1262,7 @@ func TestPrepareResourceClaimsDoesNotCommitAllocationWhenCDIFails(t *testing.T) 
 					NameToNUMANodeID: map[string]int{},
 				},
 			},
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New()),
 			checkpointMgr:   noop,
 			podState:        store.NewPodState(),
 			metrics:         cpumetrics.Noop(),
@@ -1804,7 +1969,7 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 		cdiMgr := newMockCdiMgr()
 		mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_DualSocket_4CPUsPerSocket_HT}
 		topo, _ := mockProvider.GetCPUTopology(logger)
-		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New())
+		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New())
 		return &CPUDriver{
 			driverName:       testDriverName,
 			cpuDeviceMode:    devattr.CPU_DEVICE_MODE_GROUPED,
@@ -1830,7 +1995,7 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 		cdiMgr := newMockCdiMgr()
 		mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_DualSocket_4CPUsPerSocket_HT}
 		topo, _ := mockProvider.GetCPUTopology(logger)
-		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New())
+		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New())
 		return &CPUDriver{
 			driverName:       testDriverName,
 			cpuDeviceMode:    devattr.CPU_DEVICE_MODE_GROUPED,
@@ -2041,7 +2206,7 @@ func newDriverWithAllocatedClaim(t *testing.T, logger logr.Logger, claimUID type
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: mockCPUInfos_SingleSocket_4CPUS_HT}
 	topo, err := mockProvider.GetCPUTopology(logger)
 	require.NoError(t, err)
-	allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+	allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New(), cpuset.New())
 	require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(allocatedCPUs), false))
 	_, err = allocationState.Bind(logger, noop, "pod", "container", map[types.UID]cpuset.CPUSet{claimUID: allocatedCPUs})
 	require.NoError(t, err)
@@ -2533,9 +2698,9 @@ func createCPUDriverExternalAllocForTest(t *testing.T, groupBy string, cpuInfos 
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: cpuInfos}
 	driver.topology.CPUTopology, _ = mockProvider.GetCPUTopology(logger)
 	driver.topology.ReservedCPUs = reservedCPUs
-	driver.allocationState = store.NewAllocationState(testNodeName, driver.topology.CPUTopology, reservedCPUs)
+	driver.allocationState = store.NewAllocationState(testNodeName, driver.topology.CPUTopology, reservedCPUs, cpuset.New())
 	driver.podState = store.NewPodState()
-	driver.cpuAllocator = cpuallocator.NewExternal(testDriverName, driver.topology.ManagedCPUs(), reservedCPUs)
+	driver.cpuAllocator = cpuallocator.NewExternal(testDriverName, driver.topology.ManagedCPUs(), reservedCPUs, cpuset.New())
 	for claimUID, cpus := range initialAllocations {
 		require.NoError(t, driver.allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpus), false))
 	}

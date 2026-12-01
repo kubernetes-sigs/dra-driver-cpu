@@ -345,8 +345,15 @@ type driverConfigValues struct {
 	GroupBy                               string `json:"groupBy,omitempty"`
 	Allocator                             string `json:"allocator,omitempty"`
 	ReservedCPUs                          string `json:"reservedCPUs,omitempty"`
+	SharedOnlyCPUs                        string `json:"sharedOnlyCPUs,omitempty"`
 	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping,omitempty"`
 	ForceImmediateSharedCPUReclaim        *bool  `json:"forceImmediateSharedCPUReclaim,omitempty"`
+}
+
+// expectedSharedPool returns the cpuset of shared containers while exclusive
+// claims hold allocatedCPUs.
+func expectedSharedPool(sharedOnlyCPUs, availableCPUs, allocatedCPUs cpuset.CPUSet) cpuset.CPUSet {
+	return availableCPUs.Difference(allocatedCPUs).Union(sharedOnlyCPUs)
 }
 
 // getDriverConfigValues reads the ConfigMap if the daemonset uses --config=, else falls back to

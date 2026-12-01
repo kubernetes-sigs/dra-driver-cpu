@@ -142,6 +142,10 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 	if err != nil {
 		return fmt.Errorf("failed to parse reserved CPUs: %w", err)
 	}
+	sharedOnlyCPUSet, err := cpuset.Parse(cfg.SharedOnlyCPUs)
+	if err != nil {
+		return fmt.Errorf("failed to parse shared-only CPUs: %w", err)
+	}
 
 	sfs, err := newSysFS(logger, cfg.SysFSOverlay)
 	if err != nil {
@@ -215,6 +219,7 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		DriverName:                            dracpuapi.DriverName,
 		NodeName:                              nodeName,
 		ReservedCPUs:                          reservedCPUSet,
+		SharedOnlyCPUs:                        sharedOnlyCPUSet,
 		CPUDeviceMode:                         cfg.CPUDeviceMode,
 		CPUDeviceGroupBy:                      cfg.GroupBy,
 		ExposePCIeRoots:                       cfg.ExposePCIeRoots,

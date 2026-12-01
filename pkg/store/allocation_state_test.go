@@ -33,6 +33,11 @@ var noop = checkpoint.NewNOOPManager()
 
 func newTestAllocationState(t *testing.T, logger logr.Logger, allCPUs, reserved cpuset.CPUSet) *AllocationState {
 	t.Helper()
+	return newTestAllocationStateWithSharedOnly(t, logger, allCPUs, reserved, cpuset.New())
+}
+
+func newTestAllocationStateWithSharedOnly(t *testing.T, logger logr.Logger, allCPUs, reserved, sharedOnly cpuset.CPUSet) *AllocationState {
+	t.Helper()
 	var infos []cpuinfo.CPUInfo
 	for _, cpuID := range allCPUs.UnsortedList() {
 		infos = append(infos, cpuinfo.CPUInfo{CpuID: cpuID, CoreID: cpuID, SocketID: 0, NUMANodeID: 0})
@@ -40,7 +45,7 @@ func newTestAllocationState(t *testing.T, logger logr.Logger, allCPUs, reserved 
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: infos}
 	topo, err := mockProvider.GetCPUTopology(logger)
 	require.NoError(t, err) // if fail there's a so severe bug that we should be loud
-	return NewAllocationState("testNode", topo, reserved)
+	return NewAllocationState("testNode", topo, reserved, sharedOnly)
 }
 
 func requirePreparedAllocation(t testing.TB, logger logr.Logger, store *AllocationState, claimUID types.UID, cpus cpuset.CPUSet) {
@@ -445,6 +450,7 @@ func TestAllocationStateGetSharedCPUs(t *testing.T) {
 
 	// No allocations
 	require.True(t, store.GetSharedCPUs().Equals(available))
+	require.True(t, store.GetAvailableCPUs().Equals(available))
 
 	// With allocations
 	claimUID1 := types.UID("claim-uid-1")
@@ -458,6 +464,66 @@ func TestAllocationStateGetSharedCPUs(t *testing.T) {
 	requirePreparedAllocation(t, logger, store, claimUID2, cpus2)
 	expectedShared = expectedShared.Difference(cpus2)
 	require.True(t, store.GetSharedCPUs().Equals(expectedShared))
+	require.True(t, store.GetAvailableCPUs().Equals(expectedShared))
+}
+
+func TestAllocationStateSharedOnlyCPUs(t *testing.T) {
+	logger := testr.New(t)
+	allCPUs := cpuset.New(0, 1, 2, 3, 4, 5, 6, 7)
+
+	tests := []struct {
+		name       string
+		reserved   cpuset.CPUSet
+		sharedOnly cpuset.CPUSet
+	}{
+		{
+			name:       "overlapping the reserved CPUs",
+			reserved:   cpuset.New(0, 4),
+			sharedOnly: cpuset.New(0, 4),
+		},
+		{
+			name:       "disjoint from the reserved CPUs",
+			reserved:   cpuset.New(0, 4),
+			sharedOnly: cpuset.New(1, 5),
+		},
+		{
+			name:       "without reserved CPUs",
+			reserved:   cpuset.New(),
+			sharedOnly: cpuset.New(1, 5),
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			store := newTestAllocationStateWithSharedOnly(t, logger, allCPUs, test.reserved, test.sharedOnly)
+			available := allCPUs.Difference(test.reserved).Difference(test.sharedOnly)
+			shared := available.Union(test.sharedOnly)
+
+			require.True(t, store.GetAvailableCPUs().Equals(available))
+			require.True(t, store.GetSharedCPUs().Equals(shared))
+			sharedOnlyCPU := test.sharedOnly.List()[0]
+			require.ErrorContains(t, store.Reserve(logger, noop, ClaimIdentifier{UID: "claim-shared-only"}, fullClaimRequest(sharedOnlyCPU), true), "overlapping CPU assignment")
+
+			// Shared-only CPUs keep the shared pool non-empty, so a claim may take every available CPU.
+			require.NoError(t, store.Reserve(logger, noop, ClaimIdentifier{UID: "claim-all"}, fullClaimRequest(available.UnsortedList()...), true))
+			require.True(t, store.GetSharedCPUs().Equals(test.sharedOnly))
+			require.True(t, store.GetAvailableCPUs().IsEmpty())
+			require.Equal(t, AllocationSnapshot{
+				AllocatedCPUs:        available.Size(),
+				AvailableCPUs:        0,
+				ReservedCPUs:         test.reserved.Size(),
+				ActiveResourceClaims: 1,
+			}, store.Snapshot())
+
+			clone := store.Clone()
+			require.True(t, clone.GetSharedCPUs().Equals(test.sharedOnly))
+			require.True(t, clone.GetAvailableCPUs().IsEmpty())
+
+			require.NoError(t, store.Release(logger, noop, "claim-all"))
+			require.True(t, store.GetSharedCPUs().Equals(shared))
+			require.True(t, store.GetAvailableCPUs().Equals(available))
+		})
+	}
 }
 
 func TestAllocationStateReserveRepeatedCalls(t *testing.T) {

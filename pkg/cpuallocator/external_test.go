@@ -98,7 +98,7 @@ func TestExternalAllocate(t *testing.T) {
 		},
 	}
 
-	alc := NewExternal("test-driver", cpuset.CPUSet{}, cpuset.CPUSet{})
+	alc := NewExternal("test-driver", cpuset.CPUSet{}, cpuset.CPUSet{}, cpuset.CPUSet{})
 	logger := testr.New(t)
 
 	for _, tt := range tests {
@@ -123,7 +123,7 @@ func TestExternalAllocate(t *testing.T) {
 }
 
 func TestExternalAllocateIsIdempotent(t *testing.T) {
-	alc := NewExternal("test-driver", cpuset.CPUSet{}, cpuset.CPUSet{})
+	alc := NewExternal("test-driver", cpuset.CPUSet{}, cpuset.CPUSet{}, cpuset.CPUSet{})
 	logger := testr.New(t)
 
 	availableCPUs := cpuset.New(0, 1, 2, 3, 4, 5, 6, 7)
@@ -196,7 +196,7 @@ func TestExternalValidate(t *testing.T) {
 		},
 	}
 
-	alc := NewExternal("test-driver", cpuset.CPUSet{}, cpuset.CPUSet{})
+	alc := NewExternal("test-driver", cpuset.CPUSet{}, cpuset.CPUSet{}, cpuset.CPUSet{})
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -218,6 +218,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 		name              string
 		managedCPUs       cpuset.CPUSet
 		reservedCPUs      cpuset.CPUSet
+		sharedOnlyCPUs    cpuset.CPUSet
 		allocation        *resourceapi.AllocationResult
 		expectedCPUs      cpuset.CPUSet
 		expectErr         bool
@@ -474,6 +475,47 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 			expectErr: true,
 		},
 		{
+			name:           "error: opaque cpuset contains shared-only cores",
+			managedCPUs:    cpuset.New(0, 1, 2, 3),
+			sharedOnlyCPUs: cpuset.New(1),
+			allocation: &resourceapi.AllocationResult{
+				Devices: resourceapi.DeviceAllocationResult{
+					Config: []resourceapi.DeviceAllocationConfiguration{
+						{
+							Source:   resourceapi.AllocationConfigSourceClaim,
+							Requests: []string{"req"},
+							DeviceConfiguration: resourceapi.DeviceConfiguration{
+								Opaque: &resourceapi.OpaqueDeviceConfiguration{
+									Driver:     "dra.cpu",
+									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
+								},
+							},
+						},
+					},
+					Results: []resourceapi.DeviceRequestAllocationResult{
+						{
+							Request: "req",
+							Driver:  "dra.cpu",
+							Device:  "cpudev0",
+							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
+								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+							},
+						},
+						{
+							Request: "req",
+							Driver:  "dra.cpu",
+							Device:  "cpudev1",
+							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
+								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+							},
+						},
+					},
+				},
+			},
+			expectErr:         true,
+			expectErrContains: "contain shared-only cores",
+		},
+		{
 			name:        "misconfiguration: error: request targeted by more than one opaque config",
 			managedCPUs: cpuset.New(0, 1, 2, 3),
 			allocation: &resourceapi.AllocationResult{
@@ -665,7 +707,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			alc := NewExternal("dra.cpu", tt.managedCPUs, tt.reservedCPUs)
+			alc := NewExternal("dra.cpu", tt.managedCPUs, tt.reservedCPUs, tt.sharedOnlyCPUs)
 
 			for _, alloc := range tt.allocation.Devices.Results {
 				got, err := alc.GetPreferredCPUs(logger, tt.allocation, alloc)

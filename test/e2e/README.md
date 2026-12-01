@@ -97,6 +97,10 @@ honor these settings, where applicable.
   and/or machine mode testing.
   NOTE: the Makefile defaults to "cpumanager" if not set, because a nonempty value is needed internally.
 
+- `DRACPU_E2E_SHARED_ONLY_CPUS`: (optional, default empty): *the Makefile* `ci-kind-setup`
+  target deploys the driver with `driverConfig.sharedOnlyCPUs` set to this value. The tests
+  read the value back from the driver configuration, so this variable only affects the deployment.
+
 - `DRACPU_E2E_NODE_ALLOCATABLE_MAPPING`: (optional, default `false`): when `true`, *the Makefile*
   `ci-kind-setup` target deploys the driver with the
   `driverConfig.publishNodeAllocatableResourceMapping: true` option; any other value

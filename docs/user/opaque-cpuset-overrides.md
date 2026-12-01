@@ -97,4 +97,5 @@ The driver allocates the specified cores directly (after validating that they ar
 > - **CPUSet Validation**: The driver verifies that the custom cpuset is valid for the host machine and is currently allocatable. It checks that:
 >   - The cores are part of the node's online CPUs.
 >   - The cores are not reserved using the driver's `reservedCPUs` configuration field.
+>   - The cores are not listed in the driver's `sharedOnlyCPUs` configuration field.
 > - **Error Handling**: If validation fails (e.g. core conflict, size mismatch, duplicate target, or offline cores), the driver returns a failure immediately in Kubelet's `PrepareResourceClaims` hook, causing pod startup to fail.
