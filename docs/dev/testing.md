@@ -30,6 +30,9 @@ Set `HELM_KUBE_VERSION` to render at a different one.
 
 ### E2E Tests
 
+**NOTE** some e2e tests do require `get` permissions on the `pods/proxy` resource.
+Make sure your test runner has that RBAC permission.
+
 To run the e2e tests against a custom-setup, special-purpose kind cluster, just run:
 
 ```bash
@@ -77,3 +80,10 @@ To clean up the environment when finished, run:
 ```bash
 make delete-kind-cluster
 ```
+
+## Writing E2E tests
+
+### Pod endpoints access
+
+If you need to access an HTTP endpoint (health, metrics...) please use the
+Kubernetes pod proxy, not direct pod-IP access from the test runner.
