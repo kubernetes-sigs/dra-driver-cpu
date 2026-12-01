@@ -40,31 +40,6 @@ rules:
       - resource.k8s.io
     resources:
       - resourceclaims
-      - deviceclasses
     verbs:
       - get
-  - apiGroups:
-      - resource.k8s.io
-    resources:
-      - resourceclaims/status
-    verbs:
-      - patch
-      - update
-  - apiGroups:
-      - ""
-    resources:
-      - pods
-    verbs:
-      - get
-      - list
-      - watch
-  - apiGroups:
-      - "resource.k8s.io"
-    resources:
-      - resourceclaims/driver
-    resourceNames:
-      - dra.cpu
-    verbs:
-      - associated-node:patch
-      - associated-node:update
 {{- end }}
