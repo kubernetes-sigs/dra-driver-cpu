@@ -21,6 +21,8 @@ While considering extending the testsuite, adding tests, cases or sub-suites, pl
 
 ### adding or enhancing e2e tests
 
+If you need to access an HTTP endpoint (health, metrics...) please avoid direct pod-IP access from the test runner.
+
 When changing the e2e suite codebase, make sure to use a `Fixture` object the e2e utility packages provide.
 
 ```golang

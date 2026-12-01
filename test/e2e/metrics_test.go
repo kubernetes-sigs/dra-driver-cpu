@@ -20,10 +20,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"iter"
 	"math"
-	"net/http"
 	"os"
 	"sort"
 	"strings"
@@ -350,38 +348,7 @@ func getDriverRawMetrics(ctx context.Context, fxt *fixture.Fixture, nodeName str
 		return "", err
 	}
 
-	podIP, err := waitForPodIP(ctx, fxt.K8SClientset, dracpuPod.Name)
-	if err != nil {
-		return "", err
-	}
-
-	rawMetrics, err := getMetricsFromPodIP(podIP)
-	if err != nil {
-		return "", fmt.Errorf("cannot get metrics from the dracpu pod: %w", err)
-	}
-	return rawMetrics, nil
-}
-
-func metricsURL(podIP string) string {
-	return fmt.Sprintf("http://%s:%d%s", podIP, driverHTTPPort, metricsPath)
-}
-
-func getMetricsFromPodIP(podIP string) (string, error) {
-	httpClient := &http.Client{Timeout: 10 * time.Second}
-	resp, err := httpClient.Get(metricsURL(podIP)) //nolint:noctx // httpClient.Timeout covers this
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	bodyBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GET %s returned %d: %s", metricsURL(podIP), resp.StatusCode, string(bodyBytes))
-	}
-	return string(bodyBytes), nil
+	return e2epod.GetHTTP(ctx, fxt.K8SClientset, dracpuPod.Namespace, dracpuPod.Name, driverHTTPPort, metricsPath)
 }
 
 func parseAllocationMetricSnapshot(rawMetrics string) (allocationMetricSnapshot, error) {

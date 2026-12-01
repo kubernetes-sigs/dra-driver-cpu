@@ -88,6 +88,9 @@ func TestRenderedDaemonSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if ds.Spec.Template.Spec.HostNetwork {
+		t.Fatal("driver must **not** require host networking")
+	}
 	if err := checkRoot(ds, *expectedRoot, *expectFlag); err != nil {
 		t.Fatal(err)
 	}

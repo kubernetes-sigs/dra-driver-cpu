@@ -18,7 +18,6 @@ spec:
         app: dracpu
         k8s-app: dracpu
     spec:
-      hostNetwork: true
       priorityClassName: system-node-critical
       tolerations:
       - operator: Exists
