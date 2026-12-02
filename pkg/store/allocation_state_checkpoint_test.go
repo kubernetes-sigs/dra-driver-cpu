@@ -47,14 +47,6 @@ func (m failingCheckpointManager) GetCheckpoint(string, checkpoint.Checkpoint) e
 	return m.err
 }
 
-func (m failingCheckpointManager) RemoveCheckpoint(string) error {
-	return m.err
-}
-
-func (m failingCheckpointManager) ListCheckpoints() ([]string, error) {
-	return nil, m.err
-}
-
 func (m failingCheckpointManager) CheckpointPath() string {
 	return ""
 }
@@ -66,7 +58,6 @@ func (m failingCheckpointManager) GetBootID() string {
 type recordingCheckpointManager struct {
 	checkpoint.Manager
 	createAttempts int
-	removeAttempts int
 	failingMgr     checkpoint.Manager
 }
 
@@ -83,11 +74,6 @@ func (m *recordingCheckpointManager) CreateCheckpoint(name string, cp checkpoint
 		return m.failingMgr.CreateCheckpoint(name, cp)
 	}
 	return m.Manager.CreateCheckpoint(name, cp)
-}
-
-func (m *recordingCheckpointManager) RemoveCheckpoint(name string) error {
-	m.removeAttempts++
-	return m.Manager.RemoveCheckpoint(name)
 }
 
 func readAllocationCheckpoint(t *testing.T, manager checkpoint.Manager) allocationStateCheckpointData {
@@ -874,7 +860,6 @@ func TestAllocationStateLoadStateDoesNotPartiallyApply(t *testing.T) {
 			require.NoError(t, storage.CreateCheckpoint(allocationCheckpointName, &AllocationStateCheckpoint{checkpointData: data}))
 			checkpointBefore := readAllocationCheckpoint(t, storage)
 			createAttemptsBefore := storage.createAttempts
-			removeAttemptsBefore := storage.removeAttempts
 			path := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
 			fileBefore, err := os.ReadFile(path)
 			require.NoError(t, err)
@@ -927,7 +912,6 @@ func TestAllocationStateLoadStateDoesNotPartiallyApply(t *testing.T) {
 				require.False(t, target.IsOwner("other-pod", "other-app", ClaimRequest{ClaimUID: "sentinel"}))
 			}
 			require.Equal(t, createAttemptsBefore, storage.createAttempts)
-			require.Equal(t, removeAttemptsBefore, storage.removeAttempts)
 			fileAfter, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.Equal(t, fileBefore, fileAfter)
@@ -957,7 +941,6 @@ func TestAllocationStateLoadStateReplacesExistingClaim(t *testing.T) {
 
 	checkpointBefore := readAllocationCheckpoint(t, storage)
 	createAttemptsBefore := storage.createAttempts
-	removeAttemptsBefore := storage.removeAttempts
 	path := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
 	fileBefore, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -995,7 +978,6 @@ func TestAllocationStateLoadStateReplacesExistingClaim(t *testing.T) {
 	require.False(t, target.IsOwner("original-pod", "original-app", ClaimRequest{ClaimUID: "sentinel"}))
 
 	require.Equal(t, createAttemptsBefore, storage.createAttempts)
-	require.Equal(t, removeAttemptsBefore, storage.removeAttempts)
 	fileAfter, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, fileBefore, fileAfter)
@@ -1305,7 +1287,6 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 
 			// enforce known values
 			storage.createAttempts = 0
-			storage.removeAttempts = 0
 
 			reservedCPUs := cpuset.New(3)
 			sharedCPUs := cpuset.New(0, 1, 2)
@@ -1323,7 +1304,6 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 
 			// loading must not write or remove checkpoints
 			require.Zero(t, storage.createAttempts)
-			require.Zero(t, storage.removeAttempts)
 
 			chkAfter, err := os.ReadFile(chkPath)
 			require.NoError(t, err)
@@ -1401,14 +1381,12 @@ func TestAllocationStateLoadStateConsistencyClaims(t *testing.T) {
 	chkBefore, err := os.ReadFile(chkPath)
 	require.NoError(t, err)
 	storage.createAttempts = 0
-	storage.removeAttempts = 0
 	target := NewAllocationState(topology, AllocationStateConfig{NodeName: "test-node-load-claims", ReservedCPUs: cpuset.New(3)})
 
 	_, err = target.LoadState(logger, storage)
 
 	require.NoError(t, err)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 	chkAfter, err := os.ReadFile(chkPath)
 	require.NoError(t, err)
 	require.Equal(t, chkBefore, chkAfter)
@@ -1538,7 +1516,6 @@ func TestAllocationStateLoadStateMissing(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, restored)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	_, err = os.Stat(chkPath) // LoadState does not create files
 	require.ErrorIs(t, err, os.ErrNotExist)
@@ -1581,7 +1558,6 @@ func TestAllocationStateLoadStateReadFailure(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	// read error = no mutations on the in-memory state
 	chkAfter, err := os.ReadFile(chkPath)
@@ -1607,7 +1583,6 @@ func TestAllocationStateLoadStateDataCorruption(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	// LoadState must not mutate the filesystem checkpoint, even on read error.
 	garbageReadBack, err := os.ReadFile(chkPath)
@@ -1640,7 +1615,6 @@ func TestAllocationStateLoadStateGarbageContent(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	// LoadState must not mutate the filesystem checkpoint, even on read error.
 	chkAfter, err := os.ReadFile(chkPath)
@@ -1686,7 +1660,6 @@ func TestAllocationStateLoadStateChecksum(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	after, err := os.ReadFile(chkPath)
 	require.NoError(t, err)
@@ -1918,7 +1891,7 @@ func TestAllocationStateStoreRejectsUnavailableBootID(t *testing.T) {
 	state := newTestAllocationState(t, logger, cpuset.New(0, 1, 2, 3), cpuset.New())
 
 	require.ErrorIs(t, state.StoreState(logger, manager), ErrBootIDUnavailable)
-	files, err := manager.ListCheckpoints()
+	files, err := os.ReadDir(manager.CheckpointPath())
 	require.NoError(t, err)
 	require.Empty(t, files)
 }
