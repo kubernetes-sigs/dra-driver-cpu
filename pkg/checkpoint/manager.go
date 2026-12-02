@@ -85,16 +85,16 @@ func NewNOOPManager() Manager {
 
 type impl struct {
 	path   string
-	key    string
+	name   string
 	bootID string
 	store  *fileStore
 	mutex  sync.Mutex
 }
 
-// NewManager binds a manager to one checkpoint key in checkpointDir.
-func NewManager(logger logr.Logger, checkpointDir, checkpointKey string) (Manager, error) {
-	if err := validateKey(checkpointKey); err != nil {
-		return nil, fmt.Errorf("invalid checkpoint key; use 1-%d alphanumeric, dash, underscore or dot characters, starting and ending with an alphanumeric character: %w", keyMaxLength, err)
+// NewManager binds a manager to one checkpoint name in checkpointDir.
+func NewManager(logger logr.Logger, checkpointDir, checkpointName string) (Manager, error) {
+	if err := validateName(checkpointName); err != nil {
+		return nil, fmt.Errorf("invalid checkpoint name; use 1-%d alphanumeric, dash, underscore or dot characters, starting and ending with an alphanumeric character: %w", nameMaxLength, err)
 	}
 
 	bootIDPath := filepath.Join(cpuinfo.ProcfsRoot(), "sys", "kernel", "random", "boot_id")
@@ -115,8 +115,8 @@ func NewManager(logger logr.Logger, checkpointDir, checkpointKey string) (Manage
 
 	return &impl{
 		bootID: bootID,
-		path:   filepath.Join(checkpointDir, checkpointKey),
-		key:    checkpointKey,
+		path:   filepath.Join(checkpointDir, checkpointName),
+		name:   checkpointName,
 		store:  store,
 	}, nil
 }
@@ -134,7 +134,7 @@ func (manager *impl) CreateCheckpoint(checkpoint Checkpoint) error {
 	if err != nil {
 		return err
 	}
-	return manager.store.Write(manager.key, blob)
+	return manager.store.Write(manager.name, blob)
 }
 
 // GetCheckpoint loads the persisted checkpoint.
@@ -142,9 +142,9 @@ func (manager *impl) GetCheckpoint(checkpoint Checkpoint) error {
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 
-	blob, err := manager.store.Read(manager.key)
+	blob, err := manager.store.Read(manager.name)
 	if err != nil {
-		if errors.Is(err, errKeyNotFound) {
+		if errors.Is(err, errNameNotFound) {
 			return ErrCheckpointNotFound
 		}
 		return err

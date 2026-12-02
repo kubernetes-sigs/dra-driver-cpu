@@ -383,34 +383,34 @@ func TestNewManagerUnreadableBootID(t *testing.T) {
 	require.Nil(t, manager)
 }
 
-func TestNewManagerCheckpointKey(t *testing.T) {
+func TestNewManagerCheckpointName(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		key       string
-		wantError bool
+		name           string
+		checkpointName string
+		wantError      bool
 	}{
-		{name: "custom", key: "custom-checkpoint.v1"},
-		{name: "single character", key: "a"},
+		{name: "custom", checkpointName: "custom-checkpoint.v1"},
+		{name: "single character", checkpointName: "a"},
 		{name: "empty", wantError: true},
-		{name: "absolute", key: "/checkpoint", wantError: true},
-		{name: "traversal", key: "../checkpoint", wantError: true},
-		{name: "too long", key: strings.Repeat("a", 251), wantError: true},
+		{name: "absolute", checkpointName: "/checkpoint", wantError: true},
+		{name: "traversal", checkpointName: "../checkpoint", wantError: true},
+		{name: "too long", checkpointName: strings.Repeat("a", 251), wantError: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "checkpoints")
-			manager, err := NewManager(testr.New(t), dir, tc.key)
+			manager, err := NewManager(testr.New(t), dir, tc.checkpointName)
 			if tc.wantError {
-				require.ErrorContains(t, err, "invalid checkpoint key")
+				require.ErrorContains(t, err, "invalid checkpoint name")
 				require.Nil(t, manager)
 				require.NoDirExists(t, dir)
 				return
 			}
 			require.NoError(t, err)
-			require.Equal(t, filepath.Join(dir, tc.key), manager.CheckpointPath())
+			require.Equal(t, filepath.Join(dir, tc.checkpointName), manager.CheckpointPath())
 			require.NoError(t, manager.CreateCheckpoint(newFakeCheckpoint("custom", nil, true)))
 			require.FileExists(t, manager.CheckpointPath())
 
-			reopened, err := NewManager(testr.New(t), dir, tc.key)
+			reopened, err := NewManager(testr.New(t), dir, tc.checkpointName)
 			require.NoError(t, err)
 			out := &CheckpointData{}
 			require.NoError(t, reopened.GetCheckpoint(out))
