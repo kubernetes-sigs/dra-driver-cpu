@@ -31,10 +31,7 @@ import (
 	"k8s.io/utils/cpuset"
 )
 
-const (
-	allocationStateCheckpointVersion = 1
-	allocationCheckpointName         = "allocation_state"
-)
+const allocationStateCheckpointVersion = 1
 
 var (
 	ErrNilCheckpointManager = errors.New("checkpoint manager is nil")
@@ -115,7 +112,7 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 	}
 
 	cp := newAllocationStateCheckpoint()
-	if err := checkpointMgr.GetCheckpoint(allocationCheckpointName, cp); err != nil {
+	if err := checkpointMgr.GetCheckpoint(cp); err != nil {
 		if errors.Is(err, checkpoint.ErrCheckpointNotFound) {
 			return false, nil
 		}
@@ -246,7 +243,7 @@ func (s *AllocationState) storeStateLocked(logger logr.Logger, checkpointMgr che
 	if bootID == "" {
 		return ErrBootIDUnavailable
 	}
-	if err := checkpointMgr.CreateCheckpoint(allocationCheckpointName, s.checkpointLocked(bootID)); err != nil {
+	if err := checkpointMgr.CreateCheckpoint(s.checkpointLocked(bootID)); err != nil {
 		return fmt.Errorf("failed to write allocation state checkpoint: %w", err)
 	}
 	logger.V(6).Info("checkpoint created")
