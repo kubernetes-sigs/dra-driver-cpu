@@ -68,7 +68,7 @@ type PortMapping struct {
 type CheckpointData struct {
 	Name     string
 	Data     *Data
-	Checksum Checksum
+	Checksum string
 }
 
 func newFakeCheckpoint(name string, portMappings []*PortMapping, hostNetwork bool) FakeCheckpoint {
@@ -82,16 +82,12 @@ func newFakeCheckpoint(name string, portMappings []*PortMapping, hostNetwork boo
 }
 
 func (cp *CheckpointData) MarshalCheckpoint() ([]byte, error) {
-	cp.Checksum = NewChecksum(*cp.Data)
+	cp.Checksum = ""
 	return json.Marshal(*cp)
 }
 
 func (cp *CheckpointData) UnmarshalCheckpoint(blob []byte) error {
 	return json.Unmarshal(blob, cp)
-}
-
-func (cp *CheckpointData) VerifyChecksum() error {
-	return cp.Checksum.Verify(*cp.Data)
 }
 
 func (cp *CheckpointData) GetData() ([]*PortMapping, bool) {
@@ -149,20 +145,6 @@ func TestCheckpointManagerBasicAPIs(t *testing.T) {
 			assert.Equal(t, expHostNetwork, actualHostNetwork)
 		})
 	}
-}
-
-func TestCheckpointManagerCorruptChecksum(t *testing.T) {
-	manager, _ := newTestCheckpointManagerWithDir(t)
-	cp := &CheckpointData{Name: "corrupt", Data: &Data{HostNetwork: true}}
-	_, err := cp.MarshalCheckpoint()
-	require.NoError(t, err)
-	cp.Checksum ^= 1
-	blob, err := json.Marshal(cp)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(manager.GetPath(), append([]byte(Magic), blob...), 0600))
-
-	err = manager.Load(&CheckpointData{})
-	require.ErrorIs(t, err, CorruptCheckpointError{})
 }
 
 // original tests, not borrowed from k/k
@@ -432,16 +414,10 @@ func TestNewManagerCheckpointName(t *testing.T) {
 type loadTrackingCheckpoint struct {
 	Checkpoint
 	unmarshalCalled bool
-	verifyCalled    bool
 }
 
 func (cp *loadTrackingCheckpoint) UnmarshalCheckpoint([]byte) error {
 	cp.unmarshalCalled = true
-	return nil
-}
-
-func (cp *loadTrackingCheckpoint) VerifyChecksum() error {
-	cp.verifyCalled = true
 	return nil
 }
 
@@ -475,10 +451,8 @@ func TestCheckpointManagerBadMagic(t *testing.T) {
 			require.ErrorIs(t, err, BadMagicError{})
 			require.ErrorIs(t, err, &BadMagicError{})
 			require.NotErrorIs(t, err, ErrCheckpointNotFound)
-			require.NotErrorIs(t, err, CorruptCheckpointError{})
 			require.ErrorContains(t, err, "bad magic")
 			require.False(t, out.unmarshalCalled)
-			require.False(t, out.verifyCalled)
 			got, err := os.ReadFile(manager.GetPath())
 			require.NoError(t, err)
 			require.Equal(t, tc.blob, got)

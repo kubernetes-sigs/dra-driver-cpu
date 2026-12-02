@@ -1601,10 +1601,8 @@ func TestAllocationStateLoadStateGarbageContent(t *testing.T) {
 	// TestAllocationStateLoadStateDataCorruption wrote pure garbage
 	// here we CBOR-encode correctly some garbage.
 	garbage := []byte{0xff}
-	checksum := checkpoint.NewChecksum(garbage)
 	chkBefore, err := cbor.Marshal(&AllocationStateCheckpoint{
-		Data:         garbage,
-		DataChecksum: checksum,
+		Data: garbage,
 	})
 	require.NoError(t, err)
 	chkBefore = append([]byte(checkpoint.Magic), chkBefore...)
@@ -1625,49 +1623,65 @@ func TestAllocationStateLoadStateGarbageContent(t *testing.T) {
 	verifyPristine(t, target)
 }
 
-func TestAllocationStateLoadStateChecksum(t *testing.T) {
-	logger := testr.New(t)
-	topology := newLoadStateTestTopology()
-	storage := newRecordingCheckpointManager(t)
-	chkPath := storage.GetPath()
-	data := allocationStateCheckpointData{
-		Meta: allocationStateCheckpointMeta{
-			Version:             1,
-			NodeName:            "load-node",
-			ReservedCPUs:        "3",
-			TopologyFingerprint: MakeTopologyFingerprint(*topology),
-			BootID:              storage.GetBootID(),
-		},
-		Payload: allocationStateCheckpointPayload{
-			ClaimInfo: map[string]claimAllocationCheckpoint{},
-		},
+func TestAllocationStateLoadStateIgnoresChecksum(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		checksum string
+	}{
+		{name: "empty"},
+		{name: "nonempty", checksum: "not-a-checksum"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := testr.New(t)
+			topology := newLoadStateTestTopology()
+			storage := newRecordingCheckpointManager(t)
+			data := allocationStateCheckpointData{
+				Meta: allocationStateCheckpointMeta{
+					Version:             1,
+					NodeName:            "load-node",
+					ReservedCPUs:        "3",
+					TopologyFingerprint: MakeTopologyFingerprint(*topology),
+					BootID:              storage.GetBootID(),
+				},
+				Payload: allocationStateCheckpointPayload{ClaimInfo: map[string]claimAllocationCheckpoint{}},
+			}
+			nested, err := cbor.Marshal(data)
+			require.NoError(t, err)
+			blob, err := cbor.Marshal(map[string]any{"data": nested, "dataChecksum": tc.checksum})
+			require.NoError(t, err)
+			before := append([]byte(checkpoint.Magic), blob...)
+			require.NoError(t, os.WriteFile(storage.GetPath(), before, 0600))
+
+			target, verifyPristine := newAllocationStateForLoadStateTest("load-node", topology, cpuset.New(3))
+			restored, err := target.LoadState(logger, storage)
+			require.NoError(t, err)
+			require.True(t, restored)
+			require.Zero(t, storage.createAttempts)
+			verifyPristine(t, target)
+			after, err := os.ReadFile(storage.GetPath())
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
 	}
-	nested, err := cbor.Marshal(data)
+}
+
+func TestAllocationStateCheckpointSavesEmptyChecksum(t *testing.T) {
+	logger := testr.New(t)
+	storage := newRecordingCheckpointManager(t)
+	state := NewAllocationState("checksum-test", newLoadStateTestTopology(), cpuset.New(3))
+	require.NoError(t, state.StoreState(logger, storage))
+	cp := &AllocationStateCheckpoint{}
+	require.NoError(t, storage.Load(cp))
+	cp.DataChecksum = "stale"
+	require.NoError(t, storage.Save(cp))
+	require.Empty(t, cp.DataChecksum)
+
+	blob, err := os.ReadFile(storage.GetPath())
 	require.NoError(t, err)
-	// now tamper the checksum
-	checksum := checkpoint.NewChecksum(nested)
-	checksum ^= 1
-	before, err := cbor.Marshal(&AllocationStateCheckpoint{
-		Data:         nested,
-		DataChecksum: checksum,
-	})
-	require.NoError(t, err)
-	before = append([]byte(checkpoint.Magic), before...)
-	require.NoError(t, os.WriteFile(chkPath, before, 0600))
-
-	target, verifyPristine := newAllocationStateForLoadStateTest("load-node", topology, cpuset.New(3))
-	_, err = target.LoadState(logger, storage)
-	var corruptErr *checkpoint.CorruptCheckpointError
-	require.ErrorAs(t, err, &corruptErr)
-
-	// LoadState must do no filesystem changes (read-only)
-	require.Zero(t, storage.createAttempts)
-
-	after, err := os.ReadFile(chkPath)
-	require.NoError(t, err)
-	require.Equal(t, before, after)
-
-	verifyPristine(t, target)
+	var envelope map[string]any
+	require.NoError(t, cbor.Unmarshal(blob[checkpoint.MagicSize:], &envelope))
+	require.Contains(t, envelope, "dataChecksum")
+	require.Equal(t, "", envelope["dataChecksum"])
 }
 
 func TestAllocationStateMutationsPreserveCheckpointMetadata(t *testing.T) {

@@ -17,7 +17,6 @@ limitations under the License.
 // taken from k/k @ 975cf3742dec751d579f525c490b281fe927fa5d:
 // includes code from
 // - pkg/kubelet/checkpointmanager
-// - pkg/kubelet/checkpointmanager/checksum
 // - pkg/kubelet/checkpointmanager/errors.
 
 package checkpoint
@@ -25,7 +24,6 @@ package checkpoint
 import (
 	"errors"
 	"fmt"
-	"hash/fnv"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,14 +32,12 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/google/uuid"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
-	"k8s.io/utils/dump"
 )
 
 // Checkpoint provides the process checkpoint data.
 type Checkpoint interface {
 	MarshalCheckpoint() ([]byte, error)
 	UnmarshalCheckpoint(blob []byte) error
-	VerifyChecksum() error
 }
 
 // Manager persists a single checkpoint.
@@ -154,62 +150,11 @@ func (manager *impl) Load(checkpoint Checkpoint) error {
 		return fmt.Errorf("load checkpoint %q: %w", manager.path, &BadMagicError{})
 	}
 
-	err = checkpoint.UnmarshalCheckpoint(blob[MagicSize:])
-	if err == nil {
-		err = checkpoint.VerifyChecksum()
-	}
-	return err
+	return checkpoint.UnmarshalCheckpoint(blob[MagicSize:])
 }
 
 func (manager *impl) GetPath() string {
 	return manager.path
-}
-
-// Checksum is the data to be stored as checkpoint.
-type Checksum uint64
-
-// Verify verifies that passed checksum is same as calculated checksum.
-func (cs Checksum) Verify(data any) error {
-	actualCS := NewChecksum(data)
-	if cs != actualCS {
-		return &CorruptCheckpointError{ActualCS: uint64(actualCS), ExpectedCS: uint64(cs)}
-	}
-	return nil
-}
-
-// New returns the Checksum of checkpoint data.
-func NewChecksum(data any) Checksum {
-	return Checksum(getChecksum(data))
-}
-
-// Get returns calculated checksum of checkpoint data.
-func getChecksum(data any) uint64 {
-	hash := fnv.New32a()
-	fmt.Fprintf(hash, "%v", dump.ForHash(data))
-	return uint64(hash.Sum32())
-}
-
-// ErrCorruptCheckpoint error is reported when checksum does not match.
-// Check for it with:
-//
-//	var csErr *CorruptCheckpointError
-//	if errors.As(err, &csErr) { ... }
-//	if errors.Is(err, CorruptCheckpointError{}) { ... }
-type CorruptCheckpointError struct {
-	ActualCS, ExpectedCS uint64
-}
-
-func (err CorruptCheckpointError) Error() string {
-	return "checkpoint is corrupted"
-}
-
-func (err CorruptCheckpointError) Is(target error) bool {
-	switch target.(type) {
-	case *CorruptCheckpointError, CorruptCheckpointError:
-		return true
-	default:
-		return false
-	}
 }
 
 // ErrCheckpointNotFound is reported when no checkpoint has been persisted.

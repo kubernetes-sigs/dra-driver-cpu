@@ -56,6 +56,9 @@ Each checkpoint starts with a 16-byte magic header: ASCII `DRACPU` followed by t
 The checkpoint manager adds the header on save and checks it before decoding on load.
 Missing, truncated, or incorrect headers return a `checkpoint.BadMagicError`; the file is left unchanged.
 The header identifies the format, not the writer instance or driver release.
+The payload is not checksummed. The `dataChecksum` field is retained as a string,
+always written as `""` and ignored on load. Decoding and allocation-state validation
+remain in place, but do not detect every corruption that produces otherwise valid data.
 The payload after the header is CBOR. Unlike kubelet, which uses JSON, the CBOR serialization
 format is used to discourage users to directly peek in the driver private data. The kubelet checkpoint format
 and content has become over the time pretty much an unofficial API; we would like to avoid to go that
@@ -95,6 +98,7 @@ specifically the packages `pkg/kubelet/checkpointmanager` and `pkg/kubelet/check
 Our checkpoint machinery handles a single checkpoint file per manager.
 The machinery does NOT support:
 
+- checksumming. The usefulness of checksum in the checkpoint is highly debated also in k/k.
 - checkpoint freshness check. Each write is authoritative, the application layer must handle write ordering
 - guard against multiple writers. Each manager assumes it's the only authoritative writer. The application
   must ensure this property
