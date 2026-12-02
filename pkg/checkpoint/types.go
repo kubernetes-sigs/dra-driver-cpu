@@ -15,3 +15,11 @@ limitations under the License.
 */
 
 package checkpoint
+
+const (
+	MagicSize   = 16
+	MagicPrefix = "DRACPU"
+	MagicSuffix = "\x5A\x5A"
+	// Fill with zeros to reach MagicSize
+	Magic = MagicPrefix + "\x00\x00\x00\x00\x00\x00\x00\x00" + MagicSuffix
+)
