@@ -52,7 +52,11 @@ currently only detectable with code inspection and code review.
 ## storage format
 
 The checkpoint file follows the principle of simplicity first, everything else equal.
-The serialization format of the checkpoint is CBOR. Unlike kubelet, which uses JSON, the CBOR serialization
+Each checkpoint starts with a 16-byte magic header: ASCII `DRACPU` followed by ten zero bytes.
+The checkpoint manager adds the header on save and checks it before decoding on load.
+Missing, truncated, or incorrect headers return a `checkpoint.BadMagicError`; the file is left unchanged.
+The header identifies the format, not the writer instance or driver release.
+The payload after the header is CBOR. Unlike kubelet, which uses JSON, the CBOR serialization
 format is used to discourage users to directly peek in the driver private data. The kubelet checkpoint format
 and content has become over the time pretty much an unofficial API; we would like to avoid to go that
 path, and CBOR offers a well known, lightweight binary serialization format. Furthermore, `CBOR` was already

@@ -134,7 +134,7 @@ func (manager *impl) Save(checkpoint Checkpoint) error {
 	if err != nil {
 		return err
 	}
-	return manager.store.Write(manager.name, blob)
+	return manager.store.Write(manager.name, append([]byte(Magic), blob...))
 }
 
 // Load loads the persisted checkpoint.
@@ -150,7 +150,11 @@ func (manager *impl) Load(checkpoint Checkpoint) error {
 		return err
 	}
 
-	err = checkpoint.UnmarshalCheckpoint(blob)
+	if len(blob) < MagicSize || string(blob[:MagicSize]) != Magic {
+		return fmt.Errorf("load checkpoint %q: %w", manager.path, &BadMagicError{})
+	}
+
+	err = checkpoint.UnmarshalCheckpoint(blob[MagicSize:])
 	if err == nil {
 		err = checkpoint.VerifyChecksum()
 	}
@@ -210,3 +214,20 @@ func (err CorruptCheckpointError) Is(target error) bool {
 
 // ErrCheckpointNotFound is reported when no checkpoint has been persisted.
 var ErrCheckpointNotFound = fmt.Errorf("checkpoint is not found")
+
+// BadMagicError identifies a file without the checkpoint format marker.
+// Use errors.As or errors.Is to distinguish it from payload corruption.
+type BadMagicError struct{}
+
+func (BadMagicError) Error() string {
+	return "checkpoint has bad magic; restore a valid driver checkpoint before restarting"
+}
+
+func (BadMagicError) Is(target error) bool {
+	switch target.(type) {
+	case BadMagicError, *BadMagicError:
+		return true
+	default:
+		return false
+	}
+}
