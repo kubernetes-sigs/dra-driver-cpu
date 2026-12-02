@@ -44,14 +44,13 @@ type Checkpoint interface {
 	VerifyChecksum() error
 }
 
-// Manager provides the interface to manage checkpoints.
+// Manager persists a single checkpoint.
 type Manager interface {
-	// CreateCheckpoint persists checkpoint in CheckpointStore. checkpointKey is the key for utilstore to locate checkpoint.
-	// For file backed utilstore, checkpointKey is the file name to write the checkpoint data.
-	CreateCheckpoint(checkpointKey string, checkpoint Checkpoint) error
-	// GetCheckpoint retrieves checkpoint from CheckpointStore.
-	GetCheckpoint(checkpointKey string, checkpoint Checkpoint) error
-	// CheckpointPath returns the directory backing the manager, or an empty
+	// CreateCheckpoint replaces the persisted checkpoint.
+	CreateCheckpoint(checkpoint Checkpoint) error
+	// GetCheckpoint loads the persisted checkpoint.
+	GetCheckpoint(checkpoint Checkpoint) error
+	// CheckpointPath returns the checkpoint file path, or an empty
 	// string when checkpoint persistence is disabled.
 	CheckpointPath() string
 	// GetBootID returns the kernel boot ID, or an empty string if it could not be read.
@@ -62,11 +61,11 @@ type noopImpl struct {
 	bootID string
 }
 
-func (mgr noopImpl) CreateCheckpoint(checkpointKey string, checkpoint Checkpoint) error {
+func (mgr noopImpl) CreateCheckpoint(checkpoint Checkpoint) error {
 	return nil
 }
 
-func (mgr noopImpl) GetCheckpoint(checkpointKey string, checkpoint Checkpoint) error {
+func (mgr noopImpl) GetCheckpoint(checkpoint Checkpoint) error {
 	return ErrCheckpointNotFound
 }
 
@@ -86,13 +85,18 @@ func NewNOOPManager() Manager {
 
 type impl struct {
 	path   string
+	key    string
 	bootID string
 	store  *fileStore
 	mutex  sync.Mutex
 }
 
-// NewManager returns a new instance of a checkpoint manager.
-func NewManager(logger logr.Logger, checkpointDir string) (Manager, error) {
+// NewManager binds a manager to one checkpoint key in checkpointDir.
+func NewManager(logger logr.Logger, checkpointDir, checkpointKey string) (Manager, error) {
+	if err := validateKey(checkpointKey); err != nil {
+		return nil, fmt.Errorf("invalid checkpoint key; use 1-%d alphanumeric, dash, underscore or dot characters, starting and ending with an alphanumeric character: %w", keyMaxLength, err)
+	}
+
 	bootIDPath := filepath.Join(cpuinfo.ProcfsRoot(), "sys", "kernel", "random", "boot_id")
 	data, err := os.ReadFile(bootIDPath)
 	if err != nil {
@@ -111,7 +115,8 @@ func NewManager(logger logr.Logger, checkpointDir string) (Manager, error) {
 
 	return &impl{
 		bootID: bootID,
-		path:   checkpointDir,
+		path:   filepath.Join(checkpointDir, checkpointKey),
+		key:    checkpointKey,
 		store:  store,
 	}, nil
 }
@@ -120,8 +125,8 @@ func (manager *impl) GetBootID() string {
 	return manager.bootID
 }
 
-// CreateCheckpoint persists checkpoint in CheckpointStore.
-func (manager *impl) CreateCheckpoint(checkpointKey string, checkpoint Checkpoint) error {
+// CreateCheckpoint replaces the persisted checkpoint.
+func (manager *impl) CreateCheckpoint(checkpoint Checkpoint) error {
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 
@@ -129,15 +134,15 @@ func (manager *impl) CreateCheckpoint(checkpointKey string, checkpoint Checkpoin
 	if err != nil {
 		return err
 	}
-	return manager.store.Write(checkpointKey, blob)
+	return manager.store.Write(manager.key, blob)
 }
 
-// GetCheckpoint retrieves checkpoint from CheckpointStore.
-func (manager *impl) GetCheckpoint(checkpointKey string, checkpoint Checkpoint) error {
+// GetCheckpoint loads the persisted checkpoint.
+func (manager *impl) GetCheckpoint(checkpoint Checkpoint) error {
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 
-	blob, err := manager.store.Read(checkpointKey)
+	blob, err := manager.store.Read(manager.key)
 	if err != nil {
 		if errors.Is(err, errKeyNotFound) {
 			return ErrCheckpointNotFound
@@ -203,5 +208,5 @@ func (err CorruptCheckpointError) Is(target error) bool {
 	}
 }
 
-// ErrCheckpointNotFound is reported when checkpoint is not found for a given key.
+// ErrCheckpointNotFound is reported when no checkpoint has been persisted.
 var ErrCheckpointNotFound = fmt.Errorf("checkpoint is not found")

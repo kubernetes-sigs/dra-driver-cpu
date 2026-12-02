@@ -100,7 +100,7 @@ func (cp *CheckpointData) GetData() ([]*PortMapping, bool) {
 func newTestCheckpointManagerWithDir(t *testing.T) (Manager, string) {
 	t.Helper()
 	dir := t.TempDir()
-	manager, err := NewManager(testr.New(t), dir)
+	manager, err := NewManager(testr.New(t), dir, "allocation_state")
 	require.NoError(t, err)
 	return manager, dir
 }
@@ -117,72 +117,51 @@ func requireNoTemporaryFiles(t *testing.T, dir string) {
 // tests borrowed from k/k
 
 func TestCheckpointManagerBasicAPIs(t *testing.T) {
-	manager, dir := newTestCheckpointManagerWithDir(t)
-	require.Equal(t, dir, manager.CheckpointPath())
-
 	port80 := int32(80)
 	port443 := int32(443)
 	proto := protocol("tcp")
 	ip1234 := "1.2.3.4"
-
 	portMappings := []*PortMapping{
-		{
-			Protocol:      &proto,
-			ContainerPort: &port80,
-			HostPort:      &port80,
-			HostIP:        ip1234,
-		},
-		{
-			Protocol:      &proto,
-			ContainerPort: &port443,
-			HostPort:      &port443,
-			HostIP:        ip1234,
-		},
+		{Protocol: &proto, ContainerPort: &port80, HostPort: &port80, HostIP: ip1234},
+		{Protocol: &proto, ContainerPort: &port443, HostPort: &port443, HostIP: ip1234},
 	}
-	checkpoint1 := newFakeCheckpoint("check1", portMappings, true)
 
-	checkpoints := []struct {
-		checkpointKey     string
-		checkpoint        FakeCheckpoint
-		expectHostNetwork bool
+	for _, tc := range []struct {
+		name       string
+		checkpoint FakeCheckpoint
 	}{
-		{
-			checkpointKey:     "key1",
-			checkpoint:        checkpoint1,
-			expectHostNetwork: true,
-		},
-		{
-			checkpointKey:     "key2",
-			checkpoint:        newFakeCheckpoint("check2", nil, false),
-			expectHostNetwork: false,
-		},
+		{name: "port mappings", checkpoint: newFakeCheckpoint("check1", portMappings, true)},
+		{name: "empty", checkpoint: newFakeCheckpoint("check2", nil, false)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, dir := newTestCheckpointManagerWithDir(t)
+			require.Equal(t, filepath.Join(dir, "allocation_state"), manager.CheckpointPath())
+
+			out := &CheckpointData{}
+			require.ErrorIs(t, manager.GetCheckpoint(out), ErrCheckpointNotFound)
+			require.NoError(t, manager.CreateCheckpoint(tc.checkpoint))
+			require.FileExists(t, manager.CheckpointPath())
+			require.NoError(t, manager.GetCheckpoint(out))
+			actualPortMappings, actualHostNetwork := out.GetData()
+			expPortMappings, expHostNetwork := tc.checkpoint.GetData()
+			assert.Equal(t, expPortMappings, actualPortMappings)
+			assert.Equal(t, expHostNetwork, actualHostNetwork)
+		})
 	}
+}
 
-	for _, tc := range checkpoints {
-		// Test CreateCheckpoints
-		err := manager.CreateCheckpoint(tc.checkpointKey, tc.checkpoint)
-		assert.NoError(t, err)
+func TestCheckpointManagerCorruptChecksum(t *testing.T) {
+	manager, _ := newTestCheckpointManagerWithDir(t)
+	cp := &CheckpointData{Name: "corrupt", Data: &Data{HostNetwork: true}}
+	_, err := cp.MarshalCheckpoint()
+	require.NoError(t, err)
+	cp.Checksum ^= 1
+	blob, err := json.Marshal(cp)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(manager.CheckpointPath(), blob, 0600))
 
-		// Test GetCheckpoints
-		checkpointOut := newFakeCheckpoint("", nil, false)
-		err = manager.GetCheckpoint(tc.checkpointKey, checkpointOut)
-		assert.NoError(t, err)
-		actualPortMappings, actualHostNetwork := checkpointOut.GetData()
-		expPortMappings, expHostNetwork := tc.checkpoint.GetData()
-		assert.Equal(t, expPortMappings, actualPortMappings)
-		assert.Equal(t, expHostNetwork, actualHostNetwork)
-	}
-	// Test corrupt checksum case
-	checkpointOut := newFakeCheckpoint("", nil, false)
-	err := manager.CreateCheckpoint("key1", checkpointOut)
-	assert.NoError(t, err)
-	err = manager.GetCheckpoint("key1", checkpoint1)
-	assert.EqualError(t, err, "checkpoint is corrupted")
-
-	// Test Get NonExisted Checkpoint
-	checkpointNE := newFakeCheckpoint("NE", nil, false)
-	err = manager.GetCheckpoint("missing", checkpointNE)
-	assert.ErrorIs(t, err, ErrCheckpointNotFound)
+	err = manager.GetCheckpoint(&CheckpointData{})
+	require.ErrorIs(t, err, CorruptCheckpointError{})
 }
 
 // original tests, not borrowed from k/k
@@ -213,27 +192,27 @@ func TestNOOPPCheckpointManagerBasicAPIs(t *testing.T) {
 
 	// must always fail
 	chkpt1 := &CheckpointData{}
-	err := manager.GetCheckpoint("key1", chkpt1)
+	err := manager.GetCheckpoint(chkpt1)
 	assert.ErrorIs(t, err, ErrCheckpointNotFound)
 	assert.Nil(t, chkpt1.Data)
 
-	err = manager.CreateCheckpoint("key2", checkpoint)
+	err = manager.CreateCheckpoint(checkpoint)
 	require.NoError(t, err)
 
 	chkpt2 := &CheckpointData{}
-	err = manager.GetCheckpoint("key2", chkpt2)
+	err = manager.GetCheckpoint(chkpt2)
 	assert.ErrorIs(t, err, ErrCheckpointNotFound)
 	assert.Nil(t, chkpt2.Data)
 }
 
 func TestCheckpointManagerMalformedCheckpoint(t *testing.T) {
-	manager, dir := newTestCheckpointManagerWithDir(t)
+	manager, _ := newTestCheckpointManagerWithDir(t)
 
 	// intentionally write malformed json
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "corrupt"), []byte(`{"Name":"partial"`), 0600))
+	require.NoError(t, os.WriteFile(manager.CheckpointPath(), []byte(`{"Name":"partial"`), 0600))
 
 	out := &CheckpointData{}
-	err := manager.GetCheckpoint("corrupt", out)
+	err := manager.GetCheckpoint(out)
 
 	require.Error(t, err)
 	var syntaxErr *json.SyntaxError
@@ -266,18 +245,18 @@ func TestCheckpointManagerOverwriteData(t *testing.T) {
 	}
 	first := newFakeCheckpoint("first", portMappings, false)
 	second := newFakeCheckpoint("second", nil, true)
-	require.NoError(t, manager.CreateCheckpoint("key", first))
-	require.NoError(t, manager.CreateCheckpoint("key", second))
+	require.NoError(t, manager.CreateCheckpoint(first))
+	require.NoError(t, manager.CreateCheckpoint(second))
 
 	out := &CheckpointData{}
-	require.NoError(t, manager.GetCheckpoint("key", out))
+	require.NoError(t, manager.GetCheckpoint(out))
 	require.Equal(t, "second", out.Name)
 	require.True(t, out.Data.HostNetwork)
 	require.Empty(t, out.Data.PortMappings)
 
 	want, err := second.MarshalCheckpoint()
 	require.NoError(t, err)
-	got, err := os.ReadFile(filepath.Join(dir, "key"))
+	got, err := os.ReadFile(manager.CheckpointPath())
 	require.NoError(t, err)
 	require.Equal(t, want, got)
 	requireNoTemporaryFiles(t, dir)
@@ -285,7 +264,7 @@ func TestCheckpointManagerOverwriteData(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
-	require.Equal(t, "key", entries[0].Name())
+	require.Equal(t, filepath.Base(manager.CheckpointPath()), entries[0].Name())
 }
 
 func TestCheckpointManagerWriteFailureCleansTemporaryFile(t *testing.T) {
@@ -299,9 +278,9 @@ func TestCheckpointManagerWriteFailureCleansTemporaryFile(t *testing.T) {
 	// implementation detail, it's also a cheap and easy way to simulate
 	// a write error. Alternatives like injecting a faulty fileStore
 	// will require more API changes.
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "alloc"), 0755))
+	require.NoError(t, os.Mkdir(manager.CheckpointPath(), 0755))
 
-	err := manager.CreateCheckpoint("alloc", newFakeCheckpoint("blocked", nil, false))
+	err := manager.CreateCheckpoint(newFakeCheckpoint("blocked", nil, false))
 
 	var linkErr *os.LinkError
 	require.ErrorAs(t, err, &linkErr)
@@ -331,14 +310,14 @@ func TestCheckpointManagerMarshalFailureDoesNotMutateWrittenCheckpoint(t *testin
 		},
 	}
 	manager, dir := newTestCheckpointManagerWithDir(t)
-	require.NoError(t, manager.CreateCheckpoint("key", newFakeCheckpoint("original", portMappings, true)))
+	require.NoError(t, manager.CreateCheckpoint(newFakeCheckpoint("original", portMappings, true)))
 	cause := errors.New("injected serialization failure")
 
-	err := manager.CreateCheckpoint("key", marshalFailingCheckpoint{err: cause})
+	err := manager.CreateCheckpoint(marshalFailingCheckpoint{err: cause})
 	require.ErrorIs(t, err, cause)
 
 	out := &CheckpointData{}
-	require.NoError(t, manager.GetCheckpoint("key", out))
+	require.NoError(t, manager.GetCheckpoint(out))
 	require.Equal(t, "original", out.Name)
 	require.NotNil(t, out.Data)
 	require.True(t, out.Data.HostNetwork)
@@ -383,7 +362,7 @@ func TestNewManagerValidatesBootID(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 			require.NoError(t, os.WriteFile(path, []byte(tc.data), 0o600))
 
-			manager, err := NewManager(testr.New(t), t.TempDir())
+			manager, err := NewManager(testr.New(t), t.TempDir(), "allocation_state")
 			if tc.wantError {
 				require.ErrorContains(t, err, "invalid kernel boot ID")
 				require.ErrorContains(t, err, path)
@@ -398,8 +377,45 @@ func TestNewManagerValidatesBootID(t *testing.T) {
 
 func TestNewManagerUnreadableBootID(t *testing.T) {
 	t.Setenv("HOST_ROOT", t.TempDir())
-	manager, err := NewManager(testr.New(t), t.TempDir())
+	manager, err := NewManager(testr.New(t), t.TempDir(), "allocation_state")
 	require.ErrorIs(t, err, os.ErrNotExist)
 	require.ErrorContains(t, err, "boot_id")
 	require.Nil(t, manager)
+}
+
+func TestNewManagerCheckpointKey(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		key       string
+		wantError bool
+	}{
+		{name: "custom", key: "custom-checkpoint.v1"},
+		{name: "single character", key: "a"},
+		{name: "empty", wantError: true},
+		{name: "absolute", key: "/checkpoint", wantError: true},
+		{name: "traversal", key: "../checkpoint", wantError: true},
+		{name: "too long", key: strings.Repeat("a", 251), wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "checkpoints")
+			manager, err := NewManager(testr.New(t), dir, tc.key)
+			if tc.wantError {
+				require.ErrorContains(t, err, "invalid checkpoint key")
+				require.Nil(t, manager)
+				require.NoDirExists(t, dir)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, filepath.Join(dir, tc.key), manager.CheckpointPath())
+			require.NoError(t, manager.CreateCheckpoint(newFakeCheckpoint("custom", nil, true)))
+			require.FileExists(t, manager.CheckpointPath())
+
+			reopened, err := NewManager(testr.New(t), dir, tc.key)
+			require.NoError(t, err)
+			out := &CheckpointData{}
+			require.NoError(t, reopened.GetCheckpoint(out))
+			require.Equal(t, "custom", out.Name)
+			require.True(t, out.Data.HostNetwork)
+		})
+	}
 }
