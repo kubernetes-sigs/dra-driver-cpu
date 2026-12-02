@@ -53,19 +53,24 @@ currently only detectable with code inspection and code review.
 
 The checkpoint file follows the principle of simplicity first, everything else equal.
 Each checkpoint starts with a 16-byte magic header: ASCII `DRACPU`, eight unspecified bytes, and the suffix `0x5a 0x5a`.
-The writer zeros the middle eight bytes; the reader ignores their values.
+The writer can zero the middle unspecified values; the reader ignores their values.
 The checkpoint manager adds the header on save and checks it before decoding on load.
-Missing, truncated, or incorrect headers return `checkpoint.ErrBadMagic`; the file is left unchanged.
-The header identifies the format, not the writer instance or driver release.
-The payload after the header is CBOR. Unlike kubelet, which uses JSON, the CBOR serialization
-format is used to discourage users to directly peek in the driver private data. The kubelet checkpoint format
-and content has become over the time pretty much an unofficial API; we would like to avoid to go that
-path, and CBOR offers a well known, lightweight binary serialization format. Furthermore, `CBOR` was already
-an indirect dependency.
+Missing, truncated, or incorrect headers return a well known error; the file is left unchanged.
+The header identifies the format, without forcing a payload decode.
+Few noteworthy differences with the k/k checkpoint machinery: first, we don't use a checksum.
+The checksum is meant to protect against accidental corruption (not intentional tampering),
+and there's no evidence accidental corruption is a real risk in the intended use cases.
+Another noteworthy difference is that k/k uses JSON to serialize the payload; the driver uses CBOR
+to serialize, in order to discourage users to directly peek in the driver private data.
+The kubelet checkpoint format and content has become over the time pretty much an unofficial API;
+we would like to avoid to go that path, and CBOR offers a well known, lightweight binary serialization format.
+Furthermore, `CBOR` was already an indirect dependency.
+Note there's no current need of (de)serialization speed or space efficiency, so CBOR was not
+selected over JSON for performance reasons.
 
 ## topology fingerprint
 
-the cpu allocation state persisted in the checkpoint makes sense only in relationship against a given
+The cpu allocation state persisted in the checkpoint makes sense only in relationship against a given
 the machine CPU topology. Therefore, the checkpoint stores a fingerprint of the CPU topology against
 which the allocation state was computed.
 The fingerprint is not meant to be cryptographically secure nor tamper-resistant, as it is meant
@@ -96,6 +101,7 @@ specifically the package `pkg/kubelet/checkpointmanager`.
 Our checkpoint machinery handles a single checkpoint file per manager.
 The machinery does NOT support:
 
+- checksumming. The usefulness of checksum in the checkpoint is highly debated also in k/k.
 - checkpoint freshness check. Each write is authoritative, the application layer must handle write ordering
 - guard against multiple writers. Each manager assumes it's the only authoritative writer. The application
   must ensure this property
