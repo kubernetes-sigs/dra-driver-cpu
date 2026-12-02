@@ -413,7 +413,7 @@ func TestNewReserveWritesCheckpointToConfiguredDirectory(t *testing.T) {
 	// use completely bogus bug valid data just to trigger a write
 	require.NoError(t, drv.allocationState.Reserve(testr.New(t), drv.checkpointMgr, store.ClaimIdentifier{UID: "claim-1"}, fullClaimRequest(cpuset.New(0, 1)), false))
 	// just verify _something_ was written
-	allocState := filepath.Join(drv.checkpointMgr.CheckpointPath(), "allocation_state")
+	allocState := drv.checkpointMgr.CheckpointPath()
 	require.FileExists(t, allocState)
 	info, err := os.Stat(allocState)
 	require.NoError(t, err)

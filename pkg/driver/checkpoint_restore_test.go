@@ -188,10 +188,11 @@ func TestFirstSynchronizeAfterRestartSkipsRuntimeDisagreeingWithCheckpoint(t *te
 func TestNewFailsOnCorruptCheckpoint(t *testing.T) {
 	setTestBootID(t)
 	dir := filepath.Join(t.TempDir(), "checkpoints")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "allocation_state"), []byte{0xff}, 0o600))
+	before, err := newRestartTestDriver(t, dir)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(before.checkpointMgr.CheckpointPath(), []byte{0xff}, 0o600))
 
-	_, err := newRestartTestDriver(t, dir)
+	_, err = newRestartTestDriver(t, dir)
 	require.ErrorContains(t, err, "failed to load allocation state checkpoint")
 }
 
