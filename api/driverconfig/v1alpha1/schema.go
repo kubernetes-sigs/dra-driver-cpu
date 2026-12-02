@@ -43,8 +43,12 @@ func GenerateDriverConfigSchema() ([]byte, error) {
 		return nil, fmt.Errorf("inferring schema from Config: %w", err)
 	}
 
-	// Pointers track omission in Go without broadening the legacy Helm schema.
-	for _, prop := range schema.Properties {
+	// Most pointers track omission, not nullable Helm values. Reclaim alone
+	// accepts null as an explicit request for automatic runtime detection.
+	for key, prop := range schema.Properties {
+		if key == "forceImmediateSharedCPUReclaim" {
+			continue
+		}
 		prop.Types = slices.DeleteFunc(prop.Types, func(t string) bool { return t == "null" })
 		if len(prop.Types) == 1 {
 			prop.Type = prop.Types[0]
@@ -58,6 +62,10 @@ func GenerateDriverConfigSchema() ([]byte, error) {
 			return nil, fmt.Errorf("schemaEnums has entry %q but Config has no matching field", jsonKey)
 		}
 		prop.Enum = enum
+		if jsonKey == "forceImmediateSharedCPUReclaim" {
+			// A nullable type still rejects null unless its enum permits it too.
+			prop.Enum = append(slices.Clone(enum), nil)
+		}
 	}
 
 	schema.Properties["apiVersion"] = &jsonschema.Schema{

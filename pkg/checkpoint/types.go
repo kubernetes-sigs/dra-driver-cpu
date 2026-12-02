@@ -15,7 +15,3 @@ limitations under the License.
 */
 
 package checkpoint
-
-const (
-	DefaultDirectory = "/run/dra-driver-cpu"
-)

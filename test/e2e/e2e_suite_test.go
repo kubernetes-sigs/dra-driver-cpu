@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/allocation/v1alpha1"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/runtimecompat"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -346,12 +347,12 @@ func findArgInContainer(container *v1.Container, prefix string) (string, bool) {
 
 // driverConfigValues holds cpuDeviceMode/groupBy/reservedCPUs read back from a daemonset.
 type driverConfigValues struct {
-	CPUDeviceMode                         string `json:"cpuDeviceMode,omitempty"`
-	GroupBy                               string `json:"groupBy,omitempty"`
-	Allocator                             string `json:"allocator,omitempty"`
-	ReservedCPUs                          string `json:"reservedCPUs,omitempty"`
-	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping,omitempty"`
-	ForceImmediateSharedCPUReclaim        *bool  `json:"forceImmediateSharedCPUReclaim,omitempty"`
+	CPUDeviceMode                         string                                       `json:"cpuDeviceMode,omitempty"`
+	GroupBy                               string                                       `json:"groupBy,omitempty"`
+	Allocator                             string                                       `json:"allocator,omitempty"`
+	ReservedCPUs                          string                                       `json:"reservedCPUs,omitempty"`
+	PublishNodeAllocatableResourceMapping bool                                         `json:"publishNodeAllocatableResourceMapping,omitempty"`
+	ForceImmediateSharedCPUReclaim        *driverconfigv1alpha1.SharedCPUReclaimPolicy `json:"forceImmediateSharedCPUReclaim,omitempty"`
 }
 
 // getDriverConfigValues reads the ConfigMap if the daemonset uses --config=, else falls back to
@@ -366,6 +367,10 @@ func getDriverConfigValues(ctx context.Context, client kubernetes.Interface, nam
 		}
 		if err := yaml.Unmarshal([]byte(cm.Data["config.yaml"]), &values); err != nil {
 			return values, fmt.Errorf("parsing driver config configmap for daemonset %s: %w", ds.Name, err)
+		}
+		cfg := driverconfigv1alpha1.Config{ForceImmediateSharedCPUReclaim: values.ForceImmediateSharedCPUReclaim}
+		if err := cfg.Validate(); err != nil {
+			return values, fmt.Errorf("validating driver config configmap for daemonset %s: %w", ds.Name, err)
 		}
 		return values, nil
 	}
@@ -545,11 +550,16 @@ func countRequestedCPUs(claims []*resourcev1.ResourceClaim) int64 {
 }
 
 // sharedCPUReclaimEnabled mirrors the driver's decision: an explicit setting
-// wins, and when unset the driver checks the runtime NRI reports, which is the
+// wins, and when unset or auto the driver checks the runtime NRI reports, which is the
 // one the kubelet reports as "<name>://<version>".
-func sharedCPUReclaimEnabled(configured *bool, node *v1.Node) bool {
+func sharedCPUReclaimEnabled(configured *driverconfigv1alpha1.SharedCPUReclaimPolicy, node *v1.Node) bool {
 	if configured != nil {
-		return *configured
+		switch *configured {
+		case driverconfigv1alpha1.SharedCPUReclaimEnabled:
+			return true
+		case driverconfigv1alpha1.SharedCPUReclaimDisabled:
+			return false
+		}
 	}
 	name, version, _ := strings.Cut(node.Status.NodeInfo.ContainerRuntimeVersion, "://")
 	supported, _ := runtimecompat.SupportsUnsolicitedUpdate(name, version)

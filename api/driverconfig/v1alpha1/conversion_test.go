@@ -122,8 +122,8 @@ func TestSchemaWireTypes(t *testing.T) {
 	require.NoError(t, err)
 	var schema struct {
 		Properties map[string]struct {
-			Type any      `json:"type"`
-			Enum []string `json:"enum"`
+			Type any   `json:"type"`
+			Enum []any `json:"enum"`
 		} `json:"properties"`
 		Required []string `json:"required"`
 	}
@@ -135,13 +135,13 @@ func TestSchemaWireTypes(t *testing.T) {
 		require.Equal(t, "string", schema.Properties[key].Type, key)
 	}
 	require.Equal(t, "boolean", schema.Properties["publishNodeAllocatableResourceMapping"].Type)
-	require.Equal(t, "string", schema.Properties["forceImmediateSharedCPUReclaim"].Type)
+	require.ElementsMatch(t, []any{"string", "null"}, schema.Properties["forceImmediateSharedCPUReclaim"].Type)
 	require.Empty(t, schema.Required)
-	for key, want := range map[string][]string{
+	for key, want := range map[string][]any{
 		"cpuDeviceMode":                  {"grouped", "individual"},
 		"groupBy":                        {"numanode", "socket", "machine"},
 		"allocator":                      {"cpumanager", "external"},
-		"forceImmediateSharedCPUReclaim": {"auto", "enabled", "disabled"},
+		"forceImmediateSharedCPUReclaim": {"auto", "enabled", "disabled", nil},
 	} {
 		require.Equal(t, want, schema.Properties[key].Enum, key)
 	}
