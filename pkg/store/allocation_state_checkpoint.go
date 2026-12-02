@@ -112,7 +112,7 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 	}
 
 	cp := newAllocationStateCheckpoint()
-	if err := checkpointMgr.GetCheckpoint(cp); err != nil {
+	if err := checkpointMgr.Load(cp); err != nil {
 		if errors.Is(err, checkpoint.ErrCheckpointNotFound) {
 			return false, nil
 		}
@@ -124,7 +124,7 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 		return false, nil
 	}
 
-	// GetCheckpoint validated the checkpoint transport integrity. Now we need to validate
+	// Load validated the checkpoint transport integrity. Now we need to validate
 	// the checkpoint semantic validity
 	if cp.checkpointData.Meta.TopologyFingerprint != s.topologyFingerprint {
 		return false, ErrTopologyChanged
@@ -243,7 +243,7 @@ func (s *AllocationState) storeStateLocked(logger logr.Logger, checkpointMgr che
 	if bootID == "" {
 		return ErrBootIDUnavailable
 	}
-	if err := checkpointMgr.CreateCheckpoint(s.checkpointLocked(bootID)); err != nil {
+	if err := checkpointMgr.Save(s.checkpointLocked(bootID)); err != nil {
 		return fmt.Errorf("failed to write allocation state checkpoint: %w", err)
 	}
 	logger.V(6).Info("checkpoint created")

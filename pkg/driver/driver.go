@@ -326,7 +326,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		return nil, fmt.Errorf("failed to load allocation state checkpoint: %w", err)
 	}
 	plugin.checkpointRestored = restored
-	logger.Info("allocation state checkpoint", "restored", restored, "path", manager.CheckpointPath())
+	logger.Info("allocation state checkpoint", "restored", restored, "path", manager.GetPath())
 	plugin.refreshAllocationMetrics()
 	plugin.podState = store.NewPodState()
 
