@@ -28,22 +28,22 @@ import (
 )
 
 const (
-	keyMaxLength = 250
+	nameMaxLength = 250
 
-	keyCharFmt      string = "[A-Za-z0-9]"
-	keyExtCharFmt   string = "[-A-Za-z0-9_.]"
-	qualifiedKeyFmt string = "(" + keyCharFmt + keyExtCharFmt + "*)?" + keyCharFmt
+	nameCharFmt      string = "[A-Za-z0-9]"
+	nameExtCharFmt   string = "[-A-Za-z0-9_.]"
+	qualifiedNameFmt string = "(" + nameCharFmt + nameExtCharFmt + "*)?" + nameCharFmt
 
 	tmpPrefix = "."
 )
 
 var (
-	// Key must consist of alphanumeric characters, '-', '_' or '.', and must start
+	// Name must consist of alphanumeric characters, '-', '_' or '.', and must start
 	// and end with an alphanumeric character.
-	keyRegex = regexp.MustCompile("^" + qualifiedKeyFmt + "$")
+	nameRegex = regexp.MustCompile("^" + qualifiedNameFmt + "$")
 
-	// errKeyNotFound is the error returned if key is not found in the file store.
-	errKeyNotFound = fmt.Errorf("key is not found")
+	// errNameNotFound is returned when the named file does not exist.
+	errNameNotFound = fmt.Errorf("name is not found")
 )
 
 // fileStore stores checkpoint data in files.
@@ -58,42 +58,42 @@ func newFileStore(path string) (*fileStore, error) {
 	return &fileStore{directoryPath: path}, nil
 }
 
-// Write writes the given data to a file named key.
-func (store *fileStore) Write(key string, data []byte) error {
-	if err := validateKey(key); err != nil {
+// Write writes data to the named file.
+func (store *fileStore) Write(name string, data []byte) error {
+	if err := validateName(name); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(store.directoryPath, 0755); err != nil {
 		return err
 	}
-	return writeFile(store.getPathByKey(key), data)
+	return writeFile(store.getPathByName(name), data)
 }
 
-// Read reads the data from the file named key.
-func (store *fileStore) Read(key string) ([]byte, error) {
-	if err := validateKey(key); err != nil {
+// Read reads data from the named file.
+func (store *fileStore) Read(name string) ([]byte, error) {
+	if err := validateName(name); err != nil {
 		return nil, err
 	}
 
-	data, err := os.ReadFile(store.getPathByKey(key))
+	data, err := os.ReadFile(store.getPathByName(name))
 	if os.IsNotExist(err) {
-		return data, errKeyNotFound
+		return data, errNameNotFound
 	}
 	return data, err
 }
 
-// getPathByKey returns the full path of the file for the key.
-func (store *fileStore) getPathByKey(key string) string {
-	return filepath.Join(store.directoryPath, key)
+// getPathByName returns the full path of the file for the name.
+func (store *fileStore) getPathByName(name string) string {
+	return filepath.Join(store.directoryPath, name)
 }
 
-// validateKey returns an error if the given key does not meet the requirement
-// of the key format and length.
-func validateKey(key string) error {
-	if len(key) <= keyMaxLength && keyRegex.MatchString(key) {
+// validateName returns an error if the given name does not meet the requirement
+// of the name format and length.
+func validateName(name string) error {
+	if len(name) <= nameMaxLength && nameRegex.MatchString(name) {
 		return nil
 	}
-	return fmt.Errorf("invalid key: %q", key)
+	return fmt.Errorf("invalid name: %q", name)
 }
 
 // writeFile writes data to path in a single transaction.

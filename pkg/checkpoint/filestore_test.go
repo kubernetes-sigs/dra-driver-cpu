@@ -22,7 +22,7 @@ limitations under the License.
 // Adapted to use a real temporary directory instead of the k/k filesystem
 // abstraction, because the store copied here uses os directly. The upstream
 // testStore helper is inlined into TestFileStore because it has one caller.
-// TestValidateKey is extended with empty, "..", "../escape", and the key
+// TestValidateName is extended with empty, "..", "../escape", and the name
 // length boundary cases.
 //
 // We should not test private data. In this case though, we make an exception
@@ -45,37 +45,37 @@ func Test_fileStore(t *testing.T) {
 	require.NoError(t, err)
 
 	testCases := []struct {
-		key       string
+		name      string
 		data      string
 		expectErr bool
 	}{
 		{
-			key:       "id1",
+			name:      "id1",
 			data:      "data1",
 			expectErr: false,
 		},
 		{
-			key:       "id2",
+			name:      "id2",
 			data:      "data2",
 			expectErr: false,
 		},
 		{
-			key:       "/id1",
+			name:      "/id1",
 			data:      "data1",
 			expectErr: true,
 		},
 		{
-			key:       ".id1",
+			name:      ".id1",
 			data:      "data1",
 			expectErr: true,
 		},
 		{
-			key:       "   ",
+			name:      "   ",
 			data:      "data2",
 			expectErr: true,
 		},
 		{
-			key:       "___",
+			name:      "___",
 			data:      "data2",
 			expectErr: true,
 		},
@@ -84,79 +84,79 @@ func Test_fileStore(t *testing.T) {
 	// Test add data.
 	for _, c := range testCases {
 		t.Log("test case: ", c)
-		_, err := store.Read(c.key)
+		_, err := store.Read(c.name)
 		assert.Error(t, err)
 
-		err = store.Write(c.key, []byte(c.data))
+		err = store.Write(c.name, []byte(c.data))
 		if c.expectErr {
 			assert.Error(t, err)
 			continue
 		}
 
 		require.NoError(t, err)
-		// Test read data by key.
-		data, err := store.Read(c.key)
+		// Test read data by name.
+		data, err := store.Read(c.name)
 		require.NoError(t, err)
 		assert.Equal(t, c.data, string(data))
 	}
 }
 
-func Test_validateKey(t *testing.T) {
+func Test_validateName(t *testing.T) {
 	testcases := []struct {
-		key   string
+		name  string
 		valid bool
 	}{
 		{
-			key:   "    ",
+			name:  "    ",
 			valid: false,
 		},
 		{
-			key:   "/foo/bar",
+			name:  "/foo/bar",
 			valid: false,
 		},
 		{
-			key:   ".foo",
+			name:  ".foo",
 			valid: false,
 		},
 		{
-			key:   "a78768279290d33d0b82eaea43cb8346f500057cb5bd250e88c97a5585385d66",
+			name:  "a78768279290d33d0b82eaea43cb8346f500057cb5bd250e88c97a5585385d66",
 			valid: true,
 		},
 		{
-			key:   "a7.87-6_8",
+			name:  "a7.87-6_8",
 			valid: true,
 		},
 		{
-			key:   "a7.87-677-",
+			name:  "a7.87-677-",
 			valid: false,
 		},
 		{
-			key:   "",
+			name:  "",
 			valid: false,
 		},
 		{
-			key:   "..",
+			name:  "..",
 			valid: false,
 		},
 		{
-			key:   "../escape",
+			name:  "../escape",
 			valid: false,
 		},
 		{
-			key:   strings.Repeat("a", keyMaxLength),
+			name:  strings.Repeat("a", nameMaxLength),
 			valid: true,
 		},
 		{
-			key:   strings.Repeat("a", keyMaxLength+1),
+			name:  strings.Repeat("a", nameMaxLength+1),
 			valid: false,
 		},
 	}
 
 	for _, tc := range testcases {
 		if tc.valid {
-			assert.NoError(t, validateKey(tc.key))
+			assert.NoError(t, validateName(tc.name))
 		} else {
-			assert.Error(t, validateKey(tc.key))
+			assert.Error(t, validateName(tc.name))
 		}
 	}
 }
