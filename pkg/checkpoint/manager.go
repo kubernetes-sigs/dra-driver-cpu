@@ -46,13 +46,13 @@ type Checkpoint interface {
 
 // Manager persists a single checkpoint.
 type Manager interface {
-	// CreateCheckpoint replaces the persisted checkpoint.
-	CreateCheckpoint(checkpoint Checkpoint) error
-	// GetCheckpoint loads the persisted checkpoint.
-	GetCheckpoint(checkpoint Checkpoint) error
-	// CheckpointPath returns the checkpoint file path, or an empty
+	// Save replaces the persisted checkpoint.
+	Save(checkpoint Checkpoint) error
+	// Load loads the persisted checkpoint.
+	Load(checkpoint Checkpoint) error
+	// GetPath returns the checkpoint file path, or an empty
 	// string when checkpoint persistence is disabled.
-	CheckpointPath() string
+	GetPath() string
 	// GetBootID returns the kernel boot ID, or an empty string if it could not be read.
 	GetBootID() string
 }
@@ -61,15 +61,15 @@ type noopImpl struct {
 	bootID string
 }
 
-func (mgr noopImpl) CreateCheckpoint(checkpoint Checkpoint) error {
+func (mgr noopImpl) Save(checkpoint Checkpoint) error {
 	return nil
 }
 
-func (mgr noopImpl) GetCheckpoint(checkpoint Checkpoint) error {
+func (mgr noopImpl) Load(checkpoint Checkpoint) error {
 	return ErrCheckpointNotFound
 }
 
-func (mgr noopImpl) CheckpointPath() string {
+func (mgr noopImpl) GetPath() string {
 	return ""
 }
 
@@ -125,8 +125,8 @@ func (manager *impl) GetBootID() string {
 	return manager.bootID
 }
 
-// CreateCheckpoint replaces the persisted checkpoint.
-func (manager *impl) CreateCheckpoint(checkpoint Checkpoint) error {
+// Save replaces the persisted checkpoint.
+func (manager *impl) Save(checkpoint Checkpoint) error {
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 
@@ -137,8 +137,8 @@ func (manager *impl) CreateCheckpoint(checkpoint Checkpoint) error {
 	return manager.store.Write(manager.name, blob)
 }
 
-// GetCheckpoint loads the persisted checkpoint.
-func (manager *impl) GetCheckpoint(checkpoint Checkpoint) error {
+// Load loads the persisted checkpoint.
+func (manager *impl) Load(checkpoint Checkpoint) error {
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 
@@ -157,7 +157,7 @@ func (manager *impl) GetCheckpoint(checkpoint Checkpoint) error {
 	return err
 }
 
-func (manager *impl) CheckpointPath() string {
+func (manager *impl) GetPath() string {
 	return manager.path
 }
 

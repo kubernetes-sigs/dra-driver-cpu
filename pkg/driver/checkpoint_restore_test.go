@@ -190,7 +190,7 @@ func TestNewFailsOnCorruptCheckpoint(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "checkpoints")
 	before, err := newRestartTestDriver(t, dir)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(before.checkpointMgr.CheckpointPath(), []byte{0xff}, 0o600))
+	require.NoError(t, os.WriteFile(before.checkpointMgr.GetPath(), []byte{0xff}, 0o600))
 
 	_, err = newRestartTestDriver(t, dir)
 	require.ErrorContains(t, err, "failed to load allocation state checkpoint")
