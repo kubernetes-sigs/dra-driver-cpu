@@ -21,22 +21,6 @@ import (
 )
 
 const (
-	// CPU_DEVICE_MODE_GROUPED exposes a single device for a group of CPUs.
-	CPU_DEVICE_MODE_GROUPED = "grouped"
-	// CPU_DEVICE_MODE_INDIVIDUAL exposes each CPU as a separate device.
-	CPU_DEVICE_MODE_INDIVIDUAL = "individual"
-)
-
-const (
-	// GROUP_BY_SOCKET groups CPUs by socket.
-	GROUP_BY_SOCKET = "socket"
-	// GROUP_BY_NUMA_NODE groups CPUs by NUMA node.
-	GROUP_BY_NUMA_NODE = "numanode"
-	// GROUP_BY_MACHINE groups CPUs by the entire machine.
-	GROUP_BY_MACHINE = "machine"
-)
-
-const (
 	AttributeSocketID   resourceapi.QualifiedName = "dra.cpu/socketID"
 	AttributeSMTEnabled resourceapi.QualifiedName = "dra.cpu/smtEnabled"
 	AttributeCacheL3ID  resourceapi.QualifiedName = "dra.cpu/cacheL3ID"

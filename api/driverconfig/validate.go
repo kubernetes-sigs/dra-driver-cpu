@@ -19,31 +19,28 @@ package driverconfig
 import (
 	"fmt"
 	"path/filepath"
-
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 )
 
 // Validate checks that enum fields hold recognised values and that path fields
 // are non-empty and absolute.
 // Config files bypass the flag.Value validators, so Resolve calls this after merging.
 func (c Config) Validate() error {
-	if c.CPUDeviceMode != device.CPU_DEVICE_MODE_GROUPED && c.CPUDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL {
+	if c.CPUDeviceMode != CPU_DEVICE_MODE_GROUPED && c.CPUDeviceMode != CPU_DEVICE_MODE_INDIVIDUAL {
 		return fmt.Errorf("invalid cpuDeviceMode %q: must be %q or %q",
-			c.CPUDeviceMode, device.CPU_DEVICE_MODE_GROUPED, device.CPU_DEVICE_MODE_INDIVIDUAL)
+			c.CPUDeviceMode, CPU_DEVICE_MODE_GROUPED, CPU_DEVICE_MODE_INDIVIDUAL)
 	}
-	if c.CPUDeviceMode == device.CPU_DEVICE_MODE_GROUPED {
-		if c.GroupBy != device.GROUP_BY_SOCKET && c.GroupBy != device.GROUP_BY_NUMA_NODE && c.GroupBy != device.GROUP_BY_MACHINE {
+	if c.CPUDeviceMode == CPU_DEVICE_MODE_GROUPED {
+		if c.GroupBy != GROUP_BY_SOCKET && c.GroupBy != GROUP_BY_NUMA_NODE && c.GroupBy != GROUP_BY_MACHINE {
 			return fmt.Errorf("invalid groupBy %q: must be %q, %q, or %q",
-				c.GroupBy, device.GROUP_BY_SOCKET, device.GROUP_BY_NUMA_NODE, device.GROUP_BY_MACHINE)
+				c.GroupBy, GROUP_BY_SOCKET, GROUP_BY_NUMA_NODE, GROUP_BY_MACHINE)
 		}
 	}
-	if c.Allocator != cpuallocator.ModeExternal && c.Allocator != cpuallocator.ModeCPUManager {
+	if c.Allocator != ModeExternal && c.Allocator != ModeCPUManager {
 		return fmt.Errorf("invalid allocator %q: must be %q or %q",
-			c.Allocator, cpuallocator.ModeExternal, cpuallocator.ModeCPUManager)
+			c.Allocator, ModeExternal, ModeCPUManager)
 	}
-	if c.CPUDeviceMode == device.CPU_DEVICE_MODE_GROUPED && c.GroupBy == device.GROUP_BY_MACHINE && c.Allocator != cpuallocator.ModeExternal {
-		return fmt.Errorf("invalid allocator %q with groupBy %q: must be %q", c.Allocator, device.GROUP_BY_MACHINE, cpuallocator.ModeExternal)
+	if c.CPUDeviceMode == CPU_DEVICE_MODE_GROUPED && c.GroupBy == GROUP_BY_MACHINE && c.Allocator != ModeExternal {
+		return fmt.Errorf("invalid allocator %q with groupBy %q: must be %q", c.Allocator, GROUP_BY_MACHINE, ModeExternal)
 	}
 	// The kubelet root becomes socket and mount locations, so a relative path
 	// would resolve against the working directory and silently break

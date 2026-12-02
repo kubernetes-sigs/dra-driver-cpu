@@ -23,8 +23,8 @@ import (
 
 	"github.com/containerd/nri/pkg/api"
 	"github.com/go-logr/logr/testr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"github.com/stretchr/testify/require"
 	resourceapi "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -41,7 +41,7 @@ func startupWindowFixture(t *testing.T) (*CPUDriver, *api.PodSandbox, []*api.Con
 	infos := mockCPUInfos_SingleSocket_4CPUS_HT
 	driver, err := New(testr.New(t), Providers{CPUInfo: &cpuinfo.MockCPUInfoProvider{CPUInfos: infos}, SysFS: testSysFS(infos)}, &Config{
 		DriverName: testDriverName, NodeName: testNodeName, CheckpointDir: t.TempDir(),
-		CPUDeviceMode: device.CPU_DEVICE_MODE_GROUPED, CPUDeviceGroupBy: device.GROUP_BY_NUMA_NODE,
+		CPUDeviceMode: driverconfig.CPU_DEVICE_MODE_GROUPED, CPUDeviceGroupBy: driverconfig.GROUP_BY_NUMA_NODE,
 	})
 	require.NoError(t, err)
 	driver.initialSyncWait = 10 * time.Millisecond

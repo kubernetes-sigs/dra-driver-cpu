@@ -95,6 +95,9 @@ and **not**: `v1alpha3` -> `v1beta1`-> internal
 
 The runtime code will only consume only the internal configuration and does not
 branch on the input versions.
+Runtime configuration value constants belong in `api/driverconfig`; runtime
+packages import them from there so configuration validation does not depend on
+implementation packages.
 The internal configuration should never be exposed directly to external consumers,
 because there is not any stability promise, not even across Z version.
 The tooling needed to extract the configuration will always and only produce

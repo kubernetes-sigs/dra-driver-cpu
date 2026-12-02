@@ -19,7 +19,7 @@ package e2e
 import (
 	"context"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	"github.com/onsi/ginkgo/v2"
@@ -89,7 +89,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 
 		var checks []attrCheck
 		switch cpuDeviceMode {
-		case device.CPU_DEVICE_MODE_INDIVIDUAL:
+		case driverconfig.CPU_DEVICE_MODE_INDIVIDUAL:
 			checks = []attrCheck{
 				// DRA standard attributes first
 				{deviceattribute.StandardDeviceAttributeNUMANode, isInt},
@@ -103,12 +103,12 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 			}
 		default:
 			switch groupBy {
-			case device.GROUP_BY_MACHINE:
+			case driverconfig.GROUP_BY_MACHINE:
 				checks = []attrCheck{
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
-			case device.GROUP_BY_NUMA_NODE:
+			case driverconfig.GROUP_BY_NUMA_NODE:
 				checks = []attrCheck{
 					// DRA standard attributes first
 					{deviceattribute.StandardDeviceAttributeNUMANode, isInt},
@@ -117,7 +117,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
-			case device.GROUP_BY_SOCKET:
+			case driverconfig.GROUP_BY_SOCKET:
 				checks = []attrCheck{
 					{device.AttributeSocketID, isInt},
 					{device.AttributeSMTEnabled, isBool},
@@ -142,7 +142,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 	})
 
 	ginkgo.It("should publish SMT layouts only for grouped external allocation", func() {
-		expectSMTLayout := cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED && allocator == cpuallocator.ModeExternal
+		expectSMTLayout := cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_GROUPED && allocator == driverconfig.ModeExternal
 
 		for _, slice := range slices {
 			for _, dev := range slice.Spec.Devices {
@@ -182,7 +182,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 				nar := dev.NodeAllocatableResources[v1.ResourceCPU]
 				gomega.Expect(nar.Mapping).ToNot(gomega.BeNil(), "device %q: mapping must be set", dev.Name)
 				gomega.Expect(nar.Overhead).To(gomega.BeNil(), "device %q: overhead must not be set", dev.Name)
-				if cpuDeviceMode == device.CPU_DEVICE_MODE_INDIVIDUAL {
+				if cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_INDIVIDUAL {
 					gomega.Expect(nar.Mapping.DeviceMultiplier).ToNot(gomega.BeNil(), "device %q: deviceMultiplier must be set", dev.Name)
 					gomega.Expect(nar.Mapping.DeviceMultiplier.Cmp(resource.MustParse("1"))).To(gomega.BeZero(),
 						"device %q: deviceMultiplier must be 1", dev.Name)

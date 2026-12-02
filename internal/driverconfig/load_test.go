@@ -29,7 +29,6 @@ import (
 	"github.com/go-logr/logr/funcr"
 	"github.com/go-logr/logr/testr"
 	apiconfig "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,8 +84,8 @@ checkpointDir: /custom/checkpoints/
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, device.CPU_DEVICE_MODE_INDIVIDUAL, result.CPUDeviceMode)
-	assert.Equal(t, device.GROUP_BY_SOCKET, result.GroupBy)
+	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_INDIVIDUAL, result.CPUDeviceMode)
+	assert.Equal(t, apiconfig.GROUP_BY_SOCKET, result.GroupBy)
 	assert.Equal(t, "0-3", result.ReservedCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
 	assert.True(t, result.PublishNodeAllocatableResourceMapping)
@@ -266,8 +265,8 @@ reservedCPUs: "4-7"
 	require.NoError(t, err)
 	assert.Equal(t, "4-7", result.ReservedCPUs)
 	assert.Equal(t, ":8080", result.BindAddress)
-	assert.Equal(t, device.CPU_DEVICE_MODE_GROUPED, result.CPUDeviceMode)
-	assert.Equal(t, device.GROUP_BY_NUMA_NODE, result.GroupBy)
+	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_GROUPED, result.CPUDeviceMode)
+	assert.Equal(t, apiconfig.GROUP_BY_NUMA_NODE, result.GroupBy)
 }
 
 // TestResolve_FileWithoutAPIVersion: omitting apiVersion is accepted.
@@ -400,8 +399,8 @@ func TestDefault(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, ":8080", d.BindAddress)
-	assert.Equal(t, device.CPU_DEVICE_MODE_GROUPED, d.CPUDeviceMode)
-	assert.Equal(t, device.GROUP_BY_NUMA_NODE, d.GroupBy)
+	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_GROUPED, d.CPUDeviceMode)
+	assert.Equal(t, apiconfig.GROUP_BY_NUMA_NODE, d.GroupBy)
 	// The kubelet root defaults to the standard location, so behavior is
 	// unchanged unless the kubelet --root-dir is relocated.
 	assert.Equal(t, apiconfig.DefaultKubeletRootDir, d.KubeletRootDir)
