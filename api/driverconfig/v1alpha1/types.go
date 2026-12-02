@@ -16,9 +16,103 @@ limitations under the License.
 
 package v1alpha1
 
+import (
+	"fmt"
+
+	"k8s.io/utils/ptr"
+	"sigs.k8s.io/yaml"
+)
+
 const (
 	APIVersion = "v1alpha1"
 )
 
-// placeholder. See issue #352 for details.
-type Config struct{}
+// Like scheduler-plugins' config API, we use enums for tristates/multistates.
+
+// SharedCPUReclaimPolicy selects automatic detection or an explicit override.
+type SharedCPUReclaimPolicy string
+
+const (
+	SharedCPUReclaimAuto     SharedCPUReclaimPolicy = "auto"
+	SharedCPUReclaimEnabled  SharedCPUReclaimPolicy = "enabled"
+	SharedCPUReclaimDisabled SharedCPUReclaimPolicy = "disabled"
+)
+
+// CPUDeviceMode selects how CPUs are exposed as DRA devices.
+type CPUDeviceMode string
+
+const (
+	CPUDeviceModeGrouped    CPUDeviceMode = "grouped"
+	CPUDeviceModeIndividual CPUDeviceMode = "individual"
+)
+
+// GroupBy selects the topology boundary for grouped devices.
+type GroupBy string
+
+const (
+	GroupByNUMANode GroupBy = "numanode"
+	GroupBySocket   GroupBy = "socket"
+	GroupByMachine  GroupBy = "machine"
+)
+
+// Allocator selects how physical CPUs are assigned to claims.
+type Allocator string
+
+const (
+	AllocatorCPUManager Allocator = "cpumanager"
+	AllocatorExternal   Allocator = "external"
+)
+
+// Config holds the driver runtime configuration.
+type Config struct {
+	Kubeconfig       *string        `json:"kubeconfig,omitempty"`
+	HostnameOverride *string        `json:"hostnameOverride,omitempty"`
+	ReservedCPUs     *string        `json:"reservedCPUs,omitempty"`
+	CPUDeviceMode    *CPUDeviceMode `json:"cpuDeviceMode,omitempty"`
+	GroupBy          *GroupBy       `json:"groupBy,omitempty"`
+	SysFSOverlay     *string        `json:"sysfsOverlay,omitempty"`
+	// PublishNodeAllocatableResourceMapping publishes KEP-5517 nodeAllocatableResources
+	// mappings in ResourceSlice devices. Requires the DRANodeAllocatableResources
+	// feature gate in the cluster. Defaults to false.
+	PublishNodeAllocatableResourceMapping *bool                   `json:"publishNodeAllocatableResourceMapping,omitempty"`
+	Allocator                             *Allocator              `json:"allocator,omitempty"`
+	CheckpointDir                         *string                 `json:"checkpointDir,omitempty"`
+	ForceImmediateSharedCPUReclaim        *SharedCPUReclaimPolicy `json:"forceImmediateSharedCPUReclaim,omitempty"`
+}
+
+// dumpConfig mirrors Config field-for-field but drops the omitempty json
+// tags, so Dump also prints zero values.
+type dumpConfig struct {
+	Kubeconfig                            string `json:"kubeconfig"`
+	HostnameOverride                      string `json:"hostnameOverride"`
+	ReservedCPUs                          string `json:"reservedCPUs"`
+	CPUDeviceMode                         string `json:"cpuDeviceMode"`
+	GroupBy                               string `json:"groupBy"`
+	SysFSOverlay                          string `json:"sysfsOverlay"`
+	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping"`
+	Allocator                             string `json:"allocator"`
+	CheckpointDir                         string `json:"checkpointDir"`
+	ForceImmediateSharedCPUReclaim        string `json:"forceImmediateSharedCPUReclaim"`
+}
+
+// Dump renders the Config as YAML, for logging a human-readable snapshot of
+// the fully loaded configuration. Zero values are included, unlike
+// marshalling Config directly, since they reflect real runtime state.
+func (c Config) Dump() string {
+	out, err := yaml.Marshal(dumpConfig{
+		Kubeconfig:                            ptr.Deref(c.Kubeconfig, ""),
+		HostnameOverride:                      ptr.Deref(c.HostnameOverride, ""),
+		ReservedCPUs:                          ptr.Deref(c.ReservedCPUs, ""),
+		CPUDeviceMode:                         string(ptr.Deref(c.CPUDeviceMode, "")),
+		GroupBy:                               string(ptr.Deref(c.GroupBy, "")),
+		SysFSOverlay:                          ptr.Deref(c.SysFSOverlay, ""),
+		PublishNodeAllocatableResourceMapping: ptr.Deref(c.PublishNodeAllocatableResourceMapping, false),
+		Allocator:                             string(ptr.Deref(c.Allocator, "")),
+		CheckpointDir:                         ptr.Deref(c.CheckpointDir, ""),
+		ForceImmediateSharedCPUReclaim:        string(ptr.Deref(c.ForceImmediateSharedCPUReclaim, SharedCPUReclaimAuto)),
+	})
+	if err != nil {
+		return fmt.Sprintf("<!!! FAILED TO MARSHAL Config: %v !!!>", err)
+	}
+	return string(out)
+}
