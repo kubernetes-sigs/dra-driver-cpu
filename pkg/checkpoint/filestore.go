@@ -25,7 +25,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 )
 
 const (
@@ -81,29 +80,6 @@ func (store *fileStore) Read(key string) ([]byte, error) {
 		return data, errKeyNotFound
 	}
 	return data, err
-}
-
-// Delete deletes the key file.
-func (store *fileStore) Delete(key string) error {
-	if err := validateKey(key); err != nil {
-		return err
-	}
-	return removePath(store.getPathByKey(key))
-}
-
-// List returns all keys in the store.
-func (store *fileStore) List() ([]string, error) {
-	keys := make([]string, 0)
-	files, err := os.ReadDir(store.directoryPath)
-	if err != nil {
-		return keys, err
-	}
-	for _, file := range files {
-		if !strings.HasPrefix(file.Name(), tmpPrefix) {
-			keys = append(keys, file.Name())
-		}
-	}
-	return keys, nil
 }
 
 // getPathByKey returns the full path of the file for the key.

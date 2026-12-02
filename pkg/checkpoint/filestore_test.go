@@ -33,7 +33,6 @@ limitations under the License.
 package checkpoint
 
 import (
-	"sort"
 	"strings"
 	"testing"
 
@@ -100,33 +99,6 @@ func Test_fileStore(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, c.data, string(data))
 	}
-
-	// Test list keys.
-	keys, err := store.List()
-	assert.NoError(t, err)
-	sort.Strings(keys)
-	assert.Equal(t, []string{"id1", "id2"}, keys)
-
-	// Test Delete data
-	for _, c := range testCases {
-		if c.expectErr {
-			continue
-		}
-
-		err = store.Delete(c.key)
-		require.NoError(t, err)
-		_, err = store.Read(c.key)
-		assert.ErrorIs(t, err, errKeyNotFound)
-	}
-
-	// Test delete non-existent key.
-	err = store.Delete("id1")
-	assert.NoError(t, err)
-
-	// Test list keys.
-	keys, err = store.List()
-	require.NoError(t, err)
-	assert.Empty(t, keys)
 }
 
 func Test_validateKey(t *testing.T) {

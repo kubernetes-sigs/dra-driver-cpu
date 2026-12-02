@@ -30,7 +30,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 
@@ -180,27 +179,9 @@ func TestCheckpointManagerBasicAPIs(t *testing.T) {
 	err = manager.GetCheckpoint("key1", checkpoint1)
 	assert.EqualError(t, err, "checkpoint is corrupted")
 
-	// Test ListCheckpoints
-	keys, err := manager.ListCheckpoints()
-	assert.NoError(t, err)
-	sort.Strings(keys)
-	assert.Equal(t, []string{"key1", "key2"}, keys)
-
-	// Test RemoveCheckpoints
-	err = manager.RemoveCheckpoint("key1")
-	assert.NoError(t, err)
-	// Test Remove Nonexisted Checkpoints
-	err = manager.RemoveCheckpoint("key1")
-	assert.NoError(t, err)
-
-	// Test ListCheckpoints
-	keys, err = manager.ListCheckpoints()
-	assert.NoError(t, err)
-	assert.Equal(t, []string{"key2"}, keys)
-
 	// Test Get NonExisted Checkpoint
 	checkpointNE := newFakeCheckpoint("NE", nil, false)
-	err = manager.GetCheckpoint("key1", checkpointNE)
+	err = manager.GetCheckpoint("missing", checkpointNE)
 	assert.ErrorIs(t, err, ErrCheckpointNotFound)
 }
 
@@ -239,17 +220,10 @@ func TestNOOPPCheckpointManagerBasicAPIs(t *testing.T) {
 	err = manager.CreateCheckpoint("key2", checkpoint)
 	require.NoError(t, err)
 
-	keys, err := manager.ListCheckpoints()
-	require.NoError(t, err)
-	assert.Empty(t, keys)
-
 	chkpt2 := &CheckpointData{}
 	err = manager.GetCheckpoint("key2", chkpt2)
 	assert.ErrorIs(t, err, ErrCheckpointNotFound)
 	assert.Nil(t, chkpt2.Data)
-
-	err = manager.RemoveCheckpoint("key2")
-	require.NoError(t, err)
 }
 
 func TestCheckpointManagerMalformedCheckpoint(t *testing.T) {
@@ -308,9 +282,10 @@ func TestCheckpointManagerOverwriteData(t *testing.T) {
 	require.Equal(t, want, got)
 	requireNoTemporaryFiles(t, dir)
 
-	keys, err := manager.ListCheckpoints()
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
-	require.Equal(t, []string{"key"}, keys)
+	require.Len(t, entries, 1)
+	require.Equal(t, "key", entries[0].Name())
 }
 
 func TestCheckpointManagerWriteFailureCleansTemporaryFile(t *testing.T) {
@@ -332,27 +307,6 @@ func TestCheckpointManagerWriteFailureCleansTemporaryFile(t *testing.T) {
 	require.ErrorAs(t, err, &linkErr)
 	require.Equal(t, "rename", linkErr.Op)
 	requireNoTemporaryFiles(t, dir)
-}
-
-func TestCheckpointManagerListIgnoresTemporaryFiles(t *testing.T) {
-	manager, dir := newTestCheckpointManagerWithDir(t)
-	require.NoError(t, manager.CreateCheckpoint("real", newFakeCheckpoint("real", nil, false)))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, ".partial"), []byte("leftover"), 0600))
-
-	keys, err := manager.ListCheckpoints()
-
-	require.NoError(t, err)
-	require.Equal(t, []string{"real"}, keys)
-}
-
-func TestCheckpointManagerListFailsWhenDirectoryRemoved(t *testing.T) {
-	manager, dir := newTestCheckpointManagerWithDir(t)
-	require.NoError(t, os.RemoveAll(dir))
-
-	keys, err := manager.ListCheckpoints()
-
-	require.ErrorContains(t, err, "failed to list checkpoint store")
-	require.Empty(t, keys)
 }
 
 type marshalFailingCheckpoint struct {

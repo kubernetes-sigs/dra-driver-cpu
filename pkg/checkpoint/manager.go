@@ -51,10 +51,6 @@ type Manager interface {
 	CreateCheckpoint(checkpointKey string, checkpoint Checkpoint) error
 	// GetCheckpoint retrieves checkpoint from CheckpointStore.
 	GetCheckpoint(checkpointKey string, checkpoint Checkpoint) error
-	// RemoveCheckpoint will not return error if checkpoint does not exist.
-	RemoveCheckpoint(checkpointKey string) error
-	// ListCheckpoints returns the list of existing checkpoints.
-	ListCheckpoints() ([]string, error)
 	// CheckpointPath returns the directory backing the manager, or an empty
 	// string when checkpoint persistence is disabled.
 	CheckpointPath() string
@@ -72,14 +68,6 @@ func (mgr noopImpl) CreateCheckpoint(checkpointKey string, checkpoint Checkpoint
 
 func (mgr noopImpl) GetCheckpoint(checkpointKey string, checkpoint Checkpoint) error {
 	return ErrCheckpointNotFound
-}
-
-func (mgr noopImpl) RemoveCheckpoint(checkpointKey string) error {
-	return nil
-}
-
-func (mgr noopImpl) ListCheckpoints() ([]string, error) {
-	return nil, nil
 }
 
 func (mgr noopImpl) CheckpointPath() string {
@@ -162,26 +150,6 @@ func (manager *impl) GetCheckpoint(checkpointKey string, checkpoint Checkpoint) 
 		err = checkpoint.VerifyChecksum()
 	}
 	return err
-}
-
-// RemoveCheckpoint will not return error if checkpoint does not exist.
-func (manager *impl) RemoveCheckpoint(checkpointKey string) error {
-	manager.mutex.Lock()
-	defer manager.mutex.Unlock()
-
-	return manager.store.Delete(checkpointKey)
-}
-
-// ListCheckpoints returns the list of existing checkpoints.
-func (manager *impl) ListCheckpoints() ([]string, error) {
-	manager.mutex.Lock()
-	defer manager.mutex.Unlock()
-
-	keys, err := manager.store.List()
-	if err != nil {
-		return []string{}, fmt.Errorf("failed to list checkpoint store: %w", err)
-	}
-	return keys, nil
 }
 
 func (manager *impl) CheckpointPath() string {
