@@ -23,6 +23,7 @@ import (
 
 	"github.com/containerd/nri/pkg/api"
 	"github.com/go-logr/logr/testr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
 	"github.com/stretchr/testify/require"
@@ -194,6 +195,10 @@ func TestNewFailsOnCorruptCheckpoint(t *testing.T) {
 
 	_, err = newRestartTestDriver(t, dir)
 	require.ErrorContains(t, err, "failed to load allocation state checkpoint")
+	require.ErrorIs(t, err, checkpoint.BadMagicError{})
+	got, readErr := os.ReadFile(before.checkpointMgr.GetPath())
+	require.NoError(t, readErr)
+	require.Equal(t, []byte{0xff}, got)
 }
 
 func TestFirstSynchronizeAfterRestartMultiRequestClaim(t *testing.T) {

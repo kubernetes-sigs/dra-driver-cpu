@@ -28,6 +28,7 @@ package checkpoint
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,7 +159,7 @@ func TestCheckpointManagerCorruptChecksum(t *testing.T) {
 	cp.Checksum ^= 1
 	blob, err := json.Marshal(cp)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(manager.GetPath(), blob, 0600))
+	require.NoError(t, os.WriteFile(manager.GetPath(), append([]byte(Magic), blob...), 0600))
 
 	err = manager.Load(&CheckpointData{})
 	require.ErrorIs(t, err, CorruptCheckpointError{})
@@ -206,20 +207,27 @@ func TestNOOPPCheckpointManagerBasicAPIs(t *testing.T) {
 }
 
 func TestCheckpointManagerMalformedCheckpoint(t *testing.T) {
-	manager, _ := newTestCheckpointManagerWithDir(t)
+	for _, tc := range []struct {
+		name    string
+		payload string
+	}{
+		{name: "empty payload"},
+		{name: "malformed JSON", payload: `{"Name":"partial"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, _ := newTestCheckpointManagerWithDir(t)
+			require.NoError(t, os.WriteFile(manager.GetPath(), append([]byte(Magic), []byte(tc.payload)...), 0600))
 
-	// intentionally write malformed json
-	require.NoError(t, os.WriteFile(manager.GetPath(), []byte(`{"Name":"partial"`), 0600))
-
-	out := &CheckpointData{}
-	err := manager.Load(out)
-
-	require.Error(t, err)
-	var syntaxErr *json.SyntaxError
-	require.ErrorAs(t, err, &syntaxErr)
-	require.NotErrorIs(t, err, ErrCheckpointNotFound)
-	require.Empty(t, out.Name, "a malformed checkpoint must not be partially decoded")
-	require.Nil(t, out.Data, "a malformed checkpoint must not be partially decoded")
+			out := &CheckpointData{}
+			err := manager.Load(out)
+			var syntaxErr *json.SyntaxError
+			require.ErrorAs(t, err, &syntaxErr)
+			require.NotErrorIs(t, err, ErrCheckpointNotFound)
+			require.NotErrorIs(t, err, BadMagicError{})
+			require.Empty(t, out.Name, "a malformed checkpoint must not be partially decoded")
+			require.Nil(t, out.Data, "a malformed checkpoint must not be partially decoded")
+		})
+	}
 }
 
 func TestCheckpointManagerOverwriteData(t *testing.T) {
@@ -258,6 +266,7 @@ func TestCheckpointManagerOverwriteData(t *testing.T) {
 	require.NoError(t, err)
 	got, err := os.ReadFile(manager.GetPath())
 	require.NoError(t, err)
+	want = append([]byte("DRACPU\x00\x00\x00\x00\x00\x00\x00\x00\x05\x0a"), want...)
 	require.Equal(t, want, got)
 	requireNoTemporaryFiles(t, dir)
 
@@ -416,6 +425,90 @@ func TestNewManagerCheckpointName(t *testing.T) {
 			require.NoError(t, reopened.Load(out))
 			require.Equal(t, "custom", out.Name)
 			require.True(t, out.Data.HostNetwork)
+		})
+	}
+}
+
+type loadTrackingCheckpoint struct {
+	Checkpoint
+	unmarshalCalled bool
+	verifyCalled    bool
+}
+
+func (cp *loadTrackingCheckpoint) UnmarshalCheckpoint([]byte) error {
+	cp.unmarshalCalled = true
+	return nil
+}
+
+func (cp *loadTrackingCheckpoint) VerifyChecksum() error {
+	cp.verifyCalled = true
+	return nil
+}
+
+func TestCheckpointManagerBadMagic(t *testing.T) {
+	magic := []byte{'D', 'R', 'A', 'C', 'P', 'U', 0, 0, 0, 0, 0, 0, 0, 0, 0x05, 0x0a}
+	require.Equal(t, 16, MagicSize)
+	require.Equal(t, magic, []byte(Magic))
+	tests := []struct {
+		name string
+		blob []byte
+	}{
+		{name: "legacy JSON", blob: []byte(`{"Name":"legacy","Data":{}}`)},
+	}
+	for _, offset := range []int{0, 1, 2, 3, 4, 5, 14, 15} {
+		blob := append([]byte(nil), magic...)
+		blob[offset] ^= 0xff
+		tests = append(tests, struct {
+			name string
+			blob []byte
+		}{name: fmt.Sprintf("wrong-magic-byte-%d", offset), blob: append(blob, []byte(`{}`)...)})
+	}
+	for size := range 16 {
+		tests = append(tests, struct {
+			name string
+			blob []byte
+		}{name: fmt.Sprintf("truncated-%d", size), blob: magic[:size]})
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, _ := newTestCheckpointManagerWithDir(t)
+			require.NoError(t, os.WriteFile(manager.GetPath(), tc.blob, 0600))
+			out := &loadTrackingCheckpoint{}
+
+			err := manager.Load(out)
+			var badMagic *BadMagicError
+			require.ErrorAs(t, err, &badMagic)
+			require.ErrorIs(t, err, BadMagicError{})
+			require.ErrorIs(t, err, &BadMagicError{})
+			require.NotErrorIs(t, err, ErrCheckpointNotFound)
+			require.NotErrorIs(t, err, CorruptCheckpointError{})
+			require.ErrorContains(t, err, "bad magic")
+			require.False(t, out.unmarshalCalled)
+			require.False(t, out.verifyCalled)
+			got, err := os.ReadFile(manager.GetPath())
+			require.NoError(t, err)
+			require.Equal(t, tc.blob, got)
+		})
+	}
+}
+
+func TestCheckpointManagerUnspecifiedMagicBytes(t *testing.T) {
+	for _, middle := range []string{
+		"\x00\x00\x00\x00\x00\x00\x00\x00",
+		"\x01\x02\x03\x04\x05\x06\x07\x08",
+		"\xff\xff\xff\xff\xff\xff\xff\xff",
+	} {
+		t.Run(fmt.Sprintf("%x", middle), func(t *testing.T) {
+			manager, _ := newTestCheckpointManagerWithDir(t)
+			cp := newFakeCheckpoint("unspecified magic bytes", nil, true)
+			payload, err := cp.MarshalCheckpoint()
+			require.NoError(t, err)
+			blob := append([]byte("DRACPU"+middle+"\x05\x0a"), payload...)
+			require.NoError(t, os.WriteFile(manager.GetPath(), blob, 0600))
+
+			out := &CheckpointData{}
+			require.NoError(t, manager.Load(out))
+			require.Equal(t, cp, out)
 		})
 	}
 }
