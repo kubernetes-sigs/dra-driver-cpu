@@ -77,3 +77,41 @@ func TestSharedCPUReclaimPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodePartialConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		data        string
+		wantErr     string
+		wantPartial bool
+	}{
+		{
+			name:        "unknown field",
+			data:        `{"reservedCPUs":"4-7","unknownField":true}`,
+			wantErr:     `unknown field "unknownField"`,
+			wantPartial: true,
+		},
+		{
+			name:    "unsupported version with unknown field",
+			data:    `{"apiVersion":"v99","reservedCPUs":"4-7","unknownField":true}`,
+			wantErr: "unsupported apiVersion",
+		},
+		{
+			name:    "incorrect type with unknown field",
+			data:    `{"reservedCPUs":[],"unknownField":true}`,
+			wantErr: "cannot unmarshal",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Decode([]byte(tc.data))
+			require.ErrorContains(t, err, tc.wantErr)
+			if !tc.wantPartial {
+				require.Nil(t, cfg)
+				return
+			}
+			require.NotNil(t, cfg)
+			require.NotNil(t, cfg.ReservedCPUs)
+			require.Equal(t, "4-7", *cfg.ReservedCPUs)
+		})
+	}
+}

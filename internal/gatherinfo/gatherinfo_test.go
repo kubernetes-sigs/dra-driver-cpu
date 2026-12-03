@@ -94,7 +94,7 @@ func TestRunWritesReportToStdout(t *testing.T) {
 	}
 }
 
-func TestRunAppliesDriverSysFSOverlay(t *testing.T) {
+func TestRunAppliesDriverSysFSOverlayWithUnknownConfigField(t *testing.T) {
 	driverRoot := t.TempDir()
 	overlayPath := "/etc/dra-driver-cpu/sysfs-overlay.yaml"
 	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(overlayPath, "/")), []byte(`
@@ -102,7 +102,7 @@ func TestRunAppliesDriverSysFSOverlay(t *testing.T) {
 /sys/devices/system/cpu/cpu0/topology/physical_package_id: "7\n"
 `))
 	configPath := "/etc/dra-driver-cpu/driver-config.yaml"
-	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(configPath, "/")), []byte("sysfsOverlay: "+overlayPath+"\n"))
+	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(configPath, "/")), []byte("sysfsOverlay: "+overlayPath+"\nunknownField: true\n"))
 	hostRoot := setupFakeHost(t, []byte("/dracpu\x00--config="+configPath+"\x00"))
 	if err := os.Symlink(driverRoot, filepath.Join(hostRoot, "proc", "42", "root")); err != nil {
 		t.Fatalf("create driver root link: %v", err)

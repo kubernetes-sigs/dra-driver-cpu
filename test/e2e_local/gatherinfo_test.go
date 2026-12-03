@@ -72,6 +72,13 @@ var _ = ginkgo.DescribeTable("[Local] dracpu gatherinfo configuration validation
 	ginkgo.Entry("collects a valid configuration", gatherinfoConfigTestCase{
 		config: "cpuDeviceMode: grouped\n",
 	}),
+	ginkgo.Entry("retains known settings with an unknown field", gatherinfoConfigTestCase{
+		config: "unknownField: true\n",
+	}),
+	ginkgo.Entry("rejects invalid settings even with an unknown field", gatherinfoConfigTestCase{
+		config:        "unknownField: true\ncpuDeviceMode: invalid\n",
+		expectedError: `invalid cpuDeviceMode "invalid"`,
+	}),
 	ginkgo.Entry("rejects an invalid device mode", gatherinfoConfigTestCase{
 		config:        "cpuDeviceMode: invalid\n",
 		expectedError: `invalid cpuDeviceMode "invalid"`,

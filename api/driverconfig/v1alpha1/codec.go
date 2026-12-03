@@ -27,6 +27,8 @@ import (
 
 // TODO: add `func Encode(cfg *Config) ([]byte, error)` when we have consumers
 
+// Decode returns recognized fields alongside field-name errors for diagnostics.
+// Other decoding failures return no configuration.
 func Decode(data []byte) (*Config, error) {
 	jsonData, err := yaml.YAMLToJSONStrict(data)
 	if err != nil {
@@ -40,9 +42,6 @@ func Decode(data []byte) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode %s configuration: %w", APIVersion, err)
 	}
-	if len(strictErrors) != 0 {
-		return nil, fmt.Errorf("check %s configuration field names: %w", APIVersion, errors.Join(strictErrors...))
-	}
 	if wire.APIVersion != nil {
 		var version string
 		if err := json.Unmarshal(wire.APIVersion, &version); err != nil {
@@ -51,6 +50,9 @@ func Decode(data []byte) (*Config, error) {
 		if version != APIVersion {
 			return nil, fmt.Errorf("unsupported apiVersion %s: use %q with this decoder", wire.APIVersion, APIVersion)
 		}
+	}
+	if len(strictErrors) != 0 {
+		return &wire.Config, fmt.Errorf("check %s configuration field names: %w", APIVersion, errors.Join(strictErrors...))
 	}
 	return &wire.Config, nil
 }

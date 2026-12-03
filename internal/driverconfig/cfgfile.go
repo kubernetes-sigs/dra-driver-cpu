@@ -54,15 +54,19 @@ func (fs FileSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error {
 	}
 	switch version {
 	case v1alpha1.APIVersion:
-		loaded, err := v1alpha1.Decode(data)
-		if err != nil {
-			return fmt.Errorf("decode %s configuration in %q: %w", version, fs.confPath, err)
+		loaded, decodeErr := v1alpha1.Decode(data)
+		if decodeErr != nil {
+			decodeErr = fmt.Errorf("decode %s configuration in %q: %w", version, fs.confPath, decodeErr)
+			if loaded == nil {
+				return decodeErr
+			}
 		}
 		logger.V(6).Info("overrides", "stage", fs.Name(), "values", loaded)
 		if err := v1alpha1.Convert_v1alpha1_Config_To_driverconfig_Config(loaded, cfg); err != nil {
 			return fmt.Errorf("convert %s configuration in %q: %w: %w", version, fs.confPath, ErrValidation, err)
 		}
-		return nil
+		// Diagnostics keep recognized fields, but normal loading must still reject the file.
+		return decodeErr
 	default:
 		return fmt.Errorf("unsupported apiVersion %q in %q: supported versions: %s; migrate the configuration to a supported version or use a compatible driver", version, fs.confPath, v1alpha1.APIVersion)
 	}
