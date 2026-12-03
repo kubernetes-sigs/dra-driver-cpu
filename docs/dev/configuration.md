@@ -1,4 +1,48 @@
-# Adding configuration tunables
+# Handling configuration
+
+Configuration files are an API between the driver and processors, like humans
+or agents, which need to produce working configuration of the driver or interpret it,
+often to mutate it.
+
+The configuration file is a public API. We expect and encourage external actors
+to consume it. Therefore we must guarantee a contract on par to the kubernetes
+ecosystem standard.
+
+We borrow the model from the
+[scheduler-plugins project](https://github.com/kubernetes-sigs/scheduler-plugins/tree/master/apis/config).
+We have a versioned, public
+API which is what external users consume, and an internal reference unversioned API
+which is what the driver itself consumes. Each supported public API converts directly
+to the internal format. For external output, the intended design is to convert back
+to the latest supported public version.
+
+The conversion process follows a hub-and-spoke-like model, also documented in the
+[kubebuilder book](https://book.kubebuilder.io/multiversion-tutorial/conversion-concepts).
+Note that what matters here is the mental model, not the machinery.
+We don't chain conversions through other public versions.
+For example, if at a given time the driver supports `v1beta1`, `v1beta2` and its internal
+version `internal`, the intended conversion flow would be
+
+```
+v1beta1 <=> internal
+v1beta2 <=> internal
+```
+
+and **not**
+
+```
+v1beta1 <=> v1beta2 <=> internal
+```
+
+The internal version may only partially overlap with the versioned APIs' fields,
+as we add and possibly remove or reorganize fields as the versioned APIs evolve.
+IOW, we don't expect nor require the internal version to be a field-by-field superset
+of all the supported versioned APIs. It must still represent the behavior of every
+supported version. Conversions must not silently discard settings that affect that
+behavior. Any future reverse conversion must preserve the configuration's meaning
+in its target version or report that the configuration cannot be represented.
+
+## Adding configuration tunables
 
 The configurable behavior of the DRA CPU driver can be changed using two approaches:
 
@@ -66,7 +110,7 @@ ran before the configuration file was read, so the setting was silently inert on
 Please make sure to document your rationale (no need to write an essay: a few clear sentences
 are perfectly fine) in your issue/PR so we can evaluate and converge towards the best shape.
 
-## Handling multiple configuration version
+## Handling multiple configuration versions
 
 See the [backward compatibility policy](../user/upgrade.md#backward-compatibility-policy)
 for the project-wide promise.
@@ -78,30 +122,13 @@ The command line flags remain **unversioned**, and their backward compatibility
 is best effort. We are (0.3.0 at time of writing) aggressively phasing out all the
 command line tunables, which mitigates the compatibility concerns.
 
-We adopt the same approach [scheduler-plugins](https://github.com/kubernetes-sigs/scheduler-plugins/tree/master/apis/config)
-follows: an internal runtime configuration and one or more public versioned
-configuration schemas. While we reuse the same conceptual model, the implementation
-will however be the simplest possible which serves our needs.
-
-Each supported version will be converted to the internal configuration, following
-a "hub and spoke"-like mode, without converting between public versions.
-For example, if at a given time we support `v1alpha3` and `v1beta1` configuration
-APIs we will have:
-
-- `v1alpha3` -> internal
-- `v1beta1` -> internal
-
-and **not**: `v1alpha3` -> `v1beta1`-> internal
-
-The runtime code will only consume only the internal configuration and does not
-branch on the input versions.
+The runtime code consumes only the internal configuration and does not branch on
+the input versions. Keep version-specific behavior in defaults and conversions.
 Runtime configuration value constants belong in `api/driverconfig`; runtime
 packages import them from there so configuration validation does not depend on
 implementation packages.
 The internal configuration should never be exposed directly to external consumers,
 because there is not any stability promise, not even across Z version.
-The tooling needed to extract the configuration will always and only produce
-the latest supported version; in the example above, it will be `v1beta1`.
 
 ### Loading configuration
 
@@ -114,26 +141,26 @@ The basic load flow for _configuration_ files will look like this:
 
 1. Identify the version and strictly decode its public schema. IOW, we will not try
    each decoder till one succeeds (compare to how kubelet state files are managed).
-1. Apply that version's defaults and convert to the internal configuration.
+1. Convert supplied fields into the internal configuration, preserving earlier
+   values for omitted fields.
 1. Only the final effective configuration will be validated according to the
    *internal representation constraints* (regardless of the versioned source)
 
-Defaults for public fields belong to their schema version, not to core runtime
-code. The backward compatibility is therefore delegated to the versioned schemas.
-The backward compatibility promises extends also to the _meaning_ of the
-settings and to supplied and omitted fields; accepting an old file is insufficient
-if its behavior changes silently.
+Version-specific defaults and omission semantics belong to their schema version,
+not to core runtime code. The backward compatibility promise extends also to the
+_meaning_ of the settings and to supplied and omitted fields; accepting an old file
+is insufficient if its behavior changes silently. When version-specific defaults
+are needed, distinguish initialization from later overlays: applying a full set of
+defaults to every overlay would reset earlier explicit settings.
 
 The internal unversioned API is authoritative for runtime defaults,
 including when no configuration files are specified.
 Versioned APIs contribute defaults which are relevant only to their layer, so the
 flow is expected to be:
 
-- internal defaults
-- configuration file
-  - versioned defaults
-  - user-provided values
-- command line flags using builtin defaults
+1. internal defaults
+1. configuration flow as described above
+1. explicitly supplied command line flags. Unset flags do not contribute values.
 
 Decoding must reject unknown fields, duplicate keys, and incorrect key casing.
 Define omission, explicit zero or empty values, and `null` deliberately; use pointer
@@ -172,11 +199,18 @@ must carry an explicit version. Document migration steps and chart/image
 compatibility, including rollback: an older binary generally cannot read a newer
 schema, so retain a mutually supported format until deliberately migrating.
 
-### Versioned tri-state fields
+### Versioned multi-state fields
 
 Like scheduler-plugins' versioned configuration API, the public configuration
-uses named string enums for multi-state settings. For example, in
-`api/driverconfig/v1alpha1.Config`, `ForceImmediateSharedCPUReclaim` is a pointer
-to `SharedCPUReclaimPolicy`, accepting `auto`, `enabled`, or `disabled`.
+uses named string enums for multi-state settings. This is because the versioned
+API is expected to be used mostly in text files.
+For example, in `api/driverconfig/v1alpha1.Config`, `ForceImmediateSharedCPUReclaim`
+is a pointer to `SharedCPUReclaimPolicy`, accepting `auto`, `enabled`, or `disabled`.
 Omission and `null` preserve earlier overlay values; explicit `auto` resets an
 earlier override to runtime detection.
+
+### Unversioned multi-state fields
+
+The unversioned internal API follows the same principles of the versioned APIs,
+and uses enums for the multi-state settings. Note that unlike versioned APIs,
+the enums may use the most apprioriate type (e.g. int) and not always strings.
