@@ -124,8 +124,16 @@ The backward compatibility promises extends also to the _meaning_ of the
 settings and to supplied and omitted fields; accepting an old file is insufficient
 if its behavior changes silently.
 
-When no configuration file is specified, we will use the most recent schema to supply
-the current defaults.
+The internal unversioned API is authoritative for runtime defaults,
+including when no configuration files are specified.
+Versioned APIs contribute defaults which are relevant only to their layer, so the
+flow is expected to be:
+
+- internal defaults
+- configuration file
+  - versioned defaults
+  - user-provided values
+- command line flags using builtin defaults
 
 Decoding must reject unknown fields, duplicate keys, and incorrect key casing.
 Define omission, explicit zero or empty values, and `null` deliberately; use pointer

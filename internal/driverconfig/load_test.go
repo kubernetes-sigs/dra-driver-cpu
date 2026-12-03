@@ -50,19 +50,12 @@ func writeFile(t *testing.T, dir, name, content string) string {
 	return path
 }
 
-// TestResolve_NoSources: no sources applies runtime and versioned defaults.
+// TestResolve_NoSources: no sources returns Default() unchanged.
 func TestResolve_NoSources(t *testing.T) {
 	result, err := Resolve(testr.New(t), nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, apiconfig.Config{
-		BindAddress:    ":8080",
-		CPUDeviceMode:  "grouped",
-		GroupBy:        "numanode",
-		Allocator:      "cpumanager",
-		KubeletRootDir: "/var/lib/kubelet",
-		CheckpointDir:  "/run/dra-driver-cpu",
-	}, result)
+	assert.Equal(t, apiconfig.Default(), result)
 }
 
 // TestResolve_FileOverridesDefaults: file values are applied when no CLI flags are set.
@@ -383,24 +376,17 @@ func TestResolve_EmptyFilePath(t *testing.T) {
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, apiconfig.Config{
-		BindAddress:    ":8080",
-		CPUDeviceMode:  "grouped",
-		GroupBy:        "numanode",
-		Allocator:      "cpumanager",
-		KubeletRootDir: "/var/lib/kubelet",
-		CheckpointDir:  "/run/dra-driver-cpu",
-	}, result)
+	assert.Equal(t, apiconfig.Default(), result)
 }
 
 // TestDefault pins the built-in default values.
 func TestDefault(t *testing.T) {
-	d, err := Resolve(testr.New(t), nil)
-	require.NoError(t, err)
+	d := apiconfig.Default()
 
 	assert.Equal(t, ":8080", d.BindAddress)
 	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_GROUPED, d.CPUDeviceMode)
 	assert.Equal(t, apiconfig.GROUP_BY_NUMA_NODE, d.GroupBy)
+	assert.Equal(t, apiconfig.ModeCPUManager, d.Allocator)
 	// The kubelet root defaults to the standard location, so behavior is
 	// unchanged unless the kubelet --root-dir is relocated.
 	assert.Equal(t, apiconfig.DefaultKubeletRootDir, d.KubeletRootDir)

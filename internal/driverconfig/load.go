@@ -24,7 +24,6 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
-	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 )
 
 type Source interface {
@@ -34,10 +33,6 @@ type Source interface {
 
 func Resolve(logger logr.Logger, sources []Source) (driverconfig.Config, error) {
 	cfg := driverconfig.Default()
-	defaults := v1alpha1.Default()
-	if err := v1alpha1.Convert_v1alpha1_Config_To_driverconfig_Config(&defaults, &cfg); err != nil {
-		return driverconfig.Config{}, fmt.Errorf("cannot apply %s defaults: %w", v1alpha1.APIVersion, err)
-	}
 	logger.WithValues("stage", "default").V(6).Info("config", cfg.LogValues()...)
 
 	for _, src := range sources {

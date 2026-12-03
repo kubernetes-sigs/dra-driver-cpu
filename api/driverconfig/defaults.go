@@ -26,8 +26,14 @@ const (
 	DefaultBindAddress = ":8080"
 )
 
+// Default is authoritative for internal runtime defaults.
+// Versioned APIs are expected to partially overlap there, and the
+// configuration merge logic will take care of reconciliation.
 func Default() Config {
 	return Config{
+		CPUDeviceMode:  CPU_DEVICE_MODE_GROUPED,
+		GroupBy:        GROUP_BY_NUMA_NODE,
+		Allocator:      ModeCPUManager,
 		KubeletRootDir: DefaultKubeletRootDir,
 		BindAddress:    DefaultBindAddress,
 		CheckpointDir:  DefaultCheckpointDir,
