@@ -15,7 +15,7 @@ How to configure your workloads depends on whether KEP-5517 accounting is active
 
 To check which mode is active, inspect the driver's ResourceSlices (`kubectl get resourceslice -o yaml`): the devices include a `nodeAllocatableResources` entry only when the mapping is enabled.
 
-**Claim and request ownership:** In both modes, only one pod can use a CPU `ResourceClaim`, and no two containers can map to the same request. If a container omits `request`, it maps to all requests in the claim. See [Sharing resource claims](feature-support.md#sharing-resource-claims) and [`hack/examples/pod_with_multi_request_claim.yaml`](../../hack/examples/pod_with_multi_request_claim.yaml).
+**Claim and request ownership:** In both modes, only one pod can use a CPU `ResourceClaim`. Within a pod, containers can map to different requests of the same claim (omitting `request` maps to all requests in the claim). Multiple containers of the same pod can share a claim or request only when `publishNodeAllocatableResourceMapping` is enabled; when it is disabled, no two containers can map to the same request. See [Sharing resource claims](feature-support.md#sharing-resource-claims) and [`hack/examples/pod_with_multi_request_claim.yaml`](../../hack/examples/pod_with_multi_request_claim.yaml).
 
 ```yaml
 spec:
