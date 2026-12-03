@@ -19,6 +19,7 @@ limitations under the License.
 package driverconfig
 
 import (
+	"errors"
 	"flag"
 	"io"
 	"os"
@@ -648,17 +649,18 @@ reservedCPUs: "0-3"
 
 func TestResolveValidation(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		config   string
-		args     []string
-		wantRoot string
-		wantErr  string
+		name           string
+		config         string
+		args           []string
+		wantRoot       string
+		wantErr        string
+		wantValidation bool
 	}{
 		{name: "defaults", wantRoot: "/var/lib/kubelet"},
 		{name: "machine external", config: "groupBy: machine\nallocator: external\n", wantRoot: "/var/lib/kubelet"},
 		{name: "machine CPU manager", config: "groupBy: machine\n", wantErr: `invalid allocator "cpumanager" with groupBy "machine": must be "external"`},
-		{name: "invalid enum", config: "allocator: unknown\n", wantErr: `invalid allocator "unknown"`},
-		{name: "empty enum", config: "allocator: \"\"\n", wantErr: `invalid allocator ""`},
+		{name: "invalid enum", config: "allocator: unknown\n", wantErr: `invalid allocator "unknown"`, wantValidation: true},
+		{name: "empty enum", config: "allocator: \"\"\n", wantErr: `invalid allocator ""`, wantValidation: true},
 		{name: "relocated root", args: []string{"--kubelet-root-dir=/mnt/a/../kubelet//"}, wantRoot: "/mnt/kubelet"},
 		{name: "empty root", args: []string{"--kubelet-root-dir="}, wantErr: "must not be empty"},
 		{name: "relative root", args: []string{"--kubelet-root-dir=relative/kubelet"}, wantErr: "must be an absolute path"},
@@ -677,6 +679,7 @@ func TestResolveValidation(t *testing.T) {
 			got, err := Resolve(testr.New(t), sources)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
+				require.Equal(t, tc.wantValidation, errors.Is(err, ErrValidation))
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, tc.wantRoot, got.KubeletRootDir)

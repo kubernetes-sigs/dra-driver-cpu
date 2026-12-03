@@ -142,6 +142,10 @@ fields where presence affects semantics. Versionless files always mean legacy
 Note the assumption about missing schemas is only limited to `v1alpha1` and will
 be dropped once `v1alpha1` support is phased out.
 
+`internal/driverconfig.FileSource` wraps conversion validation failures with
+`ErrValidation`. Gatherinfo propagates these failures instead of reporting
+defaults, while retaining its fallback for file read and decode failures.
+
 ### Version skew
 
 We support the current schema and **the preceding schema**, ordered by

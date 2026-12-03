@@ -17,6 +17,7 @@ limitations under the License.
 package driverconfig
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -25,6 +26,9 @@ import (
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"sigs.k8s.io/yaml"
 )
+
+// ErrValidation distinguishes invalid decoded settings from file read or decode failures.
+var ErrValidation = errors.New("configuration validation failed")
 
 type FileSource struct {
 	confPath string
@@ -56,7 +60,7 @@ func (fs FileSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error {
 		}
 		logger.V(6).Info("overrides", "stage", fs.Name(), "values", loaded)
 		if err := v1alpha1.Convert_v1alpha1_Config_To_driverconfig_Config(loaded, cfg); err != nil {
-			return fmt.Errorf("convert %s configuration in %q: %w", version, fs.confPath, err)
+			return fmt.Errorf("convert %s configuration in %q: %w: %w", version, fs.confPath, ErrValidation, err)
 		}
 		return nil
 	default:

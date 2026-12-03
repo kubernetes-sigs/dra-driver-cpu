@@ -312,6 +312,88 @@ func TestRunReportsSharedCPUReclaimPolicy(t *testing.T) {
 	}
 }
 
+func TestRunConfigValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		config  string
+		wantErr string
+	}{
+		{
+			name:    "invalid mode",
+			config:  "cpuDeviceMode: invalid\n",
+			wantErr: `invalid cpuDeviceMode "invalid"`,
+		},
+		{
+			name:    "empty mode",
+			config:  "cpuDeviceMode: \"\"\n",
+			wantErr: `invalid cpuDeviceMode ""`,
+		},
+		{
+			name:    "invalid grouping",
+			config:  "groupBy: invalid\n",
+			wantErr: `invalid groupBy "invalid"`,
+		},
+		{
+			name:    "empty grouping",
+			config:  "groupBy: \"\"\n",
+			wantErr: `invalid groupBy ""`,
+		},
+		{
+			name:    "invalid allocator",
+			config:  "allocator: invalid\n",
+			wantErr: `invalid allocator "invalid"`,
+		},
+		{
+			name:    "empty allocator",
+			config:  "allocator: \"\"\n",
+			wantErr: `invalid allocator ""`,
+		},
+		{
+			name:    "invalid reclaim policy",
+			config:  "forceImmediateSharedCPUReclaim: invalid\n",
+			wantErr: `invalid forceImmediateSharedCPUReclaim "invalid"`,
+		},
+		{
+			name:    "empty reclaim policy",
+			config:  "forceImmediateSharedCPUReclaim: \"\"\n",
+			wantErr: `invalid forceImmediateSharedCPUReclaim ""`,
+		},
+		{
+			name:    "invalid effective combination",
+			config:  "groupBy: machine\n",
+			wantErr: `invalid allocator "cpumanager" with groupBy "machine"`,
+		},
+		{
+			name:   "undecodable YAML still tolerated",
+			config: "allocator: [\n",
+		},
+		{
+			name:   "unknown field still tolerated",
+			config: "unknownField: true\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, tc.config)
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+			})
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Run failed: %v", err)
+				}
+				assertCommonReport(t, readReport(t, []byte(stdout)))
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Run error = %v, want %q", err, tc.wantErr)
+			}
+			if stdout != "" {
+				t.Errorf("Run emitted a report for invalid settings: %s", stdout)
+			}
+		})
+	}
+}
+
 func TestRunRejectsStdoutWithOutputDir(t *testing.T) {
 	err := gatherinfo.Run([]string{"--stdout", "--output-dir=/tmp"}, gatherinfo.Options{}, logr.Discard())
 	if err == nil {

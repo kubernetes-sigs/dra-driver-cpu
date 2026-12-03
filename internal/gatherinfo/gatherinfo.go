@@ -302,11 +302,14 @@ func (cs ConfigSource) Apply(logger logr.Logger, cfg *apiconfig.Config) error {
 		return nil //nolint:nilerr
 	}
 
-	// intentionally ignore errors: gatherinfo tolerates partial config
+	// Unavailable or undecodable files are tolerated, but invalid decoded settings
+	// must not silently turn into defaults.
 	if configFile != "" {
 		// resolve the path in the container namespace
 		configFile = driverFilesystemPath(cs.DriverCmdlinePath, configFile)
-		_ = driverconfig.FromFile(configFile).Apply(logger, cfg)
+		if err := driverconfig.FromFile(configFile).Apply(logger, cfg); errors.Is(err, driverconfig.ErrValidation) {
+			return fmt.Errorf("read driver configuration: %w", err)
+		}
 	}
 
 	// flags applied last so they win over file values
