@@ -47,7 +47,9 @@ func TestValidate(t *testing.T) {
 		{name: "empty mode", data: `{"cpuDeviceMode":""}`, wantErr: `invalid cpuDeviceMode ""`},
 		{name: "unknown grouping", data: `{"groupBy":"unknown"}`, wantErr: `invalid groupBy "unknown"`},
 		{name: "empty grouping", data: `{"groupBy":""}`, wantErr: `invalid groupBy ""`},
-		{name: "unknown grouping in individual mode", data: `{"cpuDeviceMode":"individual","groupBy":"unknown"}`, wantErr: `invalid groupBy "unknown"`},
+		{name: "unknown grouping in individual mode", data: `{"cpuDeviceMode":"individual","groupBy":"unknown"}`},
+		{name: "empty grouping in individual mode", data: `{"cpuDeviceMode":"individual","groupBy":""}`},
+		{name: "unknown grouping in grouped mode", data: `{"cpuDeviceMode":"grouped","groupBy":"unknown"}`, wantErr: `invalid groupBy "unknown"`},
 		{name: "unknown allocator", data: `{"kubeconfig":"/replacement","allocator":"unknown"}`, wantErr: `invalid allocator "unknown"`},
 		{name: "empty allocator", data: `{"allocator":""}`, wantErr: `invalid allocator ""`},
 	} {

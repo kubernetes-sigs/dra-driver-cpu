@@ -27,7 +27,7 @@ func (c Config) Validate() error {
 		return fmt.Errorf("invalid cpuDeviceMode %q: must be %q or %q",
 			*c.CPUDeviceMode, CPUDeviceModeGrouped, CPUDeviceModeIndividual)
 	}
-	if c.GroupBy != nil && *c.GroupBy != GroupByNUMANode && *c.GroupBy != GroupBySocket && *c.GroupBy != GroupByMachine {
+	if (c.CPUDeviceMode == nil || *c.CPUDeviceMode != CPUDeviceModeIndividual) && c.GroupBy != nil && *c.GroupBy != GroupByNUMANode && *c.GroupBy != GroupBySocket && *c.GroupBy != GroupByMachine {
 		return fmt.Errorf("invalid groupBy %q: must be %q, %q, or %q",
 			*c.GroupBy, GroupByNUMANode, GroupBySocket, GroupByMachine)
 	}

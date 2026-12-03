@@ -33,7 +33,7 @@ import (
 )
 
 func TestRunWritesReportFile(t *testing.T) {
-	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\ncpuDeviceMode: individual\ngroupBy: socket\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
+	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\ncpuDeviceMode: individual\ngroupBy: unused\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
 
 	outputDir := filepath.Join(t.TempDir(), "reports")
 	err := gatherinfo.Run([]string{"--output-dir=" + outputDir}, gatherinfo.Options{}, logr.Discard())
@@ -66,8 +66,8 @@ func TestRunWritesReportFile(t *testing.T) {
 	if report.DriverConfig.CPUDeviceMode != driverconfig.CPUDeviceModeIndividual {
 		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, driverconfig.CPUDeviceModeIndividual)
 	}
-	if report.DriverConfig.GroupBy != driverconfig.GROUP_BY_SOCKET {
-		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, driverconfig.GROUP_BY_SOCKET)
+	if report.DriverConfig.GroupBy != "unused" {
+		t.Fatalf("groupBy = %q, want unused", report.DriverConfig.GroupBy)
 	}
 	if report.DriverConfig.HostnameOverride != "node-a" {
 		t.Fatalf("hostnameOverride = %q, want node-a", report.DriverConfig.HostnameOverride)
