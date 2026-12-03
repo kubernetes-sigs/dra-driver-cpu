@@ -329,6 +329,12 @@ type AllocationState struct {
 	topologyFingerprint      string
 }
 
+// AllocationStateConfig configures an AllocationState.
+type AllocationStateConfig struct {
+	NodeName     string
+	ReservedCPUs cpuset.CPUSet
+}
+
 // AllocationSnapshot is a point-in-time summary of CPU allocation state.
 type AllocationSnapshot struct {
 	AllocatedCPUs        int
@@ -338,16 +344,17 @@ type AllocationSnapshot struct {
 }
 
 // NewAllocationState creates a new AllocationState bound to a node.
-func NewAllocationState(nodeName string, cpuTopology *cpuinfo.CPUTopology, reservedCPUs cpuset.CPUSet) *AllocationState {
+func NewAllocationState(cpuTopology *cpuinfo.CPUTopology, config AllocationStateConfig) *AllocationState {
 	cpuIDs := []int{}
 	for cpuID := range cpuTopology.CPUDetails {
 		cpuIDs = append(cpuIDs, cpuID)
 	}
 	allCPUsSet := cpuset.New(cpuIDs...)
+	reservedCPUs := config.ReservedCPUs.Clone()
 	availableCPUs := allCPUsSet.Difference(reservedCPUs)
 
 	return &AllocationState{
-		nodeName:                 nodeName,
+		nodeName:                 config.NodeName,
 		availableCPUs:            availableCPUs,
 		reservedCPUs:             reservedCPUs,
 		preparedCPUs:             cpuset.New(),

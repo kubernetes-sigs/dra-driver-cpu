@@ -40,7 +40,10 @@ func newTestAllocationState(t *testing.T, logger logr.Logger, allCPUs, reserved 
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: infos}
 	topo, err := mockProvider.GetCPUTopology(logger)
 	require.NoError(t, err) // if fail there's a so severe bug that we should be loud
-	return NewAllocationState("testNode", topo, reserved)
+	return NewAllocationState(topo, AllocationStateConfig{
+		NodeName:     "testNode",
+		ReservedCPUs: reserved,
+	})
 }
 
 func requirePreparedAllocation(t testing.TB, logger logr.Logger, store *AllocationState, claimUID types.UID, cpus cpuset.CPUSet) {
