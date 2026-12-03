@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/testr"
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/gatherinfo"
@@ -252,6 +253,60 @@ func TestRunReadsConfigFile(t *testing.T) {
 			}
 			if tc.wantKubeletRootDir != "" && report.DriverConfig.KubeletRootDir != tc.wantKubeletRootDir {
 				t.Errorf("kubeletRootDir = %q, want %q", report.DriverConfig.KubeletRootDir, tc.wantKubeletRootDir)
+			}
+		})
+	}
+}
+
+func TestRunReportsSharedCPUReclaimPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string
+		want   string
+	}{
+		{
+			name: "omitted",
+			want: "auto",
+		},
+		{
+			name:   "null",
+			config: "forceImmediateSharedCPUReclaim: null\n",
+			want:   "auto",
+		},
+		{
+			name:   "auto",
+			config: "forceImmediateSharedCPUReclaim: auto\n",
+			want:   "auto",
+		},
+		{
+			name:   "enabled",
+			config: "forceImmediateSharedCPUReclaim: enabled\n",
+			want:   "enabled",
+		},
+		{
+			name:   "disabled",
+			config: "forceImmediateSharedCPUReclaim: disabled\n",
+			want:   "disabled",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, "reservedCPUs: \"2-3\"\n"+tc.config)
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+			})
+			if err != nil {
+				t.Fatalf("Run failed: %v", err)
+			}
+			report := readReport(t, []byte(stdout))
+			assertCommonReport(t, report)
+			if report.DriverConfig.ForceImmediateSharedCPUReclaim != tc.want {
+				t.Errorf("forceImmediateSharedCPUReclaim = %q, want %q", report.DriverConfig.ForceImmediateSharedCPUReclaim, tc.want)
+			}
+			if !strings.Contains(stdout, "forceImmediateSharedCPUReclaim: "+tc.want+"\n") {
+				t.Errorf("report does not serialize forceImmediateSharedCPUReclaim as %q: %s", tc.want, stdout)
+			}
+			if report.DriverConfig.ReservedCPUs != "2-3" {
+				t.Errorf("reservedCPUs = %q, want 2-3 (from config file)", report.DriverConfig.ReservedCPUs)
 			}
 		})
 	}

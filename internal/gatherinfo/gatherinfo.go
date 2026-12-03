@@ -195,6 +195,15 @@ func collectReport(logger logr.Logger, driverCmdlinePath string) (gatherinfoapi.
 
 // makeDriverConfigSnapshot maps runtime settings to the fixed v1 report schema.
 func makeDriverConfigSnapshot(cfg apiconfig.Config) gatherinfoapi.DriverConfig {
+	var reclaimPolicy string
+	switch cfg.ForceImmediateSharedCPUReclaim {
+	case apiconfig.SharedCPUReclaimAuto:
+		reclaimPolicy = "auto"
+	case apiconfig.SharedCPUReclaimEnabled:
+		reclaimPolicy = "enabled"
+	case apiconfig.SharedCPUReclaimDisabled:
+		reclaimPolicy = "disabled"
+	}
 	return gatherinfoapi.DriverConfig{
 		Kubeconfig:                            cfg.Kubeconfig,
 		HostnameOverride:                      cfg.HostnameOverride,
@@ -208,6 +217,7 @@ func makeDriverConfigSnapshot(cfg apiconfig.Config) gatherinfoapi.DriverConfig {
 		CheckpointDir:                         cfg.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
 		Allocator:                             cfg.Allocator,
+		ForceImmediateSharedCPUReclaim:        reclaimPolicy,
 	}
 }
 

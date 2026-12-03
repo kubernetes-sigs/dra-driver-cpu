@@ -83,4 +83,5 @@ type DriverConfig struct {
 	CheckpointDir                         string `json:"checkpointDir,omitempty"`
 	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping,omitempty"`
 	Allocator                             string `json:"allocator,omitempty"`
+	ForceImmediateSharedCPUReclaim        string `json:"forceImmediateSharedCPUReclaim,omitempty"`
 }
