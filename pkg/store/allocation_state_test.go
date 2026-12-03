@@ -33,6 +33,14 @@ var noop = checkpoint.NewNOOPManager()
 
 func newTestAllocationState(t *testing.T, logger logr.Logger, allCPUs, reserved cpuset.CPUSet) *AllocationState {
 	t.Helper()
+	return newTestAllocationStateWithConfig(t, logger, allCPUs, AllocationStateConfig{
+		NodeName:     "testNode",
+		ReservedCPUs: reserved,
+	})
+}
+
+func newTestAllocationStateWithConfig(t *testing.T, logger logr.Logger, allCPUs cpuset.CPUSet, cfg AllocationStateConfig) *AllocationState {
+	t.Helper()
 	var infos []cpuinfo.CPUInfo
 	for _, cpuID := range allCPUs.UnsortedList() {
 		infos = append(infos, cpuinfo.CPUInfo{CpuID: cpuID, CoreID: cpuID, SocketID: 0, NUMANodeID: 0})
@@ -40,10 +48,7 @@ func newTestAllocationState(t *testing.T, logger logr.Logger, allCPUs, reserved 
 	mockProvider := &cpuinfo.MockCPUInfoProvider{CPUInfos: infos}
 	topo, err := mockProvider.GetCPUTopology(logger)
 	require.NoError(t, err) // if fail there's a so severe bug that we should be loud
-	return NewAllocationState(topo, AllocationStateConfig{
-		NodeName:     "testNode",
-		ReservedCPUs: reserved,
-	})
+	return NewAllocationState(topo, cfg)
 }
 
 func requirePreparedAllocation(t testing.TB, logger logr.Logger, store *AllocationState, claimUID types.UID, cpus cpuset.CPUSet) {
@@ -86,14 +91,15 @@ func TestAllocationStateBind(t *testing.T) {
 		{ClaimUID: "b"}: cpuset.New(1),
 	}
 	tests := []struct {
-		name                string
-		initialPod          types.UID // Initial owner pod of claim b (or initialRequest if set).
-		initialContainer    string
-		initialRequest      *ClaimRequest
-		expected            map[ClaimRequest]cpuset.CPUSet
-		wantUpdatedRequests []ClaimRequest
-		wantClaimInfo       map[string]claimAllocationCheckpoint
-		wantErrIs           error
+		name                   string
+		intraPodSharingAllowed bool
+		initialPod             types.UID // Initial owner pod of claim b (or initialRequest if set).
+		initialContainer       string
+		initialRequest         *ClaimRequest
+		expected               map[ClaimRequest]cpuset.CPUSet
+		wantUpdatedRequests    []ClaimRequest
+		wantClaimInfo          map[string]claimAllocationCheckpoint
+		wantErrIs              error
 	}{
 		{
 			name:      "empty claim list",
@@ -243,6 +249,53 @@ func TestAllocationStateBind(t *testing.T) {
 			wantErrIs:        ErrClaimAlreadyBound,
 		},
 		{
+			name:                   "same request shared within pod when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			initialPod:             "pod",
+			initialContainer:       "other",
+			initialRequest:         &ClaimRequest{ClaimUID: "c", Request: "x"},
+			expected:               map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "c", Request: "x"}: cpuset.New(2)},
+			wantUpdatedRequests:    []ClaimRequest{{ClaimUID: "c", Request: "x"}},
+			wantClaimInfo: map[string]claimAllocationCheckpoint{
+				"c": {
+					OwnerPod: "pod",
+					CPUs:     "2-3",
+					Requests: map[string]requestAllocationCheckpoint{
+						"x": {CPUs: "2", Containers: []string{"app", "other"}},
+						"y": {CPUs: "3", Containers: []string{}},
+					},
+				},
+			},
+		},
+		{
+			name:                   "whole claim shared with container holding one request when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			initialPod:             "pod",
+			initialContainer:       "other",
+			initialRequest:         &ClaimRequest{ClaimUID: "c", Request: "x"},
+			expected:               map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "c"}: cpuset.New(2, 3)},
+			wantUpdatedRequests:    []ClaimRequest{{ClaimUID: "c", Request: "x"}, {ClaimUID: "c", Request: "y"}},
+			wantClaimInfo: map[string]claimAllocationCheckpoint{
+				"c": {
+					OwnerPod: "pod",
+					CPUs:     "2-3",
+					Requests: map[string]requestAllocationCheckpoint{
+						"x": {CPUs: "2", Containers: []string{"app", "other"}},
+						"y": {CPUs: "3", Containers: []string{"app"}},
+					},
+				},
+			},
+		},
+		{
+			name:                   "cross-pod sharing still rejected when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			initialPod:             "other-pod",
+			initialContainer:       "other-app",
+			initialRequest:         &ClaimRequest{ClaimUID: "c", Request: "x"},
+			expected:               map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "c", Request: "x"}: cpuset.New(2)},
+			wantErrIs:              ErrClaimAlreadyBound,
+		},
+		{
 			name:      "unknown request in prepared claim",
 			expected:  map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "c", Request: "z"}: cpuset.New(2)},
 			wantErrIs: ErrUnknownClaim,
@@ -293,7 +346,10 @@ func TestAllocationStateBind(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logger := testr.New(t)
 			manager := newRecordingCheckpointManager(t)
-			store := newTestAllocationState(t, logger, cpuset.New(0, 1, 2, 3, 4, 5), cpuset.New())
+			store := newTestAllocationStateWithConfig(t, logger, cpuset.New(0, 1, 2, 3, 4, 5), AllocationStateConfig{
+				NodeName:               "testNode",
+				IntraPodSharingAllowed: tc.intraPodSharingAllowed,
+			})
 
 			// add a sentinel which pre-exists and is not mutated by the binding under tests, so we check no unrelated overwrites
 			require.NoError(t, store.Reserve(logger, manager, ClaimIdentifier{UID: "sentinel"}, fullClaimRequest(4), false))
@@ -468,6 +524,20 @@ func TestAllocationStateCloneRetainsOwnership(t *testing.T) {
 	// verify clone mutations didn't affect the original
 	require.True(t, store.IsOwner("pod", "app", ClaimRequest{ClaimUID: "a"}))
 	require.True(t, store.GetSharedCPUs().Equals(cpuset.New(2)))
+
+	// verify Clone preserves IntraPodSharingAllowed without mutating the original
+	shared := newTestAllocationStateWithConfig(t, logger, cpuset.New(0, 1), AllocationStateConfig{
+		NodeName:               "testNode",
+		IntraPodSharingAllowed: true,
+	})
+	requirePreparedAllocation(t, logger, shared, "c", cpuset.New(0))
+	_, err = shared.Bind(logger, noop, "pod", "app", map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "c"}: cpuset.New(0)})
+	require.NoError(t, err)
+	sharedClone := shared.Clone()
+	_, err = sharedClone.Bind(logger, noop, "pod", "sidecar", map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "c"}: cpuset.New(0)})
+	require.NoError(t, err)
+	require.True(t, sharedClone.IsOwner("pod", "sidecar", ClaimRequest{ClaimUID: "c"}))
+	require.False(t, shared.IsOwner("pod", "sidecar", ClaimRequest{ClaimUID: "c"}))
 }
 
 func TestNewAllocationState(t *testing.T) {

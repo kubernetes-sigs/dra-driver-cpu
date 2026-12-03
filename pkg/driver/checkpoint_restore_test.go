@@ -34,14 +34,20 @@ import (
 // (re)start does. The boot ID is faked so the test also runs off Linux.
 func newRestartTestDriver(t *testing.T, checkpointDir string) (*CPUDriver, error) {
 	t.Helper()
+	return newRestartTestDriverWithMapping(t, checkpointDir, false)
+}
+
+func newRestartTestDriverWithMapping(t *testing.T, checkpointDir string, publishNodeAllocatableResourceMapping bool) (*CPUDriver, error) {
+	t.Helper()
 	infos := mockCPUInfos_SingleSocket_4CPUS_HT
 	return New(testr.New(t), Providers{
 		CPUInfo: &cpuinfo.MockCPUInfoProvider{CPUInfos: infos},
 		SysFS:   testSysFS(infos),
 	}, &Config{
-		DriverName:    testDriverName,
-		NodeName:      testNodeName,
-		CheckpointDir: checkpointDir,
+		DriverName:                            testDriverName,
+		NodeName:                              testNodeName,
+		CheckpointDir:                         checkpointDir,
+		PublishNodeAllocatableResourceMapping: publishNodeAllocatableResourceMapping,
 	})
 }
 
@@ -278,4 +284,56 @@ func TestFirstSynchronizeAfterRestartMultiRequestClaimSplitMismatch(t *testing.T
 		require.NotNil(t, state, "container %q was not recovered", name)
 		require.False(t, state.HasExclusiveCPUAllocation(), "container %q must not be exclusive", name)
 	}
+}
+
+func TestSynchronizeAfterRestartKeepsSharedRequest(t *testing.T) {
+	setTestBootID(t)
+	dir := filepath.Join(t.TempDir(), "checkpoints")
+
+	// Start with mapping enabled and let Synchronize rebuild and checkpoint the shared claim.
+	before, err := newRestartTestDriverWithMapping(t, dir, true)
+	require.NoError(t, err)
+	before.cdiMgr = newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{"a": cpuset.New(0)})
+
+	// Create a pod with 2 containers sharing a claim
+	pod := &api.PodSandbox{Id: "sandbox", Uid: "pod"}
+	ctr1 := &api.Container{Id: "ctr-1", Name: "ctr-1", PodSandboxId: pod.Id, Env: []string{"DRA_CPUSET_a=0"}}
+	ctr2 := &api.Container{Id: "ctr-2", Name: "ctr-2", PodSandboxId: pod.Id, Env: []string{"DRA_CPUSET_a=0"}}
+	_, err = before.Synchronize(t.Context(), []*api.PodSandbox{pod}, []*api.Container{ctr1, ctr2})
+	require.NoError(t, err)
+
+	// Restart with publishNodeAllocatableResourceMapping disabled.
+	after, err := newRestartTestDriverWithMapping(t, dir, false)
+	require.NoError(t, err)
+	require.True(t, after.checkpointRestored)
+	after.cdiMgr = newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{"a": cpuset.New(0)})
+
+	shared := &api.Container{Id: "shared", Name: "shared", PodSandboxId: pod.Id}
+	updates, err := after.Synchronize(t.Context(), []*api.PodSandbox{pod}, []*api.Container{ctr1, ctr2, shared})
+	require.NoError(t, err)
+	masks := make(map[string]string, len(updates))
+	for _, upd := range updates {
+		masks[upd.ContainerId] = upd.Linux.Resources.Cpu.Cpus
+	}
+	require.Equal(t, map[string]string{
+		"ctr-1":  "0",
+		"ctr-2":  "0",
+		"shared": "1-3",
+	}, masks)
+	req := store.ClaimRequest{ClaimUID: "a"}
+	require.True(t, after.allocationState.IsOwner("pod", "ctr-1", req))
+	require.True(t, after.allocationState.IsOwner("pod", "ctr-2", req))
+
+	// Existing holder restarts cleanly even though intra-pod sharing is now off.
+	adj, _, err := after.CreateContainer(t.Context(), pod, &api.Container{
+		Id: "ctr-2-restarted", Name: "ctr-2", PodSandboxId: pod.Id, Env: []string{"DRA_CPUSET_a=0"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "0", adj.Linux.Resources.Cpu.Cpus)
+
+	// A new container in the same pod is rejected while sharing is off.
+	_, _, err = after.CreateContainer(t.Context(), pod, &api.Container{
+		Id: "ctr-3", Name: "ctr-3", PodSandboxId: pod.Id, Env: []string{"DRA_CPUSET_a=0"},
+	})
+	require.ErrorContains(t, err, `claimUID "a" is already bound to pod "pod" container "ctr-1"`)
 }

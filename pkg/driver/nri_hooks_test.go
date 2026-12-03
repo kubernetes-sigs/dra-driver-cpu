@@ -19,6 +19,7 @@ package driver
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/containerd/nri/pkg/api"
@@ -435,65 +436,66 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 	}
 
 	testCases := []struct {
-		name          string
-		requests      map[string]cpuset.CPUSet
-		preBound      map[string]reqOwner
-		withSharedCtr bool
-		pod           *api.PodSandbox
-		envs          []string
-		expectedCPUs  string
-		expectedErr   string
-		expectedOwner map[string]reqOwner
+		name                   string
+		requests               map[string]cpuset.CPUSet
+		preBound               map[string]reqOwner
+		withSharedCtr          bool
+		pod                    *api.PodSandbox
+		envs                   []string
+		expectedCPUs           string
+		expectedErr            string
+		expectedOwners         map[string][]reqOwner
+		intraPodSharingAllowed bool
 	}{
 		{
-			name:          "binds single request",
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
-			expectedCPUs:  "0-1",
-			expectedOwner: map[string]reqOwner{"req-a": myCtrOwner},
+			name:           "binds single request",
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedCPUs:   "0-1",
+			expectedOwners: map[string][]reqOwner{"req-a": {myCtrOwner}},
 		},
 		{
-			name:          "second container binds sibling request",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedCPUs:  "2-3",
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner, "req-b": myCtrOwner},
+			name:           "second container binds sibling request",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedCPUs:   "2-3",
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}, "req-b": {myCtrOwner}},
 		},
 		{
-			name:          "container binds multiple requests of same claim",
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedCPUs:  "0-3",
-			expectedOwner: map[string]reqOwner{"req-a": myCtrOwner, "req-b": myCtrOwner},
+			name:           "container binds multiple requests of same claim",
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedCPUs:   "0-3",
+			expectedOwners: map[string][]reqOwner{"req-a": {myCtrOwner}, "req-b": {myCtrOwner}},
 		},
 		{
-			name:          "rejects already-owned request",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
-			expectedErr:   fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "rejects already-owned request",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedErr:    fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
-			name:          "rejects cross-pod sibling request",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			pod:           otherPod,
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedErr:   fmt.Sprintf("claimUID %q is already bound to pod %q", claimUID, pod.Uid),
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "rejects cross-pod sibling request",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			pod:            otherPod,
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedErr:    fmt.Sprintf("claimUID %q is already bound to pod %q", claimUID, pod.Uid),
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
-			name:          "multi-request bind fails atomically when one request is already owned",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedErr:   fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "multi-request bind fails atomically when one request is already owned",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedErr:    fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
-			name:          "rollback unbinds failing sibling request and preserves existing owner",
-			requests:      fullPoolRequests,
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			withSharedCtr: true,
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-b=4-7"},
-			expectedErr:   "no shared CPUs available",
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "rollback unbinds failing sibling request and preserves existing owner",
+			requests:       fullPoolRequests,
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			withSharedCtr:  true,
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-b=4-7"},
+			expectedErr:    "no shared CPUs available",
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
 			name:          "rollback unbinds all newly bound requests on shared pool exhaustion",
@@ -501,6 +503,41 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 			withSharedCtr: true,
 			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-3", "DRA_CPUSET_claim-uid-1_req-b=4-7"},
 			expectedErr:   "no shared CPUs available",
+		},
+		{
+			name:                   "shares already owned request when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedCPUs:           "0-1",
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner, myCtrOwner}},
+		},
+		{
+			name:                   "shares overlapping whole claim when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedCPUs:           "0-3",
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner, myCtrOwner}, "req-b": {myCtrOwner}},
+		},
+		{
+			name:                   "rejects cross-pod sharing even when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			pod:                    otherPod,
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedErr:            fmt.Sprintf("claimUID %q is already bound to pod %q", claimUID, pod.Uid),
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner}},
+		},
+		{
+			name:                   "rollback unbinds failing sharing container and preserves existing holder",
+			intraPodSharingAllowed: true,
+			requests:               fullPoolRequests,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			withSharedCtr:          true,
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-3"},
+			expectedErr:            "no shared CPUs available",
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 	}
 
@@ -515,7 +552,10 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 				testPod = pod
 			}
 
-			allocState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
+			allocState := store.NewAllocationState(topo, store.AllocationStateConfig{
+				NodeName:               testNodeName,
+				IntraPodSharingAllowed: tc.intraPodSharingAllowed,
+			})
 			require.NoError(t, allocState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, requests, false))
 			for reqName, owner := range tc.preBound {
 				_, err := allocState.Bind(logger, noop, owner.podUID, owner.container, map[store.ClaimRequest]cpuset.CPUSet{
@@ -557,13 +597,15 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 				require.Equal(t, []types.UID{claimUID}, claimUIDs)
 			}
 
+			candidates := []reqOwner{
+				{podUID: types.UID(testPod.Uid), container: "my-ctr"},
+				otherCtrOwner,
+			}
 			for reqName := range requests {
 				claimReq := store.ClaimRequest{ClaimUID: claimUID, Request: reqName}
-				if want, ok := tc.expectedOwner[reqName]; ok {
-					require.True(t, allocState.IsOwner(want.podUID, want.container, claimReq))
-				} else {
-					require.False(t, allocState.IsOwner(types.UID(testPod.Uid), "my-ctr", claimReq))
-					require.False(t, allocState.IsOwner(types.UID(pod.Uid), "other-ctr", claimReq))
+				wantSet := tc.expectedOwners[reqName]
+				for _, candidate := range candidates {
+					require.Equal(t, slices.Contains(wantSet, candidate), allocState.IsOwner(candidate.podUID, candidate.container, claimReq))
 				}
 			}
 		})
@@ -1196,6 +1238,42 @@ func TestNRISynchronize(t *testing.T) {
 			},
 			expectedError:        "is already bound to pod",
 			expectedRefreshCalls: 1,
+		},
+		{
+			name: "two containers of a pod sharing a request",
+			driver: &CPUDriver{
+				podState: store.NewPodState(),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{
+					NodeName:               testNodeName,
+					IntraPodSharingAllowed: true,
+				}),
+				checkpointMgr: noop,
+				cdiMgr: newMockCdiMgrWithRequestAllocations(map[types.UID]map[string]cpuset.CPUSet{
+					"claim-A": {
+						"req-a": cpuset.New(0, 1),
+					},
+				}),
+				topology: deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
+				metrics:  cpumetrics.Noop(),
+			},
+			runtimePods: []*api.PodSandbox{pod1},
+			runtimeCtrs: []*api.Container{
+				{Id: "p1-ctr-a", PodSandboxId: pod1.Id, Name: "ctr-a", Env: []string{"DRA_CPUSET_claim-A_req-a=0-1"}},
+				{Id: "p1-ctr-b", PodSandboxId: pod1.Id, Name: "ctr-b", Env: []string{"DRA_CPUSET_claim-A_req-a=0-1"}},
+				{Id: "p1-shared", PodSandboxId: pod1.Id, Name: "shared"},
+			},
+			expectedUpdates: []*api.ContainerUpdate{
+				{ContainerId: "p1-ctr-a", Linux: &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "0-1"}}}},
+				{ContainerId: "p1-ctr-b", Linux: &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "0-1"}}}},
+				{ContainerId: "p1-shared", Linux: &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "2-7"}}}},
+			},
+			expectedRefreshCalls: 1,
+			verify: func(t *testing.T, driver *CPUDriver) {
+				req := store.ClaimRequest{ClaimUID: "claim-A", Request: "req-a"}
+				require.True(t, driver.allocationState.IsOwner(types.UID(pod1.Uid), "ctr-a", req))
+				require.True(t, driver.allocationState.IsOwner(types.UID(pod1.Uid), "ctr-b", req))
+				require.True(t, driver.allocationState.GetSharedCPUs().Equals(cpuset.New(2, 3, 4, 5, 6, 7)))
+			},
 		},
 	}
 

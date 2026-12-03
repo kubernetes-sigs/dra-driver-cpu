@@ -213,7 +213,7 @@ func (ca claimAllocation) resolveRequests(claimReq ClaimRequest) ([]string, cpus
 
 // bind validates expectedCPUs and ownership for claimReq, then attaches
 // containerName in podUID. Mutates ca in place and returns the mutated request names.
-func (ca *claimAllocation) bind(claimReq ClaimRequest, podUID types.UID, containerName string, expectedCPUs cpuset.CPUSet) ([]string, error) {
+func (ca *claimAllocation) bind(claimReq ClaimRequest, podUID types.UID, containerName string, expectedCPUs cpuset.CPUSet, intraPodSharingAllowed bool) ([]string, error) {
 	names, targetCPUs, ok := ca.resolveRequests(claimReq)
 	if !ok {
 		return nil, UnknownClaimError{ClaimUID: claimReq.ClaimUID}
@@ -230,14 +230,20 @@ func (ca *claimAllocation) bind(claimReq ClaimRequest, podUID types.UID, contain
 	if ca.ownerPod != "" && ca.ownerPod != podUID {
 		return nil, ClaimAlreadyBoundError{ClaimUID: claimReq.ClaimUID, PodUID: ca.ownerPod}
 	}
-	// Requests are not shareable within a pod yet.
-	for _, name := range names {
-		for _, c := range sets.List(ca.requests[name].containers) {
-			if c != containerName {
+	if !intraPodSharingAllowed {
+		for _, name := range names {
+			if ca.requests[name].containers.Has(containerName) {
+				// Allow already bound containers that are sharing to keep running and restarting if
+				// publishNodeAllocatableResourceMapping is flipped from true to false.
+				// Reason - when the pod was created, the scheduler and kubelet accounted for it and cgroup
+				// enforcement is correct, so we can continue respecting it rather than rejecting it in the driver.
+				continue
+			}
+			if holders := sets.List(ca.requests[name].containers); len(holders) > 0 {
 				return nil, ClaimAlreadyBoundError{
 					ClaimUID:      claimReq.ClaimUID,
 					PodUID:        ca.ownerPod,
-					ContainerName: c,
+					ContainerName: holders[0],
 					Request:       name,
 				}
 			}
@@ -327,12 +333,14 @@ type AllocationState struct {
 	preparedCPUs             cpuset.CPUSet
 	resourceClaimAllocations map[types.UID]claimAllocation
 	topologyFingerprint      string
+	intraPodSharingAllowed   bool
 }
 
 // AllocationStateConfig configures an AllocationState.
 type AllocationStateConfig struct {
-	NodeName     string
-	ReservedCPUs cpuset.CPUSet
+	NodeName               string
+	ReservedCPUs           cpuset.CPUSet
+	IntraPodSharingAllowed bool
 }
 
 // AllocationSnapshot is a point-in-time summary of CPU allocation state.
@@ -360,6 +368,7 @@ func NewAllocationState(cpuTopology *cpuinfo.CPUTopology, config AllocationState
 		preparedCPUs:             cpuset.New(),
 		resourceClaimAllocations: make(map[types.UID]claimAllocation),
 		topologyFingerprint:      MakeTopologyFingerprint(*cpuTopology),
+		intraPodSharingAllowed:   config.IntraPodSharingAllowed,
 	}
 }
 
@@ -429,7 +438,8 @@ func (s *AllocationState) Release(logger logr.Logger, checkpointMgr checkpoint.M
 
 // Bind validates prepared allocations and atomically binds containerName in
 // podUID to every entry in expected. Each claim can be owned by at most one
-// pod, and each request can be bound to at most one container within that pod.
+// pod. When intra-pod sharing is disabled, a container cannot newly bind a
+// request that another container of the pod already holds.
 // It returns only newly bound entries so callers can roll back on failure.
 // TODO: split CPU validation from ownership binding in a follow-up cleanup.
 func (s *AllocationState) Bind(logger logr.Logger, checkpointMgr checkpoint.Manager, podUID types.UID, containerName string, expected map[ClaimRequest]cpuset.CPUSet) ([]ClaimRequest, error) {
@@ -451,7 +461,7 @@ func (s *AllocationState) Bind(logger logr.Logger, checkpointMgr checkpoint.Mana
 		if !ok {
 			return nil, UnknownClaimError{ClaimUID: claimReq.ClaimUID}
 		}
-		changedRequests, err := allocation.bind(claimReq, podUID, containerName, cpus)
+		changedRequests, err := allocation.bind(claimReq, podUID, containerName, cpus, s.intraPodSharingAllowed)
 		if err != nil {
 			return nil, err
 		}
@@ -606,6 +616,7 @@ func (s *AllocationState) cloneEmptyLocked() *AllocationState {
 		preparedCPUs:             cpuset.New(),
 		resourceClaimAllocations: make(map[types.UID]claimAllocation),
 		topologyFingerprint:      s.topologyFingerprint,
+		intraPodSharingAllowed:   s.intraPodSharingAllowed,
 	}
 }
 
@@ -622,6 +633,7 @@ func (s *AllocationState) cloneLocked() *AllocationState {
 		preparedCPUs:             s.preparedCPUs.Clone(),
 		resourceClaimAllocations: allocations,
 		topologyFingerprint:      s.topologyFingerprint,
+		intraPodSharingAllowed:   s.intraPodSharingAllowed,
 	}
 }
 

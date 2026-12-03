@@ -299,8 +299,9 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	}
 
 	plugin.allocationState = store.NewAllocationState(topo, store.AllocationStateConfig{
-		NodeName:     config.NodeName,
-		ReservedCPUs: config.ReservedCPUs,
+		NodeName:               config.NodeName,
+		ReservedCPUs:           config.ReservedCPUs,
+		IntraPodSharingAllowed: config.PublishNodeAllocatableResourceMapping,
 	})
 	// Fail closed: a checkpoint we cannot trust must not be replaced by guesses from the runtime env.
 	restored, err := plugin.allocationState.LoadState(logger, manager)

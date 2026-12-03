@@ -1491,6 +1491,17 @@ func TestAllocationStateLoadStatePreservesRequestOwners(t *testing.T) {
 			restored := readAllocationCheckpoint(t, storage)
 			require.Equal(t, "pod", restored.Payload.ClaimInfo["claim"].OwnerPod)
 			require.Equal(t, wantRequests, restored.Payload.ClaimInfo["claim"].Requests)
+
+			// Verify already-bound containers restored from the checkpoint can re-bind as a no-op
+			// even with IntraPodSharingAllowed disabled on target.
+			firstBind := map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "claim", Request: "first"}: cpuset.New(0)}
+			writesBefore := storage.createAttempts
+			for _, ctrName := range tc.firstContainers {
+				updated, err := target.Bind(logger, storage, "pod", ctrName, firstBind)
+				require.NoError(t, err)
+				require.Empty(t, updated)
+			}
+			require.Equal(t, writesBefore, storage.createAttempts)
 		})
 	}
 }
