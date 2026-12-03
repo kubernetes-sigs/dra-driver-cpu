@@ -199,6 +199,35 @@ must carry an explicit version. Document migration steps and chart/image
 compatibility, including rollback: an older binary generally cannot read a newer
 schema, so retain a mutually supported format until deliberately migrating.
 
+### Adding a public configuration API version
+
+Short and non-exhaustive checklist about adding a new versioned configuration API:
+
+1. Make sure there's consensus about why a new version is needed and document
+   its compatibility contract and brekage reasons. E.g do we need to drop fields?
+   Do we need to reorganize the existing fields e.g. using nested structs?
+1. Create a new `api/driverconfig/<version>/`, using the prior most recent version
+   as the starting point for public types, decoding, defaults, validation, schema
+   generation, and conversion. Keep the preceding version's contract intact.
+   Likewise, don't mutate the older version(s).
+1. Convert directly into `api/driverconfig.Config`, preserving overlay semantics.
+   Extend the internal model only where needed to represent supported behavior;
+   do not add version switches to runtime packages.
+1. Add explicit version dispatch in `internal/driverconfig/cfgfile.go` and update
+   unsupported-version errors.
+1. Extend `tools/gen-driverconfig-schema` and Helm validation to cover every
+   supported version. Update rendering and deprecated argument folding for the
+   selected schema. Regenerate with `make helm-schema` and, if chart documentation
+   changes, `make helm-docs`; do not edit generated files.
+1. Tests suggestions: table-driven tests for decoding, conversion, defaults,
+   and overlays across supported versions, including omitted, zero, empty, and
+   `null` values. Again the prior most recent version should be a good starting point.
+   Make sure to test version dispatch, unsupported versions, and Helm validation/rendering.
+1. Update user configuration and upgrade docs, using most recent version for examples.
+1. Rotate out the oldest supported version if the number of active versions exceeds
+   the current policy (e.g. we don't keep an indefinite amount of versioned APIs live).
+   See [Version skew](#version-skew) for details.
+
 ### Versioned multi-state fields
 
 Like scheduler-plugins' versioned configuration API, the public configuration
