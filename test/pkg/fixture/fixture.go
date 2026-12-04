@@ -33,10 +33,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-func By(format string, args ...any) {
-	ginkgo.By(fmt.Sprintf(format, args...))
-}
-
 // Test resource ownership label. Suite-created pods, ResourceClaims, and
 // ResourceClaimTemplates carry this label so they can be identified as
 // resources created during the test (and later cleaned up selectively when

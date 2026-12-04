@@ -327,7 +327,7 @@ func makeTesterPodBestEffort(ns, image string) *v1.Pod {
 }
 
 func mustCreateBestEffortPod(ctx context.Context, fxt *fixture.Fixture, nodeName, dracpuTesterImage string) *v1.Pod {
-	fixture.By("creating a best-effort reference pod")
+	stepf("creating a best-effort reference pod")
 	pod := makeTesterPodBestEffort(fxt.Namespace.Name, dracpuTesterImage)
 	pod = e2epod.PinToNode(pod, nodeName)
 	pod, err := e2epod.CreateSync(ctx, fxt.K8SClientset, pod)
@@ -554,4 +554,9 @@ func sharedCPUReclaimEnabled(configured *bool, node *v1.Node) bool {
 	name, version, _ := strings.Cut(node.Status.NodeInfo.ContainerRuntimeVersion, "://")
 	supported, _ := runtimecompat.SupportsUnsolicitedUpdate(name, version)
 	return supported
+}
+
+func stepf(format string, args ...any) {
+	ginkgo.GinkgoHelper()
+	ginkgo.By(fmt.Sprintf(format, args...))
 }
