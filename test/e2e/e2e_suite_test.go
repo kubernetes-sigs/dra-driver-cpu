@@ -219,6 +219,7 @@ func getTesterContainerCPUAllocation(cs kubernetes.Interface, ctx context.Contex
 
 func observeAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod) func() cpuset.CPUSet {
 	return func() cpuset.CPUSet {
+		ginkgo.GinkgoHelper()
 		alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, pod)
 		fxt.Log.Info("checking shared allocation", "pod", e2epod.Identify(pod), "cpuAllocated", alloc.CPUAssigned.String(), "cpuAffinity", alloc.CPUAffinity.String())
 		return alloc.CPUAssigned
@@ -327,6 +328,7 @@ func makeTesterPodBestEffort(ns, image string) *v1.Pod {
 }
 
 func mustCreateBestEffortPod(ctx context.Context, fxt *fixture.Fixture, nodeName, dracpuTesterImage string) *v1.Pod {
+	ginkgo.GinkgoHelper()
 	stepf("creating a best-effort reference pod")
 	pod := makeTesterPodBestEffort(fxt.Namespace.Name, dracpuTesterImage)
 	pod = e2epod.PinToNode(pod, nodeName)
