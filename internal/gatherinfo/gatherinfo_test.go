@@ -25,14 +25,15 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/testr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/gatherinfo"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"sigs.k8s.io/yaml"
 )
 
 func TestRunWritesReportFile(t *testing.T) {
-	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\ncpuDeviceMode: individual\ngroupBy: socket\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
+	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\ncpuDeviceMode: individual\ngroupBy: unused\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
 
 	outputDir := filepath.Join(t.TempDir(), "reports")
 	err := gatherinfo.Run([]string{"--output-dir=" + outputDir}, gatherinfo.Options{}, logr.Discard())
@@ -62,11 +63,11 @@ func TestRunWritesReportFile(t *testing.T) {
 	if report.DriverConfig.ReservedCPUs != "4-7" {
 		t.Fatalf("reservedCPUs = %q, want 4-7", report.DriverConfig.ReservedCPUs)
 	}
-	if report.DriverConfig.CPUDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL {
-		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, device.CPU_DEVICE_MODE_INDIVIDUAL)
+	if report.DriverConfig.CPUDeviceMode != driverconfig.CPUDeviceModeIndividual {
+		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, driverconfig.CPUDeviceModeIndividual)
 	}
-	if report.DriverConfig.GroupBy != device.GROUP_BY_SOCKET {
-		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, device.GROUP_BY_SOCKET)
+	if report.DriverConfig.GroupBy != "unused" {
+		t.Fatalf("groupBy = %q, want unused", report.DriverConfig.GroupBy)
 	}
 	if report.DriverConfig.HostnameOverride != "node-a" {
 		t.Fatalf("hostnameOverride = %q, want node-a", report.DriverConfig.HostnameOverride)
@@ -85,15 +86,15 @@ func TestRunWritesReportToStdout(t *testing.T) {
 
 	report := readReport(t, []byte(stdout))
 	assertCommonReport(t, report)
-	if report.DriverConfig.GroupBy != device.GROUP_BY_SOCKET {
-		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, device.GROUP_BY_SOCKET)
+	if report.DriverConfig.GroupBy != driverconfig.GroupBySocket {
+		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, driverconfig.GroupBySocket)
 	}
 	if got := report.DriverConfig.CheckpointDir; got != "/run/dra-driver-cpu" {
 		t.Fatalf("checkpointDir = %q, want /run/dra-driver-cpu", got)
 	}
 }
 
-func TestRunAppliesDriverSysFSOverlay(t *testing.T) {
+func TestRunAppliesDriverSysFSOverlayWithUnknownConfigField(t *testing.T) {
 	driverRoot := t.TempDir()
 	overlayPath := "/etc/dra-driver-cpu/sysfs-overlay.yaml"
 	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(overlayPath, "/")), []byte(`
@@ -101,7 +102,7 @@ func TestRunAppliesDriverSysFSOverlay(t *testing.T) {
 /sys/devices/system/cpu/cpu0/topology/physical_package_id: "7\n"
 `))
 	configPath := "/etc/dra-driver-cpu/driver-config.yaml"
-	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(configPath, "/")), []byte("sysfsOverlay: "+overlayPath+"\n"))
+	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(configPath, "/")), []byte("sysfsOverlay: "+overlayPath+"\nunknownField: true\n"))
 	hostRoot := setupFakeHost(t, []byte("/dracpu\x00--config="+configPath+"\x00"))
 	if err := os.Symlink(driverRoot, filepath.Join(hostRoot, "proc", "42", "root")); err != nil {
 		t.Fatalf("create driver root link: %v", err)
@@ -252,6 +253,142 @@ func TestRunReadsConfigFile(t *testing.T) {
 			}
 			if tc.wantKubeletRootDir != "" && report.DriverConfig.KubeletRootDir != tc.wantKubeletRootDir {
 				t.Errorf("kubeletRootDir = %q, want %q", report.DriverConfig.KubeletRootDir, tc.wantKubeletRootDir)
+			}
+		})
+	}
+}
+
+func TestRunReportsSharedCPUReclaimPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string
+		want   string
+	}{
+		{
+			name: "omitted",
+			want: "auto",
+		},
+		{
+			name:   "null",
+			config: "forceImmediateSharedCPUReclaim: null\n",
+			want:   "auto",
+		},
+		{
+			name:   "auto",
+			config: "forceImmediateSharedCPUReclaim: auto\n",
+			want:   "auto",
+		},
+		{
+			name:   "enabled",
+			config: "forceImmediateSharedCPUReclaim: enabled\n",
+			want:   "enabled",
+		},
+		{
+			name:   "disabled",
+			config: "forceImmediateSharedCPUReclaim: disabled\n",
+			want:   "disabled",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, "reservedCPUs: \"2-3\"\n"+tc.config)
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+			})
+			if err != nil {
+				t.Fatalf("Run failed: %v", err)
+			}
+			report := readReport(t, []byte(stdout))
+			assertCommonReport(t, report)
+			if report.DriverConfig.ForceImmediateSharedCPUReclaim != tc.want {
+				t.Errorf("forceImmediateSharedCPUReclaim = %q, want %q", report.DriverConfig.ForceImmediateSharedCPUReclaim, tc.want)
+			}
+			if !strings.Contains(stdout, "forceImmediateSharedCPUReclaim: "+tc.want+"\n") {
+				t.Errorf("report does not serialize forceImmediateSharedCPUReclaim as %q: %s", tc.want, stdout)
+			}
+			if report.DriverConfig.ReservedCPUs != "2-3" {
+				t.Errorf("reservedCPUs = %q, want 2-3 (from config file)", report.DriverConfig.ReservedCPUs)
+			}
+		})
+	}
+}
+
+func TestRunConfigValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		config  string
+		wantErr string
+	}{
+		{
+			name:    "invalid mode",
+			config:  "cpuDeviceMode: invalid\n",
+			wantErr: `invalid cpuDeviceMode "invalid"`,
+		},
+		{
+			name:    "empty mode",
+			config:  "cpuDeviceMode: \"\"\n",
+			wantErr: `invalid cpuDeviceMode ""`,
+		},
+		{
+			name:    "invalid grouping",
+			config:  "groupBy: invalid\n",
+			wantErr: `invalid groupBy "invalid"`,
+		},
+		{
+			name:    "empty grouping",
+			config:  "groupBy: \"\"\n",
+			wantErr: `invalid groupBy ""`,
+		},
+		{
+			name:    "invalid allocator",
+			config:  "allocator: invalid\n",
+			wantErr: `invalid allocator "invalid"`,
+		},
+		{
+			name:    "empty allocator",
+			config:  "allocator: \"\"\n",
+			wantErr: `invalid allocator ""`,
+		},
+		{
+			name:    "invalid reclaim policy",
+			config:  "forceImmediateSharedCPUReclaim: invalid\n",
+			wantErr: `invalid forceImmediateSharedCPUReclaim "invalid"`,
+		},
+		{
+			name:    "empty reclaim policy",
+			config:  "forceImmediateSharedCPUReclaim: \"\"\n",
+			wantErr: `invalid forceImmediateSharedCPUReclaim ""`,
+		},
+		{
+			name:    "invalid effective combination",
+			config:  "groupBy: machine\n",
+			wantErr: `invalid allocator "cpumanager" with groupBy "machine"`,
+		},
+		{
+			name:   "undecodable YAML still tolerated",
+			config: "allocator: [\n",
+		},
+		{
+			name:   "unknown field still tolerated",
+			config: "unknownField: true\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, tc.config)
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+			})
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Run failed: %v", err)
+				}
+				assertCommonReport(t, readReport(t, []byte(stdout)))
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Run error = %v, want %q", err, tc.wantErr)
+			}
+			if stdout != "" {
+				t.Errorf("Run emitted a report for invalid settings: %s", stdout)
 			}
 		})
 	}

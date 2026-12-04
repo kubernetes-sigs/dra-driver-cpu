@@ -71,6 +71,7 @@ driverConfig:
   groupBy: numanode
   bindAddress: :8080
   reservedCPUs: 0-3
+  forceImmediateSharedCPUReclaim: auto
 ```
 
 The report records:

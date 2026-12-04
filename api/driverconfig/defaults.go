@@ -16,28 +16,26 @@ limitations under the License.
 
 package driverconfig
 
-import (
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
-)
-
 const (
 	// DefaultKubeletRootDir is the standard kubelet root directory, so behaviour is
 	// unchanged unless the kubelet --root-dir is relocated.
 	DefaultKubeletRootDir = "/var/lib/kubelet"
 
+	DefaultCheckpointDir = "/run/dra-driver-cpu"
+
 	DefaultBindAddress = ":8080"
 )
 
-// Default returns a Config with built-in default values.
+// Default is authoritative for internal runtime defaults.
+// Versioned APIs are expected to partially overlap there, and the
+// configuration merge logic will take care of reconciliation.
 func Default() Config {
 	return Config{
-		BindAddress:    DefaultBindAddress,
-		CPUDeviceMode:  device.CPU_DEVICE_MODE_GROUPED,
-		GroupBy:        device.GROUP_BY_NUMA_NODE,
+		CPUDeviceMode:  CPUDeviceModeGrouped,
+		GroupBy:        GroupByNUMANode,
+		Allocator:      ModeCPUManager,
 		KubeletRootDir: DefaultKubeletRootDir,
-		Allocator:      cpuallocator.ModeCPUManager,
-		CheckpointDir:  checkpoint.DefaultDirectory,
+		BindAddress:    DefaultBindAddress,
+		CheckpointDir:  DefaultCheckpointDir,
 	}
 }

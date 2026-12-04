@@ -10,3 +10,6 @@ exists at its canonical location (`bin/dracpu`) relative to the repository root.
 
 The tests must never trigger a build; if any required artifact is missing, the
 tests (or the suite should the main binary be missing) hard fail.
+
+The gatherinfo configuration tests use `HOST_ROOT` with a temporary procfs/sysfs
+fixture. They exercise the pre-built CLI without a running driver or Kubernetes.

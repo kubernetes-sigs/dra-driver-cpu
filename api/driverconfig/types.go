@@ -18,41 +18,64 @@ package driverconfig
 
 import (
 	"fmt"
-	"strconv"
 
 	"sigs.k8s.io/yaml"
 )
 
-// ConfigAPIVersion is the version validated in config files.
-const ConfigAPIVersion = "v1alpha1"
+// Like scheduler-plugins' config API, we use of enums for tristates/multistates.
 
-// Config holds the driver runtime configuration.
+// SharedCPUReclaimPolicy retains automatic detection until the runtime connects.
+type SharedCPUReclaimPolicy int
+
+const (
+	SharedCPUReclaimAuto SharedCPUReclaimPolicy = iota
+	SharedCPUReclaimEnabled
+	SharedCPUReclaimDisabled
+)
+
+func (p SharedCPUReclaimPolicy) String() string {
+	switch p {
+	case SharedCPUReclaimAuto:
+		return "auto"
+	case SharedCPUReclaimEnabled:
+		return "true"
+	case SharedCPUReclaimDisabled:
+		return "false"
+	default:
+		return fmt.Sprintf("SharedCPUReclaimPolicy(%d)", p)
+	}
+}
+
+// Bool returns nil for automatic detection, as required by the driver interface.
+func (p SharedCPUReclaimPolicy) Bool() (*bool, error) {
+	switch p {
+	case SharedCPUReclaimAuto:
+		return nil, nil //nolint:nilnil // nil selects automatic runtime detection.
+	case SharedCPUReclaimEnabled:
+		return new(true), nil
+	case SharedCPUReclaimDisabled:
+		return new(false), nil
+	default:
+		return nil, fmt.Errorf("invalid shared CPU reclaim policy %d: use auto, enabled, or disabled", p)
+	}
+}
+
+// Config holds the internal driver runtime configuration.
+// Use versioned APIs for any external-facing interaction.
 type Config struct {
-	Kubeconfig       string `json:"kubeconfig,omitempty"`
-	HostnameOverride string `json:"hostnameOverride,omitempty"`
-	BindAddress      string `json:"bindAddress,omitempty"`
-	ReservedCPUs     string `json:"reservedCPUs,omitempty"`
-	CPUDeviceMode    string `json:"cpuDeviceMode,omitempty"`
-	GroupBy          string `json:"groupBy,omitempty"`
-	ExposePCIeRoots  bool   `json:"exposePCIeRoots,omitempty"`
-	SysFSOverlay     string `json:"sysfsOverlay,omitempty"`
-	// KubeletRootDir is the kubelet root directory. The plugin registration and
-	// plugins directories are derived from it as <root>/plugins_registry and
-	// <root>/plugins. Set it when the kubelet --root-dir is not the default
-	// /var/lib/kubelet.
-	KubeletRootDir string `json:"kubeletRootDir,omitempty"`
-	// CheckpointDir is the directory used by the driver's checkpoint manager.
-	CheckpointDir string `json:"checkpointDir,omitempty"`
-	// PublishNodeAllocatableResourceMapping publishes KEP-5517 nodeAllocatableResources
-	// mappings in ResourceSlice devices. Requires the DRANodeAllocatableResources
-	// feature gate in the cluster. Defaults to false.
-	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping,omitempty"`
-	Allocator                             string `json:"allocator,omitempty"`
-	// ForceImmediateSharedCPUReclaim pushes released CPUs to running shared containers
-	// right after Unprepare, with an unsolicited NRI UpdateContainers call.
-	// Unset (default): enabled on runtimes known to include containerd/nri#301
-	// (containerd 2.4.0+, cri-o 1.37.0+); true: force on; false: force off.
-	ForceImmediateSharedCPUReclaim *bool `json:"forceImmediateSharedCPUReclaim,omitempty"`
+	Kubeconfig                            string
+	HostnameOverride                      string
+	BindAddress                           string
+	ReservedCPUs                          string
+	CPUDeviceMode                         string
+	GroupBy                               string
+	ExposePCIeRoots                       bool
+	SysFSOverlay                          string
+	KubeletRootDir                        string
+	PublishNodeAllocatableResourceMapping bool
+	Allocator                             string
+	CheckpointDir                         string
+	ForceImmediateSharedCPUReclaim        SharedCPUReclaimPolicy
 }
 
 // LogValues returns key-value pairs for structured logging of the config.
@@ -67,15 +90,14 @@ func (c Config) LogValues() []any {
 		"exposePCIeRoots", c.ExposePCIeRoots,
 		"sysfsOverlay", c.SysFSOverlay,
 		"kubeletRootDir", c.KubeletRootDir,
-		"checkpointDir", c.CheckpointDir,
 		"publishNodeAllocatableResourceMapping", c.PublishNodeAllocatableResourceMapping,
 		"allocator", c.Allocator,
-		"forceImmediateSharedCPUReclaim", autoOrBool(c.ForceImmediateSharedCPUReclaim),
+		"checkpointDir", c.CheckpointDir,
+		"forceImmediateSharedCPUReclaim", c.ForceImmediateSharedCPUReclaim.String(),
 	}
 }
 
-// dumpConfig mirrors Config field-for-field but drops the omitempty json
-// tags, so Dump also prints zero values (e.g. exposePCIeRoots=false).
+// dumpConfig keeps log field names stable and renders the reclaim policy as text.
 type dumpConfig struct {
 	Kubeconfig                            string `json:"kubeconfig"`
 	HostnameOverride                      string `json:"hostnameOverride"`
@@ -92,9 +114,8 @@ type dumpConfig struct {
 	ForceImmediateSharedCPUReclaim        string `json:"forceImmediateSharedCPUReclaim"`
 }
 
-// Dump renders the Config as YAML, for logging a human-readable snapshot of
-// the fully loaded configuration. Zero values are included, unlike
-// marshalling Config directly, since they reflect real runtime state.
+// Dump includes zero values because they are part of the effective runtime
+// configuration, even when no option was explicitly set.
 func (c Config) Dump() string {
 	dc := dumpConfig{
 		Kubeconfig:                            c.Kubeconfig,
@@ -106,21 +127,14 @@ func (c Config) Dump() string {
 		ExposePCIeRoots:                       c.ExposePCIeRoots,
 		SysFSOverlay:                          c.SysFSOverlay,
 		KubeletRootDir:                        c.KubeletRootDir,
+		CheckpointDir:                         c.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: c.PublishNodeAllocatableResourceMapping,
 		Allocator:                             c.Allocator,
-		ForceImmediateSharedCPUReclaim:        autoOrBool(c.ForceImmediateSharedCPUReclaim),
+		ForceImmediateSharedCPUReclaim:        c.ForceImmediateSharedCPUReclaim.String(),
 	}
 	out, err := yaml.Marshal(dc)
 	if err != nil {
 		return fmt.Sprintf("<!!! FAILED TO MARSHAL Config: %v !!!>", err)
 	}
 	return string(out)
-}
-
-// autoOrBool renders an unset tri-state option as "auto".
-func autoOrBool(b *bool) string {
-	if b == nil {
-		return "auto"
-	}
-	return strconv.FormatBool(*b)
 }

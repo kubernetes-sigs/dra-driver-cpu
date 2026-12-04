@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr/testr"
-	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 )
 
 // TestRunUsesConfigSysFSOverlay: run() must build the sysfs overlay from cfg, not the pre-merge driverFlags.

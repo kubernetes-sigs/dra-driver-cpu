@@ -23,7 +23,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/matchers/cpuset"
@@ -205,7 +205,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 						Name: fmt.Sprintf("cpu-request-%d-excl", cpusPerClaim),
 					},
 					Spec: resourcev1.ResourceClaimTemplateSpec{
-						Spec: makeResourceClaimSpec(cpusPerClaim, cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED),
+						Spec: makeResourceClaimSpec(cpusPerClaim, cpuDeviceMode == driverconfig.CPUDeviceModeGrouped),
 					},
 				}
 				createdClaimTemplate, err := fxt.K8SClientset.ResourceV1().ResourceClaimTemplates(fxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
@@ -269,7 +269,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 					for _, cpu := range targetNodeCPUInfo.CPUs {
 						if availableCPUs.Contains(cpu.CpuID) {
 							groupID := cpu.NUMANodeID
-							if groupBy == device.GROUP_BY_SOCKET {
+							if groupBy == driverconfig.GroupBySocket {
 								groupID = cpu.SocketID
 							}
 							byGroup[groupID]++
@@ -297,7 +297,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 							Name: fmt.Sprintf("cpu-request-all-excl-%d", i),
 						},
 						Spec: resourcev1.ResourceClaimTemplateSpec{
-							Spec: makeResourceClaimSpec(claimSize, cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED),
+							Spec: makeResourceClaimSpec(claimSize, cpuDeviceMode == driverconfig.CPUDeviceModeGrouped),
 						},
 					}
 					createdClaimTemplate, err := fxt.K8SClientset.ResourceV1().ResourceClaimTemplates(fxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
@@ -348,7 +348,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			})
 
 			ginkgo.It("should allocate non-overlapping CPUs for multiple requests in the same grouped claim", func(ctx context.Context) {
-				if cpuDeviceMode != device.CPU_DEVICE_MODE_GROUPED {
+				if cpuDeviceMode != driverconfig.CPUDeviceModeGrouped {
 					ginkgo.Skip("this test only applies to grouped CPU device mode")
 				}
 				if groupBy == "machine" {
@@ -458,8 +458,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			}
 
 			ginkgo.It("should assign per-request CPUs to containers referencing individual requests of a multi-request claim", func(ctx context.Context) {
-				isGrouped := cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED
-				if isGrouped && groupBy == device.GROUP_BY_MACHINE {
+				isGrouped := cpuDeviceMode == driverconfig.CPUDeviceModeGrouped
+				if isGrouped && groupBy == driverconfig.GroupByMachine {
 					ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 				}
 				reqs := []string{"request-0", "request-1"}
@@ -467,8 +467,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			})
 
 			ginkgo.It("should assign per-request CPUs when a multi-request claim uses FirstAvailable", func(ctx context.Context) {
-				isGrouped := cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED
-				if isGrouped && groupBy == device.GROUP_BY_MACHINE {
+				isGrouped := cpuDeviceMode == driverconfig.CPUDeviceModeGrouped
+				if isGrouped && groupBy == driverconfig.GroupByMachine {
 					ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 				}
 				spec := makeResourceClaimSpec(1, isGrouped, "request-exact")
@@ -566,7 +566,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			})
 
 			ginkgo.It("should allocate non-overlapping CPUs for request with count > 1 in the same grouped claim", func(ctx context.Context) {
-				if cpuDeviceMode != device.CPU_DEVICE_MODE_GROUPED {
+				if cpuDeviceMode != driverconfig.CPUDeviceModeGrouped {
 					ginkgo.Skip("this test only applies to grouped CPU device mode")
 				}
 				if groupBy == "machine" {
@@ -577,11 +577,11 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				// seems to scan the resource inventory only forward, so if the ResourceSlice only expose one device,
 				// the allocator can't circle back regardless of shareability.
 				// Seems to work fine with multiple devices though.
-				if groupBy == device.GROUP_BY_SOCKET && len(targetNodeCPUInfo.BySocket()) < desiredTotalCPUs {
+				if groupBy == driverconfig.GroupBySocket && len(targetNodeCPUInfo.BySocket()) < desiredTotalCPUs {
 					// we need at least desiredTotalCPUs distinct socket devices
 					ginkgo.Skip("skipping this test because it requires at least 2 distinct socket devices")
 				}
-				if groupBy == device.GROUP_BY_NUMA_NODE && len(targetNodeCPUInfo.ByNUMANode()) < desiredTotalCPUs {
+				if groupBy == driverconfig.GroupByNUMANode && len(targetNodeCPUInfo.ByNUMANode()) < desiredTotalCPUs {
 					// same scheduler limitation as above, applied to NUMA-node grouped devices
 					ginkgo.Skip("skipping this test because it requires at least 2 distinct NUMA-node devices")
 				}
@@ -630,10 +630,10 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			})
 
 			ginkgo.It("should reuse the same grouped device for request with count > 1 when only one device matches", func(ctx context.Context) {
-				if cpuDeviceMode != device.CPU_DEVICE_MODE_GROUPED {
+				if cpuDeviceMode != driverconfig.CPUDeviceModeGrouped {
 					ginkgo.Skip("this test only applies to grouped CPU device mode")
 				}
-				if groupBy != device.GROUP_BY_NUMA_NODE {
+				if groupBy != driverconfig.GroupByNUMANode {
 					// TODO: extend this test to support socket grouping as well.
 					ginkgo.Skip("this test currently only applies to NUMA-node grouping")
 				}
@@ -711,10 +711,10 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			})
 
 			ginkgo.It("should allocate non-overlapping CPUs for request with count > 1 in the same grouped claim forcing spread", func(ctx context.Context) {
-				if cpuDeviceMode != device.CPU_DEVICE_MODE_GROUPED {
+				if cpuDeviceMode != driverconfig.CPUDeviceModeGrouped {
 					ginkgo.Skip("this test only applies to grouped CPU device mode")
 				}
-				if groupBy != device.GROUP_BY_NUMA_NODE {
+				if groupBy != driverconfig.GroupByNUMANode {
 					ginkgo.Skip("skipping this test because it requires grouping by NUMA node")
 				}
 				desiredTotalCPUs := 2

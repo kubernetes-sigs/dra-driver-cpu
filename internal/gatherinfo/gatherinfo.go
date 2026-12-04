@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	apiconfig "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/buildinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
@@ -154,7 +155,9 @@ func createOutputFile(parentDir string, now time.Time, pid int) (*os.File, strin
 
 func collectReport(logger logr.Logger, driverCmdlinePath string) (gatherinfoapi.Report, error) {
 	driverConfig, err := driverconfig.Resolve(logger, []driverconfig.Source{
-		ConfigSource{DriverCmdlinePath: driverCmdlinePath},
+		ConfigSource{
+			DriverCmdlinePath: driverCmdlinePath,
+		},
 	})
 	if err != nil {
 		return gatherinfoapi.Report{}, fmt.Errorf("failed to resolve driver config: %w", err)
@@ -191,7 +194,16 @@ func collectReport(logger logr.Logger, driverCmdlinePath string) (gatherinfoapi.
 }
 
 // makeDriverConfigSnapshot maps runtime settings to the fixed v1 report schema.
-func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfig {
+func makeDriverConfigSnapshot(cfg apiconfig.Config) gatherinfoapi.DriverConfig {
+	var reclaimPolicy string
+	switch cfg.ForceImmediateSharedCPUReclaim {
+	case apiconfig.SharedCPUReclaimAuto:
+		reclaimPolicy = "auto"
+	case apiconfig.SharedCPUReclaimEnabled:
+		reclaimPolicy = "enabled"
+	case apiconfig.SharedCPUReclaimDisabled:
+		reclaimPolicy = "disabled"
+	}
 	return gatherinfoapi.DriverConfig{
 		Kubeconfig:                            cfg.Kubeconfig,
 		HostnameOverride:                      cfg.HostnameOverride,
@@ -205,6 +217,7 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		CheckpointDir:                         cfg.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
 		Allocator:                             cfg.Allocator,
+		ForceImmediateSharedCPUReclaim:        reclaimPolicy,
 	}
 }
 
@@ -268,7 +281,7 @@ func (ConfigSource) Name() string {
 	return "gatherinfo"
 }
 
-func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error {
+func (cs ConfigSource) Apply(logger logr.Logger, cfg *apiconfig.Config) error {
 	cmdline, err := readCmdlineFile(cs.DriverCmdlinePath)
 	if err != nil || len(cmdline) == 0 {
 		// we inspect another process; need to tolerate missing or unreadable data
@@ -279,10 +292,9 @@ func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error
 		return nil
 	}
 
-	var conf driverconfig.Config // storage space for flag values
 	fs := flag.NewFlagSet("detect-driver-config", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	conf.AddFlags(fs)
+	confSrc := driverconfig.FromFlags(fs)
 	var configFile string
 	fs.StringVar(&configFile, "config", "", "")
 	if err := fs.Parse(knownConfigArgs(fs, cmdline[1:])); err != nil {
@@ -290,15 +302,18 @@ func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error
 		return nil //nolint:nilerr
 	}
 
-	// intentionally ignore errors: gatherinfo tolerates partial config
+	// Unavailable or undecodable files are tolerated, but invalid decoded settings
+	// must not silently turn into defaults.
 	if configFile != "" {
 		// resolve the path in the container namespace
 		configFile = driverFilesystemPath(cs.DriverCmdlinePath, configFile)
-		_ = driverconfig.FromFile(configFile).Apply(logger, cfg)
+		if err := driverconfig.FromFile(configFile).Apply(logger, cfg); errors.Is(err, driverconfig.ErrValidation) {
+			return fmt.Errorf("read driver configuration: %w", err)
+		}
 	}
 
 	// flags applied last so they win over file values
-	_ = driverconfig.FromFlags(fs).Apply(logger, cfg)
+	_ = confSrc.Apply(logger, cfg)
 	return nil
 }
 

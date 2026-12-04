@@ -80,7 +80,7 @@ clean: ## clean
 	rm -rf "$(OUT_DIR)/"
 
 test-unit: ## run tests
-	CGO_ENABLED=1 GOTOOLCHAIN=${TOOOLCHAIN_MODE} go test -v -race -count 1 -coverprofile=coverage.out ./pkg/... ./internal/... ./cmd/... ./test/pkg/...
+	CGO_ENABLED=1 GOTOOLCHAIN=${TOOOLCHAIN_MODE} go test -v -race -count 1 -coverprofile=coverage.out ./api/... ./pkg/... ./internal/... ./cmd/... ./test/pkg/...
 
 test-e2e-local: ## run e2e local tests (binary must be pre-built)
 	go test -v -count 1 ./test/e2e_local/...
@@ -131,10 +131,10 @@ endif
 # DRANodeAllocatableResources feature gate enabled.
 DRACPU_E2E_NODE_ALLOCATABLE_MAPPING ?= false
 DRACPU_E2E_ALLOCATOR ?= cpumanager
-# Set to "true" to have ci-kind-setup deploy the driver with the
+# Set to "enabled" to have ci-kind-setup deploy the driver with the
 # forceImmediateSharedCPUReclaim driverConfig option. Only safe on a runtime whose
 # NRI adaptation includes containerd/nri#301; see docs/user/configuration.md.
-DRACPU_E2E_FORCE_IMMEDIATE_SHARED_CPU_RECLAIM ?= false
+DRACPU_E2E_FORCE_IMMEDIATE_SHARED_CPU_RECLAIM ?= disabled
 # Extra arguments passed to golangci-lint in the lint target.
 # For example, set GOLANGCI_LINT_EXTRA_ARGS=--fix to auto-fix issues.
 GOLANGCI_LINT_EXTRA_ARGS ?=
@@ -323,7 +323,7 @@ helm-docs-check: helm-docs ## verify helm chart README is up to date; fails if r
 		(echo "ERROR: Helm chart README.md is out of date. Run 'make helm-docs' to update it." && exit 1)
 
 .PHONY: driverconfig-schema
-driverconfig-schema: ## regenerate driverconfig.schema.json (build-time only; not checked in, see helm-schema) from the driverconfig.Config Go struct
+driverconfig-schema: ## regenerate driverconfig.schema.json (build-time only; not checked in, see helm-schema) from the public v1alpha1.Config Go struct
 	go run ./tools/gen-driverconfig-schema --out ${HELM_CHART}/driverconfig.schema.json
 
 .PHONY: helm-schema

@@ -30,6 +30,7 @@ import (
 	"github.com/containerd/nri/pkg/api"
 	"github.com/containerd/nri/pkg/stub"
 	"github.com/go-logr/logr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/ctxlog"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
@@ -312,7 +313,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	exposeExtAttrs := false
 	logger.Info("creating CPU allocator", "method", config.Allocator)
 	switch config.Allocator {
-	case cpuallocator.ModeExternal:
+	case driverconfig.ModeExternal:
 		plugin.cpuAllocator = cpuallocator.NewExternal(config.DriverName, managedCPUs, config.ReservedCPUs)
 		exposeExtAttrs = true
 	default:

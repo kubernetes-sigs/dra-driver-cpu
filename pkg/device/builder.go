@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
 	v1 "k8s.io/api/core/v1"
@@ -88,13 +89,13 @@ const (
 
 // FindLayout converts the driver configuration into a device layout.
 func FindLayout(cpuDeviceMode, cpuDeviceGroupBy string) Layout {
-	if cpuDeviceMode != CPU_DEVICE_MODE_GROUPED {
+	if cpuDeviceMode != driverconfig.CPUDeviceModeGrouped {
 		return LayoutIndividual
 	}
 	switch cpuDeviceGroupBy {
-	case GROUP_BY_SOCKET:
+	case driverconfig.GroupBySocket:
 		return LayoutSocket
-	case GROUP_BY_NUMA_NODE:
+	case driverconfig.GroupByNUMANode:
 		return LayoutNUMANode
 	default:
 		return LayoutMachine
