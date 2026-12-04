@@ -24,10 +24,10 @@ import (
 	"time"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/cpuset"
+	resourceclaimmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/resourceclaim"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
-	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/matchers/cpuset"
-	resourceclaimmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/matchers/resourceclaim"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
 	"github.com/onsi/ginkgo/v2"
