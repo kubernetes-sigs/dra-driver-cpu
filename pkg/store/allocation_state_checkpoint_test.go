@@ -1309,7 +1309,7 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 
 			reservedCPUs := cpuset.New(3)
 			sharedCPUs := cpuset.New(0, 1, 2)
-			target := NewAllocationState("test-node-load-state", topology, reservedCPUs)
+			target := NewAllocationState(topology, AllocationStateConfig{NodeName: "test-node-load-state", ReservedCPUs: reservedCPUs})
 			_, err = target.LoadState(logger, storage)
 
 			switch {
@@ -1402,7 +1402,7 @@ func TestAllocationStateLoadStateConsistencyClaims(t *testing.T) {
 	require.NoError(t, err)
 	storage.createAttempts = 0
 	storage.removeAttempts = 0
-	target := NewAllocationState("test-node-load-claims", topology, cpuset.New(3))
+	target := NewAllocationState(topology, AllocationStateConfig{NodeName: "test-node-load-claims", ReservedCPUs: cpuset.New(3)})
 
 	_, err = target.LoadState(logger, storage)
 
@@ -1464,7 +1464,7 @@ func TestAllocationStateLoadStatePreservesRequestOwners(t *testing.T) {
 			logger := testr.New(t)
 			storage := newRecordingCheckpointManager(t)
 			topology := newLoadStateTestTopology()
-			source := NewAllocationState("test-node", topology, cpuset.New(3))
+			source := NewAllocationState(topology, AllocationStateConfig{NodeName: "test-node", ReservedCPUs: cpuset.New(3)})
 			require.NoError(t, source.Reserve(logger, storage, ClaimIdentifier{UID: "claim"}, map[string]cpuset.CPUSet{
 				"first":  cpuset.New(0),
 				"second": cpuset.New(1),
@@ -1483,7 +1483,7 @@ func TestAllocationStateLoadStatePreservesRequestOwners(t *testing.T) {
 			}))
 
 			// fresh state and load/store roundtrip to check the roundtrip didn't introduce unexpected mutations
-			target := NewAllocationState("test-node", topology, cpuset.New(3))
+			target := NewAllocationState(topology, AllocationStateConfig{NodeName: "test-node", ReservedCPUs: cpuset.New(3)})
 			loaded, err := target.LoadState(logger, storage)
 			require.NoError(t, err)
 			require.True(t, loaded)
@@ -1491,6 +1491,17 @@ func TestAllocationStateLoadStatePreservesRequestOwners(t *testing.T) {
 			restored := readAllocationCheckpoint(t, storage)
 			require.Equal(t, "pod", restored.Payload.ClaimInfo["claim"].OwnerPod)
 			require.Equal(t, wantRequests, restored.Payload.ClaimInfo["claim"].Requests)
+
+			// Verify already-bound containers restored from the checkpoint can re-bind as a no-op
+			// even with IntraPodSharingAllowed disabled on target.
+			firstBind := map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "claim", Request: "first"}: cpuset.New(0)}
+			writesBefore := storage.createAttempts
+			for _, ctrName := range tc.firstContainers {
+				updated, err := target.Bind(logger, storage, "pod", ctrName, firstBind)
+				require.NoError(t, err)
+				require.Empty(t, updated)
+			}
+			require.Equal(t, writesBefore, storage.createAttempts)
 		})
 	}
 }
@@ -1504,7 +1515,7 @@ func newAllocationStateForLoadStateTest(nodeName string, cpuTopology *cpuinfo.CP
 		AvailableCPUs: cpuTopology.NumCPUs - reservedCPUs.Size(),
 		ReservedCPUs:  reservedCPUs.Size(),
 	}
-	target := NewAllocationState(nodeName, cpuTopology, reservedCPUs)
+	target := NewAllocationState(cpuTopology, AllocationStateConfig{NodeName: nodeName, ReservedCPUs: reservedCPUs})
 	return target, func(t *testing.T, as *AllocationState) {
 		t.Helper()
 		require.Equal(t, wantReserved, as.GetReservedCPUs().String())
@@ -1688,7 +1699,7 @@ func TestAllocationStateMutationsPreserveCheckpointMetadata(t *testing.T) {
 	logger := testr.New(t)
 	topology := newLoadStateTestTopology()
 	storage := newRecordingCheckpointManager(t)
-	state := NewAllocationState("metadata-node", topology, cpuset.New(3))
+	state := NewAllocationState(topology, AllocationStateConfig{NodeName: "metadata-node", ReservedCPUs: cpuset.New(3)})
 	claim := ClaimIdentifier{
 		UID: "claim",
 		Claim: types.NamespacedName{
@@ -1805,7 +1816,7 @@ func TestAllocationStateLoadStateReservedCPUsChanged(t *testing.T) {
 			logger := testr.New(t)
 			manager := newRecordingCheckpointManager(t)
 			topology := newLoadStateTestTopology()
-			source := NewAllocationState("node", topology, tc.previous)
+			source := NewAllocationState(topology, AllocationStateConfig{NodeName: "node", ReservedCPUs: tc.previous})
 			require.NoError(t, source.Reserve(logger, manager, ClaimIdentifier{UID: "vacant"}, fullClaimRequest(0), false))
 			require.NoError(t, source.Reserve(logger, manager, ClaimIdentifier{UID: "owned"}, fullClaimRequest(1), false))
 			_, err := source.Bind(logger, manager, "pod", "app", map[ClaimRequest]cpuset.CPUSet{{ClaimUID: "owned"}: cpuset.New(1)})
@@ -1813,7 +1824,7 @@ func TestAllocationStateLoadStateReservedCPUsChanged(t *testing.T) {
 			checkpointBefore := readAllocationCheckpoint(t, manager)
 			writes := manager.createAttempts
 
-			target := NewAllocationState("node", topology, tc.current)
+			target := NewAllocationState(topology, AllocationStateConfig{NodeName: "node", ReservedCPUs: tc.current})
 			snapshotBefore := target.Snapshot()
 			sharedBefore := target.GetSharedCPUs().String()
 			_, err = target.LoadState(logger, manager)
@@ -1889,7 +1900,7 @@ func TestAllocationStateLoadStateSameBootID(t *testing.T) {
 	writer, err := checkpoint.NewManager(logger, dir)
 	require.NoError(t, err)
 	topology := newLoadStateTestTopology()
-	source := NewAllocationState("boot-test", topology, cpuset.New(3))
+	source := NewAllocationState(topology, AllocationStateConfig{NodeName: "boot-test", ReservedCPUs: cpuset.New(3)})
 	require.NoError(t, source.Reserve(logger, writer, ClaimIdentifier{UID: "claim"}, fullClaimRequest(0, 1), false))
 	require.Equal(t, initialBootID, readAllocationCheckpoint(t, writer).Meta.BootID)
 
@@ -1897,7 +1908,7 @@ func TestAllocationStateLoadStateSameBootID(t *testing.T) {
 	reader, err := checkpoint.NewManager(logger, dir)
 	require.NoError(t, err)
 	require.Equal(t, initialBootID, reader.GetBootID())
-	target := NewAllocationState("boot-test", topology, cpuset.New(3))
+	target := NewAllocationState(topology, AllocationStateConfig{NodeName: "boot-test", ReservedCPUs: cpuset.New(3)})
 	restored, err := target.LoadState(logger, reader)
 	require.NoError(t, err)
 	require.True(t, restored)
@@ -1924,7 +1935,7 @@ func TestAllocationStateLoadStateDifferentBootID(t *testing.T) {
 	writer, err := checkpoint.NewManager(logger, dir)
 	require.NoError(t, err)
 	topology := newLoadStateTestTopology()
-	source := NewAllocationState("boot-test", topology, cpuset.New(3))
+	source := NewAllocationState(topology, AllocationStateConfig{NodeName: "boot-test", ReservedCPUs: cpuset.New(3)})
 	require.NoError(t, source.Reserve(logger, writer, ClaimIdentifier{UID: "claim"}, fullClaimRequest(0, 1), false))
 	require.Equal(t, initialBootID, readAllocationCheckpoint(t, writer).Meta.BootID)
 

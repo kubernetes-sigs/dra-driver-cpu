@@ -152,6 +152,11 @@ on - is configured through other Helm values, not through this file.
   and kubelet account claimed CPUs as node allocatable `cpu`.
 - Requires the `DRANodeAllocatableResources` feature gate (alpha, 1.37+). See
   [Workload Configuration Requirements](workload-requirements.md).
+- Also allows multiple containers in the same pod to share a CPU `ResourceClaim` or request
+  (cross-pod sharing remains rejected). If you later disable this option (`true` to `false`),
+  containers already bound to a shared claim keep running and can restart, while new containers
+  trying to join an already-bound request are rejected. See
+  [Sharing resource claims](feature-support.md#sharing-resource-claims).
 
 `forceImmediateSharedCPUReclaim` (bool, default: unset)
 

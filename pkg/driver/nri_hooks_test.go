@@ -19,6 +19,7 @@ package driver
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/containerd/nri/pkg/api"
@@ -231,7 +232,7 @@ func TestCreateContainer(t *testing.T) {
 			name:     "guaranteed container triggers container adjustment with cpus in resource claim",
 			podState: store.NewPodState(),
 			allocationState: func() *store.AllocationState {
-				allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocationState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpuset.New(0, 1, 2, 3)), false))
 				return allocationState
 			}(),
@@ -245,7 +246,7 @@ func TestCreateContainer(t *testing.T) {
 		{
 			name:            "shared container triggers container adjustment with all cpus",
 			podState:        store.NewPodState(),
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 			container:       newTestContainer("", ""),
 			expectedContainerAdjustment: &api.ContainerAdjustment{
 				Linux: &api.LinuxContainerAdjustment{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "0-7"}}},
@@ -256,7 +257,7 @@ func TestCreateContainer(t *testing.T) {
 			name:     "shared container created after guaranteed allocation uses shared pool",
 			podState: store.NewPodState(),
 			allocationState: func() *store.AllocationState {
-				allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocationState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpuset.New(0, 1, 2, 3)), false))
 				return allocationState
 			}(),
@@ -270,7 +271,7 @@ func TestCreateContainer(t *testing.T) {
 			name:     "shared container is rejected when shared pool is empty",
 			podState: store.NewPodState(),
 			allocationState: func() *store.AllocationState {
-				allocation := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocation := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocation.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(allCPUs), false))
 				return allocation
 			}(),
@@ -286,7 +287,7 @@ func TestCreateContainer(t *testing.T) {
 				return conf
 			}(),
 			allocationState: func() *store.AllocationState {
-				allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocationState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpuset.New(2, 3)), false))
 				return allocationState
 			}(),
@@ -314,7 +315,7 @@ func TestCreateContainer(t *testing.T) {
 				return conf
 			}(),
 			allocationState: func() *store.AllocationState {
-				allocation := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocation := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocation.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(allCPUs), false))
 				return allocation
 			}(),
@@ -325,7 +326,7 @@ func TestCreateContainer(t *testing.T) {
 			name:     "guaranteed container may consume the full pool when no shared containers exist",
 			podState: store.NewPodState(),
 			allocationState: func() *store.AllocationState {
-				allocation := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocation := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocation.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(allCPUs), false))
 				return allocation
 			}(),
@@ -339,7 +340,7 @@ func TestCreateContainer(t *testing.T) {
 		{
 			name:            "guaranteed container with malformed env fails closed",
 			podState:        store.NewPodState(),
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 			container: &api.Container{
 				Id:           "ctr-id-1",
 				PodSandboxId: pod.Id,
@@ -351,7 +352,7 @@ func TestCreateContainer(t *testing.T) {
 		{
 			name:            "container with DRA env for unprepared claim fails closed",
 			podState:        store.NewPodState(),
-			allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+			allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 			container:       newTestContainer(claimUID, "0-3"),
 			expectedErrorContains: fmt.Sprintf(
 				"claim %q is not prepared by this driver",
@@ -362,7 +363,7 @@ func TestCreateContainer(t *testing.T) {
 			name:     "container with DRA env that differs from prepared allocation fails closed",
 			podState: store.NewPodState(),
 			allocationState: func() *store.AllocationState {
-				allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+				allocationState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 				require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(cpuset.New(0, 1)), false))
 				return allocationState
 			}(),
@@ -435,65 +436,66 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 	}
 
 	testCases := []struct {
-		name          string
-		requests      map[string]cpuset.CPUSet
-		preBound      map[string]reqOwner
-		withSharedCtr bool
-		pod           *api.PodSandbox
-		envs          []string
-		expectedCPUs  string
-		expectedErr   string
-		expectedOwner map[string]reqOwner
+		name                   string
+		requests               map[string]cpuset.CPUSet
+		preBound               map[string]reqOwner
+		withSharedCtr          bool
+		pod                    *api.PodSandbox
+		envs                   []string
+		expectedCPUs           string
+		expectedErr            string
+		expectedOwners         map[string][]reqOwner
+		intraPodSharingAllowed bool
 	}{
 		{
-			name:          "binds single request",
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
-			expectedCPUs:  "0-1",
-			expectedOwner: map[string]reqOwner{"req-a": myCtrOwner},
+			name:           "binds single request",
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedCPUs:   "0-1",
+			expectedOwners: map[string][]reqOwner{"req-a": {myCtrOwner}},
 		},
 		{
-			name:          "second container binds sibling request",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedCPUs:  "2-3",
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner, "req-b": myCtrOwner},
+			name:           "second container binds sibling request",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedCPUs:   "2-3",
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}, "req-b": {myCtrOwner}},
 		},
 		{
-			name:          "container binds multiple requests of same claim",
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedCPUs:  "0-3",
-			expectedOwner: map[string]reqOwner{"req-a": myCtrOwner, "req-b": myCtrOwner},
+			name:           "container binds multiple requests of same claim",
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedCPUs:   "0-3",
+			expectedOwners: map[string][]reqOwner{"req-a": {myCtrOwner}, "req-b": {myCtrOwner}},
 		},
 		{
-			name:          "rejects already-owned request",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
-			expectedErr:   fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "rejects already-owned request",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedErr:    fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
-			name:          "rejects cross-pod sibling request",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			pod:           otherPod,
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedErr:   fmt.Sprintf("claimUID %q is already bound to pod %q", claimUID, pod.Uid),
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "rejects cross-pod sibling request",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			pod:            otherPod,
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedErr:    fmt.Sprintf("claimUID %q is already bound to pod %q", claimUID, pod.Uid),
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
-			name:          "multi-request bind fails atomically when one request is already owned",
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
-			expectedErr:   fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "multi-request bind fails atomically when one request is already owned",
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedErr:    fmt.Sprintf("claimUID %q is already bound to pod %q container %q on request %q", claimUID, pod.Uid, otherCtrOwner.container, "req-a"),
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
-			name:          "rollback unbinds failing sibling request and preserves existing owner",
-			requests:      fullPoolRequests,
-			preBound:      map[string]reqOwner{"req-a": otherCtrOwner},
-			withSharedCtr: true,
-			envs:          []string{"DRA_CPUSET_claim-uid-1_req-b=4-7"},
-			expectedErr:   "no shared CPUs available",
-			expectedOwner: map[string]reqOwner{"req-a": otherCtrOwner},
+			name:           "rollback unbinds failing sibling request and preserves existing owner",
+			requests:       fullPoolRequests,
+			preBound:       map[string]reqOwner{"req-a": otherCtrOwner},
+			withSharedCtr:  true,
+			envs:           []string{"DRA_CPUSET_claim-uid-1_req-b=4-7"},
+			expectedErr:    "no shared CPUs available",
+			expectedOwners: map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 		{
 			name:          "rollback unbinds all newly bound requests on shared pool exhaustion",
@@ -501,6 +503,41 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 			withSharedCtr: true,
 			envs:          []string{"DRA_CPUSET_claim-uid-1_req-a=0-3", "DRA_CPUSET_claim-uid-1_req-b=4-7"},
 			expectedErr:   "no shared CPUs available",
+		},
+		{
+			name:                   "shares already owned request when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedCPUs:           "0-1",
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner, myCtrOwner}},
+		},
+		{
+			name:                   "shares overlapping whole claim when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-1", "DRA_CPUSET_claim-uid-1_req-b=2-3"},
+			expectedCPUs:           "0-3",
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner, myCtrOwner}, "req-b": {myCtrOwner}},
+		},
+		{
+			name:                   "rejects cross-pod sharing even when intra-pod sharing enabled",
+			intraPodSharingAllowed: true,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			pod:                    otherPod,
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-1"},
+			expectedErr:            fmt.Sprintf("claimUID %q is already bound to pod %q", claimUID, pod.Uid),
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner}},
+		},
+		{
+			name:                   "rollback unbinds failing sharing container and preserves existing holder",
+			intraPodSharingAllowed: true,
+			requests:               fullPoolRequests,
+			preBound:               map[string]reqOwner{"req-a": otherCtrOwner},
+			withSharedCtr:          true,
+			envs:                   []string{"DRA_CPUSET_claim-uid-1_req-a=0-3"},
+			expectedErr:            "no shared CPUs available",
+			expectedOwners:         map[string][]reqOwner{"req-a": {otherCtrOwner}},
 		},
 	}
 
@@ -515,7 +552,10 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 				testPod = pod
 			}
 
-			allocState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+			allocState := store.NewAllocationState(topo, store.AllocationStateConfig{
+				NodeName:               testNodeName,
+				IntraPodSharingAllowed: tc.intraPodSharingAllowed,
+			})
 			require.NoError(t, allocState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, requests, false))
 			for reqName, owner := range tc.preBound {
 				_, err := allocState.Bind(logger, noop, owner.podUID, owner.container, map[store.ClaimRequest]cpuset.CPUSet{
@@ -557,13 +597,15 @@ func TestCreateContainerMultiRequest(t *testing.T) {
 				require.Equal(t, []types.UID{claimUID}, claimUIDs)
 			}
 
+			candidates := []reqOwner{
+				{podUID: types.UID(testPod.Uid), container: "my-ctr"},
+				otherCtrOwner,
+			}
 			for reqName := range requests {
 				claimReq := store.ClaimRequest{ClaimUID: claimUID, Request: reqName}
-				if want, ok := tc.expectedOwner[reqName]; ok {
-					require.True(t, allocState.IsOwner(want.podUID, want.container, claimReq))
-				} else {
-					require.False(t, allocState.IsOwner(types.UID(testPod.Uid), "my-ctr", claimReq))
-					require.False(t, allocState.IsOwner(types.UID(pod.Uid), "other-ctr", claimReq))
+				wantSet := tc.expectedOwners[reqName]
+				for _, candidate := range candidates {
+					require.Equal(t, slices.Contains(wantSet, candidate), allocState.IsOwner(candidate.podUID, candidate.container, claimReq))
 				}
 			}
 		})
@@ -594,7 +636,7 @@ func TestStopContainer(t *testing.T) {
 			driver: func() *CPUDriver {
 				driver := &CPUDriver{
 					podState:        store.NewPodState(),
-					allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+					allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 					checkpointMgr:   noop,
 					topology:        deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
 					metrics:         cpumetrics.Noop(),
@@ -611,7 +653,7 @@ func TestStopContainer(t *testing.T) {
 			driver: func() *CPUDriver {
 				driver := &CPUDriver{
 					podState:        store.NewPodState(),
-					allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+					allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 					checkpointMgr:   noop,
 					topology:        deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
 					metrics:         cpumetrics.Noop(),
@@ -644,7 +686,7 @@ func TestGuaranteedContainerRestartWithoutReprepare(t *testing.T) {
 
 	claimUID := types.UID("claim-restart")
 	claimCPUs := cpuset.New(0, 1)
-	allocState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+	allocState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 	require.NoError(t, allocState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(claimCPUs), false))
 	driver := &CPUDriver{
 		podState:        store.NewPodState(),
@@ -718,7 +760,7 @@ func TestGuaranteedContainerRestartNotBlockedByEmptySharedPool(t *testing.T) {
 	require.NoError(t, err)
 
 	claimUID := types.UID("claim-full")
-	allocState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+	allocState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 	require.NoError(t, allocState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(allCPUs), false))
 	pod := &api.PodSandbox{Id: "sandbox", Uid: "pod", Name: "pod", Namespace: "ns"}
 	_, err = allocState.Bind(logger, noop, types.UID(pod.Uid), "app", map[store.ClaimRequest]cpuset.CPUSet{{ClaimUID: claimUID}: allCPUs})
@@ -777,7 +819,7 @@ func TestNRISynchronize(t *testing.T) {
 			driver: func() *CPUDriver {
 				driver := &CPUDriver{
 					podState:        store.NewPodState(),
-					allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+					allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 					checkpointMgr:   noop,
 					cdiMgr:          newMockCdiMgr(),
 					topology:        deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
@@ -794,7 +836,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "mixed containers across multiple pods",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-A": cpuset.New(0, 1),
@@ -828,7 +870,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "only shared containers",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr:          newMockCdiMgr(),
 				topology:        deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
@@ -854,7 +896,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "synchronize rejects an empty shared pool with existing shared containers",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-full": allCPUs,
@@ -874,7 +916,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "only guaranteed containers",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-A": cpuset.New(0, 1),
@@ -904,7 +946,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "container with multiple claims",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-A": cpuset.New(0, 1),
@@ -929,7 +971,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "malformed DRA env does not prevent other containers from synchronizing",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-A": cpuset.New(0, 1),
@@ -960,7 +1002,7 @@ func TestNRISynchronize(t *testing.T) {
 				cdiMgr.refreshError = fmt.Errorf("unrelated invalid CDI spec")
 				return &CPUDriver{
 					podState:        store.NewPodState(),
-					allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+					allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 					checkpointMgr:   noop,
 					cdiMgr:          cdiMgr,
 					topology:        deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
@@ -983,7 +1025,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "invalid claim does not prevent other containers from synchronizing",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-B": cpuset.New(2, 3),
@@ -1012,7 +1054,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "runtime DRA env that mismatches driver-owned CDI spec is ignored",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithAllocations(map[types.UID]cpuset.CPUSet{
 					"claim-A": cpuset.New(2, 3),
@@ -1036,7 +1078,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "two containers using different requests of a multi-request claim",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithRequestAllocations(map[types.UID]map[string]cpuset.CPUSet{
 					"claim-A": {
@@ -1073,7 +1115,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "single running container on multi-request claim keeps sibling request out of shared pool",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithRequestAllocations(map[types.UID]map[string]cpuset.CPUSet{
 					"claim-A": {
@@ -1131,7 +1173,7 @@ func TestNRISynchronize(t *testing.T) {
 				}
 				return &CPUDriver{
 					podState:        store.NewPodState(),
-					allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+					allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 					checkpointMgr:   noop,
 					cdiMgr:          cdiMgr,
 					topology:        deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
@@ -1154,7 +1196,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "CDI spec missing container request is ignored",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithRequestAllocations(map[types.UID]map[string]cpuset.CPUSet{
 					"claim-A": {"req-b": cpuset.New(2, 3)},
@@ -1178,7 +1220,7 @@ func TestNRISynchronize(t *testing.T) {
 			name: "cold synchronize rejects cross-pod containers claiming sibling requests",
 			driver: &CPUDriver{
 				podState:        store.NewPodState(),
-				allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 				checkpointMgr:   noop,
 				cdiMgr: newMockCdiMgrWithRequestAllocations(map[types.UID]map[string]cpuset.CPUSet{
 					"claim-A": {
@@ -1196,6 +1238,42 @@ func TestNRISynchronize(t *testing.T) {
 			},
 			expectedError:        "is already bound to pod",
 			expectedRefreshCalls: 1,
+		},
+		{
+			name: "two containers of a pod sharing a request",
+			driver: &CPUDriver{
+				podState: store.NewPodState(),
+				allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{
+					NodeName:               testNodeName,
+					IntraPodSharingAllowed: true,
+				}),
+				checkpointMgr: noop,
+				cdiMgr: newMockCdiMgrWithRequestAllocations(map[types.UID]map[string]cpuset.CPUSet{
+					"claim-A": {
+						"req-a": cpuset.New(0, 1),
+					},
+				}),
+				topology: deviceTopology{Inventory: device.Inventory{CPUTopology: topo}},
+				metrics:  cpumetrics.Noop(),
+			},
+			runtimePods: []*api.PodSandbox{pod1},
+			runtimeCtrs: []*api.Container{
+				{Id: "p1-ctr-a", PodSandboxId: pod1.Id, Name: "ctr-a", Env: []string{"DRA_CPUSET_claim-A_req-a=0-1"}},
+				{Id: "p1-ctr-b", PodSandboxId: pod1.Id, Name: "ctr-b", Env: []string{"DRA_CPUSET_claim-A_req-a=0-1"}},
+				{Id: "p1-shared", PodSandboxId: pod1.Id, Name: "shared"},
+			},
+			expectedUpdates: []*api.ContainerUpdate{
+				{ContainerId: "p1-ctr-a", Linux: &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "0-1"}}}},
+				{ContainerId: "p1-ctr-b", Linux: &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "0-1"}}}},
+				{ContainerId: "p1-shared", Linux: &api.LinuxContainerUpdate{Resources: &api.LinuxResources{Cpu: &api.LinuxCPU{Cpus: "2-7"}}}},
+			},
+			expectedRefreshCalls: 1,
+			verify: func(t *testing.T, driver *CPUDriver) {
+				req := store.ClaimRequest{ClaimUID: "claim-A", Request: "req-a"}
+				require.True(t, driver.allocationState.IsOwner(types.UID(pod1.Uid), "ctr-a", req))
+				require.True(t, driver.allocationState.IsOwner(types.UID(pod1.Uid), "ctr-b", req))
+				require.True(t, driver.allocationState.GetSharedCPUs().Equals(cpuset.New(2, 3, 4, 5, 6, 7)))
+			},
 		},
 	}
 
@@ -1236,7 +1314,7 @@ func TestStopContainerKeepsClaimOutOfSharedPoolUntilUnprepare(t *testing.T) {
 	claimUID := types.UID("claim-uid-1")
 	claimedCPUs := cpuset.New(0, 1)
 
-	allocationState := store.NewAllocationState(testNodeName, topo, cpuset.New())
+	allocationState := store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName})
 	require.NoError(t, allocationState.Reserve(logger, noop, store.ClaimIdentifier{UID: claimUID}, fullClaimRequest(claimedCPUs), false))
 
 	driver := &CPUDriver{

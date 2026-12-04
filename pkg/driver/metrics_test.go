@@ -67,7 +67,7 @@ func newMetricsTestDriverWithCPUInfos(t *testing.T, cpuInfos []cpuinfo.CPUInfo) 
 			},
 		},
 		podState:        store.NewPodState(),
-		allocationState: store.NewAllocationState(testNodeName, topo, cpuset.New()),
+		allocationState: store.NewAllocationState(topo, store.AllocationStateConfig{NodeName: testNodeName}),
 		checkpointMgr:   noop,
 		cdiMgr:          newMockCdiMgr(),
 		metrics:         recorder,

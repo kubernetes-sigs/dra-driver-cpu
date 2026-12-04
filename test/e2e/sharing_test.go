@@ -38,14 +38,15 @@ import (
 
 var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.ContinueOnFailure, func() {
 	var (
-		rootFxt           *fixture.Fixture
-		targetNode        *v1.Node
-		targetNodeCPUInfo discovery.DRACPUInfo
-		availableCPUs     cpuset.CPUSet
-		dracpuTesterImage string
-		reservedCPUs      cpuset.CPUSet
-		cpuDeviceMode     string
-		groupBy           string
+		rootFxt                       *fixture.Fixture
+		targetNode                    *v1.Node
+		targetNodeCPUInfo             discovery.DRACPUInfo
+		availableCPUs                 cpuset.CPUSet
+		dracpuTesterImage             string
+		reservedCPUs                  cpuset.CPUSet
+		cpuDeviceMode                 string
+		groupBy                       string
+		publishNodeAllocatableMapping bool
 	)
 
 	ginkgo.BeforeAll(func(ctx context.Context) {
@@ -80,9 +81,10 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		}
 		cpuDeviceMode = cfgValues.CPUDeviceMode
 		groupBy = cfgValues.GroupBy
+		publishNodeAllocatableMapping = cfgValues.PublishNodeAllocatableResourceMapping
 		gomega.Expect(dsReservedCPUs).To(cpusetmatchers.Equal(reservedCPUs), "daemonset reserved cpus do not match test reserved cpus")
 
-		rootFxt.Log.Info("daemonset configuration", "reservedCPUs", dsReservedCPUs.String(), "deviceMode", cpuDeviceMode, "groupBy", groupBy)
+		rootFxt.Log.Info("daemonset configuration", "reservedCPUs", dsReservedCPUs.String(), "deviceMode", cpuDeviceMode, "groupBy", groupBy, "publishNodeAllocatableResourceMapping", publishNodeAllocatableMapping)
 
 		targetNode, err = e2enode.PickWorker(ctx, rootFxt.K8SClientset, 5*time.Second, 1*time.Minute, rootFxt.Log)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
@@ -179,8 +181,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 			createdPod2, err := fxt.K8SClientset.CoreV1().Pods(testPod.Namespace).Create(ctx, &testPod, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
-			driverConfig := getDriverConfig(ctx, fxt.K8SClientset)
-			if driverConfig.PublishNodeAllocatableResourceMapping {
+			if publishNodeAllocatableMapping {
 				// With the node allocatable mapping, kube-scheduler rejects sharing a mapped claim across pods, so the second pod never
 				// reaches the node. The message check ties the failure to the sharing
 				// rejection rather than any scheduling failure.
@@ -199,61 +200,52 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			}
 		})
 
-		ginkgo.It("should fail to run a pod with multiple containers which share a claim", ginkgo.Label("negative"), func(ctx context.Context) {
-			testPod := v1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace: fxt.Namespace.Name,
-					Name:      "pod-with-cpu-claim-multicnt",
-				},
-				Spec: v1.PodSpec{
-					RestartPolicy: v1.RestartPolicyNever,
-					Containers: []v1.Container{
-						{
-							Name:    "container-with-cpu-1",
-							Image:   dracpuTesterImage,
-							Command: []string{"/dracputester"},
-							Resources: v1.ResourceRequirements{
-								Limits: v1.ResourceList{
-									v1.ResourceCPU:    *resource.NewQuantity(1, resource.DecimalSI),
-									v1.ResourceMemory: *resource.NewQuantity(256*(1<<20), resource.BinarySI),
-								},
-								Claims: []v1.ResourceClaim{
-									{
-										Name: "cpu",
-									},
-								},
-							},
-						},
-						{
-							Name:    "container-with-cpu-2",
-							Image:   dracpuTesterImage,
-							Command: []string{"/dracputester"},
-							Resources: v1.ResourceRequirements{
-								Limits: v1.ResourceList{
-									v1.ResourceCPU:    *resource.NewQuantity(1, resource.DecimalSI),
-									v1.ResourceMemory: *resource.NewQuantity(256*(1<<20), resource.BinarySI),
-								},
-								Claims: []v1.ResourceClaim{
-									{
-										Name: "cpu",
-									},
-								},
-							},
-						},
-					},
-					ResourceClaims: []v1.PodResourceClaim{
-						{
-							Name:              "cpu",
-							ResourceClaimName: new(claim.Name),
-						},
-					},
-				},
+		ginkgo.It("should fail to run a pod with multiple containers sharing a claim without the node allocatable mapping", ginkgo.Label("negative"), func(ctx context.Context) {
+			if publishNodeAllocatableMapping {
+				ginkgo.Skip("intra-pod claim sharing is allowed when publishNodeAllocatableResourceMapping is enabled")
 			}
+			testPod := makeTesterPodWithRequestsInContainer(fxt.Namespace.Name, dracpuTesterImage, targetNode.Name, publishNodeAllocatableMapping, claim.Name, "", "")
+			testPod.Spec.RestartPolicy = v1.RestartPolicyNever
 
 			fixture.By("creating a pod with multiple containers consuming the ResourceClaim on %q, ensuring it gets ContainerCreateError", fxt.Namespace.Name)
-			createdPod, err := fxt.K8SClientset.CoreV1().Pods(testPod.Namespace).Create(ctx, &testPod, metav1.CreateOptions{})
+			createdPod, err := fxt.K8SClientset.CoreV1().Pods(testPod.Namespace).Create(ctx, testPod, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 			EventuallyFailedToCreate(ctx, fxt, createdPod)
+		})
+
+		ginkgo.It("should pin containers of a pod that share a claim to the same CPUs", func(ctx context.Context) {
+			if !publishNodeAllocatableMapping {
+				ginkgo.Skip("intra-pod claim sharing requires publishNodeAllocatableResourceMapping")
+			}
+
+			sharedPod := mustCreateBestEffortPod(ctx, fxt, targetNode.Name, dracpuTesterImage)
+
+			fixture.By("creating a pod with two containers sharing ResourceClaim %q", claim.Name)
+			// Two empty request names create two containers that each reference the whole claim.
+			pod := makeTesterPodWithRequestsInContainer(fxt.Namespace.Name, dracpuTesterImage, targetNode.Name, publishNodeAllocatableMapping, claim.Name, "", "")
+			createdPod, err := e2epod.CreateSync(ctx, fxt.K8SClientset, pod)
+			gomega.Expect(err).ToNot(gomega.HaveOccurred())
+			gomega.Expect(createdPod.Spec.Containers).To(gomega.HaveLen(2))
+
+			expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, createdPod, 1, publishNodeAllocatableMapping)
+
+			alloc0 := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, createdPod.Spec.Containers[0].Name)
+			alloc1 := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, createdPod.Spec.Containers[1].Name)
+			fxt.Log.Info("shared claim allocations",
+				createdPod.Spec.Containers[0].Name, alloc0.CPUAssigned.String(),
+				createdPod.Spec.Containers[1].Name, alloc1.CPUAssigned.String(),
+			)
+			for _, alloc := range []CPUAllocation{alloc0, alloc1} {
+				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(1))
+				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs))
+				gomega.Expect(alloc.CPUReported).To(cpusetmatchers.Equal(alloc.CPUAssigned))
+				gomega.Expect(alloc.CPUAffinity).To(cpusetmatchers.Equal(alloc.CPUAssigned))
+			}
+			gomega.Expect(alloc1.CPUAssigned).To(cpusetmatchers.Equal(alloc0.CPUAssigned), "containers sharing a claim must receive the same CPUs")
+
+			expectedShared := availableCPUs.Difference(alloc0.CPUAssigned)
+			gomega.Eventually(observeAssignedCPUs(ctx, fxt, sharedPod)).WithTimeout(1*time.Minute).WithPolling(5*time.Second).
+				Should(cpusetmatchers.Equal(expectedShared), "shared pod %s does not exclude the shared claim CPU", e2epod.Identify(sharedPod))
 		})
 	})
 })
