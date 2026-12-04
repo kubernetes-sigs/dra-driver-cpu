@@ -17,19 +17,19 @@ limitations under the License.
 package driverconfig
 
 const (
-	// CPU_DEVICE_MODE_GROUPED exposes a single device for a group of CPUs.
-	CPU_DEVICE_MODE_GROUPED = "grouped"
-	// CPU_DEVICE_MODE_INDIVIDUAL exposes each CPU as a separate device.
-	CPU_DEVICE_MODE_INDIVIDUAL = "individual"
+	// CPUDeviceModeGrouped exposes a single device for a group of CPUs.
+	CPUDeviceModeGrouped = "grouped"
+	// CPUDeviceModeIndividual exposes each CPU as a separate device.
+	CPUDeviceModeIndividual = "individual"
 )
 
 const (
-	// GROUP_BY_SOCKET groups CPUs by socket.
-	GROUP_BY_SOCKET = "socket"
-	// GROUP_BY_NUMA_NODE groups CPUs by NUMA node.
-	GROUP_BY_NUMA_NODE = "numanode"
-	// GROUP_BY_MACHINE groups CPUs by the entire machine.
-	GROUP_BY_MACHINE = "machine"
+	// GroupBySocket groups CPUs by socket.
+	GroupBySocket = "socket"
+	// GroupByNUMANode groups CPUs by NUMA node.
+	GroupByNUMANode = "numanode"
+	// GroupByMachine groups CPUs by the entire machine.
+	GroupByMachine = "machine"
 )
 
 const (

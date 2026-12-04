@@ -70,24 +70,24 @@ func TestDeviceBuilderNodeAllocatableResourceMapping(t *testing.T) {
 	}{
 		{
 			name:                          "grouped/enabled",
-			cpuDeviceMode:                 driverconfig.CPU_DEVICE_MODE_GROUPED,
-			groupBy:                       driverconfig.GROUP_BY_NUMA_NODE,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeGrouped,
+			groupBy:                       driverconfig.GroupByNUMANode,
 			publishNodeAllocatableMapping: true,
 		},
 		{
 			name:                          "grouped/disabled",
-			cpuDeviceMode:                 driverconfig.CPU_DEVICE_MODE_GROUPED,
-			groupBy:                       driverconfig.GROUP_BY_NUMA_NODE,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeGrouped,
+			groupBy:                       driverconfig.GroupByNUMANode,
 			publishNodeAllocatableMapping: false,
 		},
 		{
 			name:                          "individual/enabled",
-			cpuDeviceMode:                 driverconfig.CPU_DEVICE_MODE_INDIVIDUAL,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeIndividual,
 			publishNodeAllocatableMapping: true,
 		},
 		{
 			name:                          "individual/disabled",
-			cpuDeviceMode:                 driverconfig.CPU_DEVICE_MODE_INDIVIDUAL,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeIndividual,
 			publishNodeAllocatableMapping: false,
 		},
 	}
@@ -119,7 +119,7 @@ func TestDeviceBuilderNodeAllocatableResourceMapping(t *testing.T) {
 				require.NotNil(t, nar.Mapping, "device %q: mapping must be set", dev.Name)
 				require.Nil(t, nar.Overhead, "device %q: overhead must not be set", dev.Name)
 
-				if tc.cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_GROUPED {
+				if tc.cpuDeviceMode == driverconfig.CPUDeviceModeGrouped {
 					// Grouped devices expose consumable capacity: the mapping must reference
 					// the dra.cpu/cpu capacity with a 1:1 multiplier. The capacityKey must
 					// reference an existing capacity entry or the apiserver rejects the slice.

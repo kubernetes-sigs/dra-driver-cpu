@@ -41,7 +41,7 @@ func startupWindowFixture(t *testing.T) (*CPUDriver, *api.PodSandbox, []*api.Con
 	infos := mockCPUInfos_SingleSocket_4CPUS_HT
 	driver, err := New(testr.New(t), Providers{CPUInfo: &cpuinfo.MockCPUInfoProvider{CPUInfos: infos}, SysFS: testSysFS(infos)}, &Config{
 		DriverName: testDriverName, NodeName: testNodeName, CheckpointDir: t.TempDir(),
-		CPUDeviceMode: driverconfig.CPU_DEVICE_MODE_GROUPED, CPUDeviceGroupBy: driverconfig.GROUP_BY_NUMA_NODE,
+		CPUDeviceMode: driverconfig.CPUDeviceModeGrouped, CPUDeviceGroupBy: driverconfig.GroupByNUMANode,
 	})
 	require.NoError(t, err)
 	driver.initialSyncWait = 10 * time.Millisecond

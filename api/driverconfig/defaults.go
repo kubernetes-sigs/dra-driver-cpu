@@ -31,8 +31,8 @@ const (
 // configuration merge logic will take care of reconciliation.
 func Default() Config {
 	return Config{
-		CPUDeviceMode:  CPU_DEVICE_MODE_GROUPED,
-		GroupBy:        GROUP_BY_NUMA_NODE,
+		CPUDeviceMode:  CPUDeviceModeGrouped,
+		GroupBy:        GroupByNUMANode,
 		Allocator:      ModeCPUManager,
 		KubeletRootDir: DefaultKubeletRootDir,
 		BindAddress:    DefaultBindAddress,

@@ -62,8 +62,8 @@ func TestRunWritesReportFile(t *testing.T) {
 	if report.DriverConfig.ReservedCPUs != "4-7" {
 		t.Fatalf("reservedCPUs = %q, want 4-7", report.DriverConfig.ReservedCPUs)
 	}
-	if report.DriverConfig.CPUDeviceMode != driverconfig.CPU_DEVICE_MODE_INDIVIDUAL {
-		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, driverconfig.CPU_DEVICE_MODE_INDIVIDUAL)
+	if report.DriverConfig.CPUDeviceMode != driverconfig.CPUDeviceModeIndividual {
+		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, driverconfig.CPUDeviceModeIndividual)
 	}
 	if report.DriverConfig.GroupBy != driverconfig.GROUP_BY_SOCKET {
 		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, driverconfig.GROUP_BY_SOCKET)
@@ -85,8 +85,8 @@ func TestRunWritesReportToStdout(t *testing.T) {
 
 	report := readReport(t, []byte(stdout))
 	assertCommonReport(t, report)
-	if report.DriverConfig.GroupBy != driverconfig.GROUP_BY_SOCKET {
-		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, driverconfig.GROUP_BY_SOCKET)
+	if report.DriverConfig.GroupBy != driverconfig.GroupBySocket {
+		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, driverconfig.GroupBySocket)
 	}
 	if got := report.DriverConfig.CheckpointDir; got != "/run/dra-driver-cpu" {
 		t.Fatalf("checkpointDir = %q, want /run/dra-driver-cpu", got)

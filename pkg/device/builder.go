@@ -89,13 +89,13 @@ const (
 
 // FindLayout converts the driver configuration into a device layout.
 func FindLayout(cpuDeviceMode, cpuDeviceGroupBy string) Layout {
-	if cpuDeviceMode != driverconfig.CPU_DEVICE_MODE_GROUPED {
+	if cpuDeviceMode != driverconfig.CPUDeviceModeGrouped {
 		return LayoutIndividual
 	}
 	switch cpuDeviceGroupBy {
-	case driverconfig.GROUP_BY_SOCKET:
+	case driverconfig.GroupBySocket:
 		return LayoutSocket
-	case driverconfig.GROUP_BY_NUMA_NODE:
+	case driverconfig.GroupByNUMANode:
 		return LayoutNUMANode
 	default:
 		return LayoutMachine

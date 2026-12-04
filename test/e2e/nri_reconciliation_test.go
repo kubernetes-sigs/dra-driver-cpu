@@ -102,7 +102,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 	})
 
 	ginkgo.It("should recover shared pool mask and preserve exclusive mask after restart", func(ctx context.Context) {
-		if cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_GROUPED && groupBy == driverconfig.GROUP_BY_MACHINE {
+		if cpuDeviceMode == driverconfig.CPUDeviceModeGrouped && groupBy == driverconfig.GroupByMachine {
 			ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 		}
 		fxt := rootFxt.WithPrefix("reconciliation")

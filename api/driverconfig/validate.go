@@ -25,22 +25,22 @@ import (
 // are non-empty and absolute.
 // Config files bypass the flag.Value validators, so Resolve calls this after merging.
 func (c Config) Validate() error {
-	if c.CPUDeviceMode != CPU_DEVICE_MODE_GROUPED && c.CPUDeviceMode != CPU_DEVICE_MODE_INDIVIDUAL {
+	if c.CPUDeviceMode != CPUDeviceModeGrouped && c.CPUDeviceMode != CPUDeviceModeIndividual {
 		return fmt.Errorf("invalid cpuDeviceMode %q: must be %q or %q",
-			c.CPUDeviceMode, CPU_DEVICE_MODE_GROUPED, CPU_DEVICE_MODE_INDIVIDUAL)
+			c.CPUDeviceMode, CPUDeviceModeGrouped, CPUDeviceModeIndividual)
 	}
-	if c.CPUDeviceMode == CPU_DEVICE_MODE_GROUPED {
-		if c.GroupBy != GROUP_BY_SOCKET && c.GroupBy != GROUP_BY_NUMA_NODE && c.GroupBy != GROUP_BY_MACHINE {
+	if c.CPUDeviceMode == CPUDeviceModeGrouped {
+		if c.GroupBy != GroupBySocket && c.GroupBy != GroupByNUMANode && c.GroupBy != GroupByMachine {
 			return fmt.Errorf("invalid groupBy %q: must be %q, %q, or %q",
-				c.GroupBy, GROUP_BY_SOCKET, GROUP_BY_NUMA_NODE, GROUP_BY_MACHINE)
+				c.GroupBy, GroupBySocket, GroupByNUMANode, GroupByMachine)
 		}
 	}
 	if c.Allocator != ModeExternal && c.Allocator != ModeCPUManager {
 		return fmt.Errorf("invalid allocator %q: must be %q or %q",
 			c.Allocator, ModeExternal, ModeCPUManager)
 	}
-	if c.CPUDeviceMode == CPU_DEVICE_MODE_GROUPED && c.GroupBy == GROUP_BY_MACHINE && c.Allocator != ModeExternal {
-		return fmt.Errorf("invalid allocator %q with groupBy %q: must be %q", c.Allocator, GROUP_BY_MACHINE, ModeExternal)
+	if c.CPUDeviceMode == CPUDeviceModeGrouped && c.GroupBy == GroupByMachine && c.Allocator != ModeExternal {
+		return fmt.Errorf("invalid allocator %q with groupBy %q: must be %q", c.Allocator, GroupByMachine, ModeExternal)
 	}
 	// The kubelet root becomes socket and mount locations, so a relative path
 	// would resolve against the working directory and silently break

@@ -107,7 +107,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 		ginkgo.BeforeEach(func() {
 			fxt = rootFxt.WithPrefix("metadata")
-			if cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_GROUPED && groupBy == driverconfig.GROUP_BY_MACHINE {
+			if cpuDeviceMode == driverconfig.CPUDeviceModeGrouped && groupBy == driverconfig.GroupByMachine {
 				ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 			}
 		})
@@ -121,7 +121,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 		ginkgo.It("should publish device attributes as KEP-5304 metadata files", func(ctx context.Context) {
 			const numCPUs = 2
-			isConsumable := cpuDeviceMode != driverconfig.CPU_DEVICE_MODE_INDIVIDUAL
+			isConsumable := cpuDeviceMode != driverconfig.CPUDeviceModeIndividual
 
 			ginkgo.By("creating a resource claim")
 			claimName := "metadata-test-claim"
@@ -178,7 +178,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 			ginkgo.By("verifying mode-specific attributes")
 			switch cpuDeviceMode {
-			case driverconfig.CPU_DEVICE_MODE_INDIVIDUAL:
+			case driverconfig.CPUDeviceModeIndividual:
 				expectIntAttr(dev.Attributes, "dra.cpu/cpuID")
 				expectIntAttr(dev.Attributes, "dra.cpu/coreID")
 				expectIntAttr(dev.Attributes, "dra.cpu/socketID")
@@ -193,7 +193,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 				expectIntAttr(dev.Attributes, "dra.cpu/numCPUs")
 				expectAllocatedNumCPUs(dev.Attributes, numCPUs)
 				switch groupBy {
-				case driverconfig.GROUP_BY_SOCKET:
+				case driverconfig.GroupBySocket:
 					expectIntAttr(dev.Attributes, "dra.cpu/socketID")
 				default: // NUMA node (default when groupBy is "" or "numanode")
 					expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
@@ -205,7 +205,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		})
 
 		ginkgo.It("should scope KEP-5304 metadata files per request in a multi-request claim", func(ctx context.Context) {
-			isConsumable := cpuDeviceMode != driverconfig.CPU_DEVICE_MODE_INDIVIDUAL
+			isConsumable := cpuDeviceMode != driverconfig.CPUDeviceModeIndividual
 
 			requestNames := []string{"request-a", "request-b"}
 			claim := &resourcev1.ResourceClaim{

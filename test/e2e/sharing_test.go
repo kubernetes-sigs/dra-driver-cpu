@@ -110,7 +110,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		var claim *resourcev1.ResourceClaim
 
 		ginkgo.BeforeEach(func(ctx context.Context) {
-			if cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_GROUPED && groupBy == driverconfig.GROUP_BY_MACHINE {
+			if cpuDeviceMode == driverconfig.CPUDeviceModeGrouped && groupBy == driverconfig.GroupByMachine {
 				ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 			}
 			fxt = rootFxt.WithPrefix("sharingcpu")

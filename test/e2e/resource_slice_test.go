@@ -89,7 +89,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 
 		var checks []attrCheck
 		switch cpuDeviceMode {
-		case driverconfig.CPU_DEVICE_MODE_INDIVIDUAL:
+		case driverconfig.CPUDeviceModeIndividual:
 			checks = []attrCheck{
 				// DRA standard attributes first
 				{deviceattribute.StandardDeviceAttributeNUMANode, isInt},
@@ -103,12 +103,12 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 			}
 		default:
 			switch groupBy {
-			case driverconfig.GROUP_BY_MACHINE:
+			case driverconfig.GroupByMachine:
 				checks = []attrCheck{
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
-			case driverconfig.GROUP_BY_NUMA_NODE:
+			case driverconfig.GroupByNUMANode:
 				checks = []attrCheck{
 					// DRA standard attributes first
 					{deviceattribute.StandardDeviceAttributeNUMANode, isInt},
@@ -117,7 +117,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
-			case driverconfig.GROUP_BY_SOCKET:
+			case driverconfig.GroupBySocket:
 				checks = []attrCheck{
 					{device.AttributeSocketID, isInt},
 					{device.AttributeSMTEnabled, isBool},
@@ -142,7 +142,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 	})
 
 	ginkgo.It("should publish SMT layouts only for grouped external allocation", func() {
-		expectSMTLayout := cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_GROUPED && allocator == driverconfig.ModeExternal
+		expectSMTLayout := cpuDeviceMode == driverconfig.CPUDeviceModeGrouped && allocator == driverconfig.ModeExternal
 
 		for _, slice := range slices {
 			for _, dev := range slice.Spec.Devices {
@@ -182,7 +182,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 				nar := dev.NodeAllocatableResources[v1.ResourceCPU]
 				gomega.Expect(nar.Mapping).ToNot(gomega.BeNil(), "device %q: mapping must be set", dev.Name)
 				gomega.Expect(nar.Overhead).To(gomega.BeNil(), "device %q: overhead must not be set", dev.Name)
-				if cpuDeviceMode == driverconfig.CPU_DEVICE_MODE_INDIVIDUAL {
+				if cpuDeviceMode == driverconfig.CPUDeviceModeIndividual {
 					gomega.Expect(nar.Mapping.DeviceMultiplier).ToNot(gomega.BeNil(), "device %q: deviceMultiplier must be set", dev.Name)
 					gomega.Expect(nar.Mapping.DeviceMultiplier.Cmp(resource.MustParse("1"))).To(gomega.BeZero(),
 						"device %q: deviceMultiplier must be 1", dev.Name)

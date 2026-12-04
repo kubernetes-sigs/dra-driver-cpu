@@ -534,11 +534,11 @@ func TestPublishResourcesGroupedModeInitializesLookupMaps(t *testing.T) {
 	}{
 		{
 			name:             "socket grouped",
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_SOCKET,
+			cpuDeviceGroupBy: driverconfig.GroupBySocket,
 		},
 		{
 			name:             "numa grouped",
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_NUMA_NODE,
+			cpuDeviceGroupBy: driverconfig.GroupByNUMANode,
 		},
 	}
 
@@ -555,7 +555,7 @@ func TestPublishResourcesGroupedModeInitializesLookupMaps(t *testing.T) {
 				CheckpointDir:    t.TempDir(),
 				DriverName:       testDriverName,
 				NodeName:         testNodeName,
-				CPUDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
+				CPUDeviceMode:    driverconfig.CPUDeviceModeGrouped,
 				CPUDeviceGroupBy: tc.cpuDeviceGroupBy,
 			}
 			cp, err := New(testr.New(t), prov, &conf)
@@ -566,9 +566,9 @@ func TestPublishResourcesGroupedModeInitializesLookupMaps(t *testing.T) {
 
 			require.NotNil(t, mockPlugin.publishedResources)
 			switch tc.cpuDeviceGroupBy {
-			case driverconfig.GROUP_BY_SOCKET:
+			case driverconfig.GroupBySocket:
 				require.NotEmpty(t, cp.topology.NameToSocketID)
-			case driverconfig.GROUP_BY_NUMA_NODE:
+			case driverconfig.GroupByNUMANode:
 				require.NotEmpty(t, cp.topology.NameToNUMANodeID)
 			}
 		})
@@ -586,7 +586,7 @@ func TestPrepareResourceClaimsSucceedsBeforePublishResources(t *testing.T) {
 	}{
 		{
 			name:          "individual mode",
-			cpuDeviceMode: driverconfig.CPU_DEVICE_MODE_INDIVIDUAL,
+			cpuDeviceMode: driverconfig.CPUDeviceModeIndividual,
 			claim: testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
 				{Driver: testDriverName, Pool: testNodeName, Device: "cpudev000"},
 				{Driver: testDriverName, Pool: testNodeName, Device: "cpudev001"},
@@ -594,14 +594,14 @@ func TestPrepareResourceClaimsSucceedsBeforePublishResources(t *testing.T) {
 		},
 		{
 			name:             "socket grouped",
-			cpuDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_SOCKET,
+			cpuDeviceMode:    driverconfig.CPUDeviceModeGrouped,
+			cpuDeviceGroupBy: driverconfig.GroupBySocket,
 			claim:            testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2}),
 		},
 		{
 			name:             "numa grouped",
-			cpuDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_NUMA_NODE,
+			cpuDeviceMode:    driverconfig.CPUDeviceModeGrouped,
+			cpuDeviceGroupBy: driverconfig.GroupByNUMANode,
 			claim:            testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma000": 2}),
 		},
 	}
@@ -930,8 +930,8 @@ func TestPrepareResourceClaimsRejectsExhaustingSharedPool(t *testing.T) {
 			NodeName:      testNodeName,
 		}
 		if grouped {
-			conf.CPUDeviceMode = driverconfig.CPU_DEVICE_MODE_GROUPED
-			conf.CPUDeviceGroupBy = driverconfig.GROUP_BY_SOCKET
+			conf.CPUDeviceMode = driverconfig.CPUDeviceModeGrouped
+			conf.CPUDeviceGroupBy = driverconfig.GroupBySocket
 		}
 		driver, err := New(logger, prov, &conf)
 		require.NoError(t, err)
@@ -1153,8 +1153,8 @@ func TestPrepareResourceClaimsDoesNotCommitAllocationWhenCDIFails(t *testing.T) 
 		require.NoError(t, err)
 		driver := &CPUDriver{
 			driverName:       testDriverName,
-			cpuDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_SOCKET,
+			cpuDeviceMode:    driverconfig.CPUDeviceModeGrouped,
+			cpuDeviceGroupBy: driverconfig.GroupBySocket,
 			topology: deviceTopology{
 				Inventory: devattr.Inventory{
 					CPUTopology: topo,
@@ -1268,14 +1268,14 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 			SysFS: testSysFS(cpuInfos),
 		}
 		allocator := driverconfig.ModeCPUManager
-		if groupBy == driverconfig.GROUP_BY_MACHINE {
+		if groupBy == driverconfig.GroupByMachine {
 			allocator = driverconfig.ModeExternal
 		}
 		conf := Config{
 			CheckpointDir:    t.TempDir(),
 			DriverName:       testDriverName,
 			NodeName:         testNodeName,
-			CPUDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
+			CPUDeviceMode:    driverconfig.CPUDeviceModeGrouped,
 			CPUDeviceGroupBy: groupBy,
 			ReservedCPUs:     reservedCPUs,
 			Allocator:        allocator,
@@ -1306,7 +1306,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:     "SocketGrouped_TopoSingleSocketHT_Alloc2CPU",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:  driverconfig.GROUP_BY_SOCKET,
+			groupBy:  driverconfig.GroupBySocket,
 			claims:   []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2})},
 			// 2 hyperthreads from the same core is allocated
 			expectedCPUSet: cpuset.New(0, 2),
@@ -1314,7 +1314,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:     "NUMAGrouped_TopoSingleSocketHT_Alloc2CPU",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:  driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:  driverconfig.GroupByNUMANode,
 			claims:   []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma000": 2})},
 			// 2 hyperthreads from the same core is allocated
 			expectedCPUSet: cpuset.New(0, 2),
@@ -1322,7 +1322,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:     "SocketGrouped_DualSocketHT_Alloc4CPU",
 			cpuInfos: mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:  driverconfig.GROUP_BY_SOCKET,
+			groupBy:  driverconfig.GroupBySocket,
 			claims:   []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 4})},
 			// hyperthreads from the same core is allocated
 			expectedCPUSet: cpuset.New(0, 4, 1, 5),
@@ -1330,14 +1330,14 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:           "NUMAGrouped_DualSocketHT_Alloc4CPUFromNUMANode1",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:        driverconfig.GroupByNUMANode,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma001": 4})},
 			expectedCPUSet: cpuset.New(2, 6, 3, 7),
 		},
 		{
 			name:         "SocketGrouped_DualSocketHT_Alloc2CPU_Socket0_WithReserved",
 			cpuInfos:     mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:      driverconfig.GROUP_BY_SOCKET,
+			groupBy:      driverconfig.GroupBySocket,
 			reservedCPUs: cpuset.New(0, 4),
 			claims:       []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2})},
 			// prefer hyperthreads on same core over lower numbered CPUs
@@ -1346,7 +1346,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:         "NUMAGrouped_DualSocketHT_Alloc2CPU_NUMA1_WithReserved",
 			cpuInfos:     mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:      driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:      driverconfig.GroupByNUMANode,
 			reservedCPUs: cpuset.New(2, 6),
 			claims:       []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma001": 2})},
 			// prefer hyperthreads on same core over lower numbered CPUs
@@ -1356,35 +1356,35 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:          "SocketGrouped_DualSocketHT_DeviceNotFound_Socket",
 			cpuInfos:      mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:       driverconfig.GROUP_BY_SOCKET,
+			groupBy:       driverconfig.GroupBySocket,
 			claims:        []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket099": 2})},
 			expectedError: true,
 		},
 		{
 			name:          "NUMAGrouped_DualSocketHT_DeviceNotFound_NUMA",
 			cpuInfos:      mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:       driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:       driverconfig.GroupByNUMANode,
 			claims:        []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma099": 2})},
 			expectedError: true,
 		},
 		{
 			name:           "SocketGrouped_DualSocketHT_MultiSocketRequest",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_SOCKET,
+			groupBy:        driverconfig.GroupBySocket,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2, "cpudevsocket001": 2})},
 			expectedCPUSet: cpuset.New(0, 2, 4, 6),
 		},
 		{
 			name:           "NUMAGrouped_DualSocketHT_MultiNumaRequest",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:        driverconfig.GroupByNUMANode,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma000": 2, "cpudevnuma001": 2})},
 			expectedCPUSet: cpuset.New(0, 2, 4, 6),
 		},
 		{
 			name:     "SocketGrouped_SingleSocketHT_SameSocketTwice_NoCPUOverlap",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:  driverconfig.GROUP_BY_SOCKET,
+			groupBy:  driverconfig.GroupBySocket,
 			claims: []*resourceapi.ResourceClaim{
 				testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
 					{
@@ -1411,7 +1411,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:     "NUMAGrouped_SingleSocketHT_SameNUMATwice_NoCPUOverlap",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:  driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:  driverconfig.GroupByNUMANode,
 			claims: []*resourceapi.ResourceClaim{
 				testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
 					{
@@ -1438,7 +1438,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:     "SocketGrouped_SingleSocketHT_UnqualifiedCPUCapacity",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:  driverconfig.GROUP_BY_SOCKET,
+			groupBy:  driverconfig.GroupBySocket,
 			claims: []*resourceapi.ResourceClaim{
 				testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
 					{
@@ -1455,7 +1455,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:               "SocketGrouped_SingleSocketHT_FullAlloc_Socket",
 			cpuInfos:           mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:            driverconfig.GROUP_BY_SOCKET,
+			groupBy:            driverconfig.GroupBySocket,
 			initialAllocations: map[types.UID]cpuset.CPUSet{"other-claim": cpuset.New(0, 2)},
 			claims:             []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2})},
 			expectedCPUSet:     cpuset.New(1, 3),
@@ -1463,28 +1463,28 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:           "SocketGrouped_SingleSocketHT_AllocAllCPU",
 			cpuInfos:       mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:        driverconfig.GROUP_BY_SOCKET,
+			groupBy:        driverconfig.GroupBySocket,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 4})},
 			expectedCPUSet: cpuset.New(0, 1, 2, 3),
 		},
 		{
 			name:           "NUMAGrouped_DualSocketHT_AllocAllCPU_NUMA0",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:        driverconfig.GroupByNUMANode,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma000": 4})},
 			expectedCPUSet: cpuset.New(0, 1, 4, 5),
 		},
 		{
 			name:          "SocketGrouped_DualSocketHT_MoreThanAvailable",
 			cpuInfos:      mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:       driverconfig.GROUP_BY_SOCKET,
+			groupBy:       driverconfig.GroupBySocket,
 			claims:        []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 5})},
 			expectedError: true,
 		},
 		{
 			name:            "SocketGrouped_DualSocketHT_CDIError",
 			cpuInfos:        mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:         driverconfig.GROUP_BY_SOCKET,
+			groupBy:         driverconfig.GroupBySocket,
 			claims:          []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2})},
 			mockCdiAddError: fmt.Errorf("cdi error"),
 			expectedError:   true,
@@ -1492,35 +1492,35 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:           "SocketGrouped_TopoSingleSocketHT_Off_Alloc2CPU",
 			cpuInfos:       mockCPUInfos_SingleSocket_4CPUs_HT_Off,
-			groupBy:        driverconfig.GROUP_BY_SOCKET,
+			groupBy:        driverconfig.GroupBySocket,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 2})},
 			expectedCPUSet: cpuset.New(0, 1),
 		},
 		{
 			name:           "NUMAGrouped_TopoSingleSocketHT_Off_Alloc2CPU",
 			cpuInfos:       mockCPUInfos_SingleSocket_4CPUs_HT_Off,
-			groupBy:        driverconfig.GROUP_BY_NUMA_NODE,
+			groupBy:        driverconfig.GroupByNUMANode,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevnuma000": 2})},
 			expectedCPUSet: cpuset.New(0, 1),
 		},
 		{
 			name:           "SocketGrouped_TopoSingleSocketHT_Off_AllocAllCPU",
 			cpuInfos:       mockCPUInfos_SingleSocket_4CPUs_HT_Off,
-			groupBy:        driverconfig.GROUP_BY_SOCKET,
+			groupBy:        driverconfig.GroupBySocket,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 4})},
 			expectedCPUSet: cpuset.New(0, 1, 2, 3),
 		},
 		{
 			name:          "SocketGrouped_TopoSingleSocketHT_Off_MoreThanAvailable",
 			cpuInfos:      mockCPUInfos_SingleSocket_4CPUs_HT_Off,
-			groupBy:       driverconfig.GROUP_BY_SOCKET,
+			groupBy:       driverconfig.GroupBySocket,
 			claims:        []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{"cpudevsocket000": 5})},
 			expectedError: true,
 		},
 		{
 			name:           "MachineGrouped_MissingOpaqueError",
 			cpuInfos:       mockCPUInfos_SingleSocket_4CPUS_HT,
-			groupBy:        driverconfig.GROUP_BY_MACHINE,
+			groupBy:        driverconfig.GroupByMachine,
 			claims:         []*resourceapi.ResourceClaim{testClaim(claimUID, testDriverName, testNodeName, map[string]int64{devattr.CPUDeviceMachineGrouped: 2})},
 			exposeExtAttrs: true,
 			expectedError:  true,
@@ -1528,7 +1528,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:           "MachineGrouped_DualSocketHT_OpaqueOverrideSuccess",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_MACHINE,
+			groupBy:        driverconfig.GroupByMachine,
 			claims:         []*resourceapi.ResourceClaim{testClaimWithOpaqueConfig(claimUID, testDriverName, testNodeName, map[string]int64{devattr.CPUDeviceMachineGrouped: 2}, "2-3")},
 			exposeExtAttrs: true,
 			expectedCPUSet: cpuset.New(2, 3),
@@ -1536,7 +1536,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:           "MachineGrouped_DualSocketHT_OpaqueOverrideUnavailableError",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_MACHINE,
+			groupBy:        driverconfig.GroupByMachine,
 			reservedCPUs:   cpuset.New(0, 4),
 			claims:         []*resourceapi.ResourceClaim{testClaimWithOpaqueConfig(claimUID, testDriverName, testNodeName, map[string]int64{devattr.CPUDeviceMachineGrouped: 2}, "0-1")},
 			exposeExtAttrs: true,
@@ -1545,7 +1545,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 		{
 			name:           "MachineGrouped_DualSocketHT_OpaqueOverrideSizeMismatchError",
 			cpuInfos:       mockCPUInfos_DualSocket_4CPUsPerSocket_HT,
-			groupBy:        driverconfig.GROUP_BY_MACHINE,
+			groupBy:        driverconfig.GroupByMachine,
 			claims:         []*resourceapi.ResourceClaim{testClaimWithOpaqueConfig(claimUID, testDriverName, testNodeName, map[string]int64{devattr.CPUDeviceMachineGrouped: 2}, "0-2")},
 			exposeExtAttrs: true,
 			expectedError:  true,
@@ -1671,12 +1671,12 @@ func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T)
 		includeCapacity bool
 		expectedError   string
 	}{
-		{name: "fractional below one", groupBy: driverconfig.GROUP_BY_SOCKET, device: "cpudevsocket000", capacity: "500m", includeCapacity: true, expectedError: "must be a whole number"},
-		{name: "fractional above one", groupBy: driverconfig.GROUP_BY_SOCKET, device: "cpudevsocket000", capacity: "1500m", includeCapacity: true, expectedError: "must be a whole number"},
-		{name: "zero", groupBy: driverconfig.GROUP_BY_SOCKET, device: "cpudevsocket000", capacity: "0", includeCapacity: true, expectedError: "must be positive"},
-		{name: "negative", groupBy: driverconfig.GROUP_BY_SOCKET, device: "cpudevsocket000", capacity: "-1", includeCapacity: true, expectedError: "must be positive"},
-		{name: "missing in socket grouping", groupBy: driverconfig.GROUP_BY_SOCKET, device: "cpudevsocket000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevsocket000")},
-		{name: "missing in NUMA node grouping", groupBy: driverconfig.GROUP_BY_NUMA_NODE, device: "cpudevnuma000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevnuma000")},
+		{name: "fractional below one", groupBy: driverconfig.GroupBySocket, device: "cpudevsocket000", capacity: "500m", includeCapacity: true, expectedError: "must be a whole number"},
+		{name: "fractional above one", groupBy: driverconfig.GroupBySocket, device: "cpudevsocket000", capacity: "1500m", includeCapacity: true, expectedError: "must be a whole number"},
+		{name: "zero", groupBy: driverconfig.GroupBySocket, device: "cpudevsocket000", capacity: "0", includeCapacity: true, expectedError: "must be positive"},
+		{name: "negative", groupBy: driverconfig.GroupBySocket, device: "cpudevsocket000", capacity: "-1", includeCapacity: true, expectedError: "must be positive"},
+		{name: "missing in socket grouping", groupBy: driverconfig.GroupBySocket, device: "cpudevsocket000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevsocket000")},
+		{name: "missing in NUMA node grouping", groupBy: driverconfig.GroupByNUMANode, device: "cpudevnuma000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevnuma000")},
 	}
 
 	for _, tc := range testCases {
@@ -1689,7 +1689,7 @@ func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T)
 				CheckpointDir:    t.TempDir(),
 				DriverName:       testDriverName,
 				NodeName:         testNodeName,
-				CPUDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
+				CPUDeviceMode:    driverconfig.CPUDeviceModeGrouped,
 				CPUDeviceGroupBy: tc.groupBy,
 			}
 			driver, err := New(testr.New(t), prov, &conf)
@@ -1736,8 +1736,8 @@ func TestPrepareResourceClaimsGroupedModeIgnoresAllocationsFromOtherDrivers(t *t
 		CheckpointDir:    t.TempDir(),
 		DriverName:       testDriverName,
 		NodeName:         testNodeName,
-		CPUDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
-		CPUDeviceGroupBy: driverconfig.GROUP_BY_SOCKET,
+		CPUDeviceMode:    driverconfig.CPUDeviceModeGrouped,
+		CPUDeviceGroupBy: driverconfig.GroupBySocket,
 	}
 	driver, err := New(testr.New(t), prov, &conf)
 	require.NoError(t, err)
@@ -1919,8 +1919,8 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New())
 		return &CPUDriver{
 			driverName:       testDriverName,
-			cpuDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_SOCKET,
+			cpuDeviceMode:    driverconfig.CPUDeviceModeGrouped,
+			cpuDeviceGroupBy: driverconfig.GroupBySocket,
 			topology: deviceTopology{
 				Inventory: devattr.Inventory{
 					CPUTopology: topo,
@@ -1945,8 +1945,8 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 		cpuStore := store.NewAllocationState(testNodeName, topo, cpuset.New())
 		return &CPUDriver{
 			driverName:       testDriverName,
-			cpuDeviceMode:    driverconfig.CPU_DEVICE_MODE_GROUPED,
-			cpuDeviceGroupBy: driverconfig.GROUP_BY_NUMA_NODE,
+			cpuDeviceMode:    driverconfig.CPUDeviceModeGrouped,
+			cpuDeviceGroupBy: driverconfig.GroupByNUMANode,
 			topology: deviceTopology{
 				Inventory: devattr.Inventory{
 					CPUTopology: topo,
@@ -2244,7 +2244,7 @@ func TestPrepareGroupedResourceClaimMachineModeRejectsMultiDeviceRequests(t *tes
 			claimUID := types.UID("claim-1")
 			driver := createCPUDriverExternalAllocForTest(
 				t,
-				driverconfig.GROUP_BY_MACHINE,
+				driverconfig.GroupByMachine,
 				mockCPUInfos_SingleSocket_4CPUS_HT,
 				nil,
 				cpuset.New(),
@@ -2615,7 +2615,7 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 				testReserved = tc.reservedCPUs
 			}
 			mockCdi := newMockCdiMgr()
-			driver := createCPUDriverExternalAllocForTest(t, driverconfig.GROUP_BY_MACHINE, cpuInfos, tc.initialAllocations, testReserved, mockCdi)
+			driver := createCPUDriverExternalAllocForTest(t, driverconfig.GroupByMachine, cpuInfos, tc.initialAllocations, testReserved, mockCdi)
 
 			// This fixture exercises preparation after initial runtime recovery.
 			driver.hasSynchronized = true
@@ -2654,7 +2654,7 @@ func createCPUDriverExternalAllocForTest(t *testing.T, groupBy string, cpuInfos 
 	driver.cdiMgr = cdiMgr
 	driver.checkpointMgr = noop
 	driver.driverName = testDriverName
-	driver.cpuDeviceMode = driverconfig.CPU_DEVICE_MODE_GROUPED
+	driver.cpuDeviceMode = driverconfig.CPUDeviceModeGrouped
 	driver.cpuDeviceGroupBy = groupBy
 	driver.topology.NameToSocketID = make(map[string]int)
 	driver.topology.NameToNUMANodeID = make(map[string]int)
@@ -2672,11 +2672,11 @@ func createCPUDriverExternalAllocForTest(t *testing.T, groupBy string, cpuInfos 
 	require.NoError(t, err)
 
 	switch driver.cpuDeviceGroupBy {
-	case driverconfig.GROUP_BY_SOCKET:
+	case driverconfig.GroupBySocket:
 		for i := 0; i < topo.NumSockets; i++ {
 			driver.topology.NameToSocketID[fmt.Sprintf("%s%d", devattr.CPUDeviceSocketGroupedPrefix, i)] = i
 		}
-	case driverconfig.GROUP_BY_NUMA_NODE:
+	case driverconfig.GroupByNUMANode:
 		for i := 0; i < topo.NumNUMANodes; i++ {
 			driver.topology.NameToNUMANodeID[fmt.Sprintf("%s%d", devattr.CPUDeviceNUMAGroupedPrefix, i)] = i
 		}
@@ -2716,7 +2716,7 @@ func expectedGroupMetadata(groupBy string, cpuInfos []cpuinfo.CPUInfo, reservedC
 	cpuIDs := []int{}
 
 	switch groupBy {
-	case driverconfig.GROUP_BY_SOCKET:
+	case driverconfig.GroupBySocket:
 		var socketID int
 		_, _ = fmt.Sscanf(deviceName, devattr.CPUDeviceSocketGroupedPrefix+"%d", &socketID)
 		var numCPUs int64
@@ -2730,7 +2730,7 @@ func expectedGroupMetadata(groupBy string, cpuInfos []cpuinfo.CPUInfo, reservedC
 		attrs[string(devattr.AttributeNumCPUs)] = resourceapi.DeviceAttribute{IntValue: new(numCPUs)}
 		attrs[string(devattr.AttributeSMTEnabled)] = resourceapi.DeviceAttribute{BoolValue: new(smtEnabled)}
 
-	case driverconfig.GROUP_BY_NUMA_NODE:
+	case driverconfig.GroupByNUMANode:
 		var numaID int
 		_, _ = fmt.Sscanf(deviceName, devattr.CPUDeviceNUMAGroupedPrefix+"%d", &numaID)
 		var numCPUs int64
@@ -2751,7 +2751,7 @@ func expectedGroupMetadata(groupBy string, cpuInfos []cpuinfo.CPUInfo, reservedC
 		attrs["dra.net/numaNode"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
 		attrs["dra.cpu/numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
 
-	case driverconfig.GROUP_BY_MACHINE:
+	case driverconfig.GroupByMachine:
 		var numCPUs int64
 		for _, ci := range cpuInfos {
 			if !reservedCPUs.Contains(ci.CpuID) {

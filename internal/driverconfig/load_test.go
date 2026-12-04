@@ -77,8 +77,8 @@ checkpointDir: /custom/checkpoints/
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_INDIVIDUAL, result.CPUDeviceMode)
-	assert.Equal(t, apiconfig.GROUP_BY_SOCKET, result.GroupBy)
+	assert.Equal(t, apiconfig.CPUDeviceModeIndividual, result.CPUDeviceMode)
+	assert.Equal(t, apiconfig.GroupBySocket, result.GroupBy)
 	assert.Equal(t, "0-3", result.ReservedCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
 	assert.True(t, result.PublishNodeAllocatableResourceMapping)
@@ -258,8 +258,8 @@ reservedCPUs: "4-7"
 	require.NoError(t, err)
 	assert.Equal(t, "4-7", result.ReservedCPUs)
 	assert.Equal(t, ":8080", result.BindAddress)
-	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_GROUPED, result.CPUDeviceMode)
-	assert.Equal(t, apiconfig.GROUP_BY_NUMA_NODE, result.GroupBy)
+	assert.Equal(t, apiconfig.CPUDeviceModeGrouped, result.CPUDeviceMode)
+	assert.Equal(t, apiconfig.GroupByNUMANode, result.GroupBy)
 }
 
 // TestResolve_FileWithoutAPIVersion: omitting apiVersion is accepted.
@@ -384,8 +384,8 @@ func TestDefault(t *testing.T) {
 	d := apiconfig.Default()
 
 	assert.Equal(t, ":8080", d.BindAddress)
-	assert.Equal(t, apiconfig.CPU_DEVICE_MODE_GROUPED, d.CPUDeviceMode)
-	assert.Equal(t, apiconfig.GROUP_BY_NUMA_NODE, d.GroupBy)
+	assert.Equal(t, apiconfig.CPUDeviceModeGrouped, d.CPUDeviceMode)
+	assert.Equal(t, apiconfig.GroupByNUMANode, d.GroupBy)
 	assert.Equal(t, apiconfig.ModeCPUManager, d.Allocator)
 	// The kubelet root defaults to the standard location, so behavior is
 	// unchanged unless the kubelet --root-dir is relocated.
