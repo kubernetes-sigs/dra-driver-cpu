@@ -37,7 +37,7 @@ var _ = ginkgo.Describe("Your suite", ..., func() {
 
 	ginkgo.BeforeEach(func(ctx context.Context) {
         //...
-		rootFxt, err = fixture.ForGinkgo()
+		rootFxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create root fixture: %v", err)
         //...
     })

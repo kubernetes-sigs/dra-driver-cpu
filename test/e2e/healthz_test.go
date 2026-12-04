@@ -67,7 +67,7 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 
 	ginkgo.BeforeAll(func() {
 		var err error
-		fxt, err = fixture.ForGinkgo()
+		fxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create fixture")
 	})
 

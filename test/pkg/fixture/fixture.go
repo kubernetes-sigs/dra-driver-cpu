@@ -25,7 +25,6 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
-	"github.com/onsi/ginkgo/v2"
 	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -58,14 +57,14 @@ type Fixture struct {
 	skipNamespaceTeardown bool
 }
 
-func ForGinkgo() (*Fixture, error) {
+func New(log logr.Logger) (*Fixture, error) {
 	cs, err := client.NewK8SClientset()
 	if err != nil {
 		return nil, err
 	}
 	return &Fixture{
 		K8SClientset: cs,
-		Log:          ginkgo.GinkgoLogr,
+		Log:          log,
 	}, nil
 }
 
