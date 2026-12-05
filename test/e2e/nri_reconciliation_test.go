@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/cpuset"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
-	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/matchers/cpuset"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
 	"github.com/onsi/ginkgo/v2"
@@ -69,7 +69,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 			ginkgo.GinkgoLogr.Info("reserved CPUs", "value", reservedCPUs.String())
 		}
 
-		rootFxt, err = fixture.ForGinkgo()
+		rootFxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create fixture")
 		infraFxt := rootFxt.WithPrefix("infra")
 		gomega.Expect(infraFxt.Setup(ctx)).To(gomega.Succeed())

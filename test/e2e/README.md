@@ -37,7 +37,7 @@ var _ = ginkgo.Describe("Your suite", ..., func() {
 
 	ginkgo.BeforeEach(func(ctx context.Context) {
         //...
-		rootFxt, err = fixture.ForGinkgo()
+		rootFxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create root fixture: %v", err)
         //...
     })
@@ -50,6 +50,30 @@ The fixture object will transparently provide:
 - a `logr.Logger` you can use for debug information; prefer `ginkgo.By` to document test steps
 - a `kubernetes.Interface` client enhanced to address the testsuite needs (e.g. object labelling)
   you can use to manipulate kubernetes objects.
+
+### helpers and packages
+
+Some packages are only relevant for e2e tests. This is why they reside in `test/pkg`.
+For example, some tests may need to do cluster operation (e.g. pods proxy or port forwarding,
+create workload pods) the production code doesn't need.
+Therefore, relevant packages are put in `test/`, to suggest their intended users and discourage
+general usage.
+
+The projects set a convention that `test/pkg/` is the most private hierarchy: only test code
+should imports these packages. However, if relevant (rare!) test code can also import packages
+in `internal/` or `pkg/`. The intended visibility chain is `test/pkg` -> `internal/` -> `pkg/`.
+
+General test infrastructure should return errors and must not implicitly depend on Ginkgo
+assertions or lifecycle management.
+Explicit framework adapters and matchers are exceptions.
+
+Test helpers are utilities we use only in tests, and are ginkgo aware.
+Helpers are collected in `test/e2e/e2e_suite_test.go`. If the file grows too big, we will
+re-evaluate options like add more holding files like `e2elib_test.go` (final name TBD), move
+into `test/pkg`, extract matchers or else.
+
+Test helpers can, and should, include expectations and declare themselves as `GinkgoHelper()`s.
+They are essentially shared test code, not building blocks.
 
 ## configure using environment variables
 

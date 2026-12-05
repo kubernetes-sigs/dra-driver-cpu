@@ -29,9 +29,9 @@ import (
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/allocation/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/runtimecompat"
+	podmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/pod"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
-	podmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/matchers/pod"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
@@ -219,6 +219,7 @@ func getTesterContainerCPUAllocation(cs kubernetes.Interface, ctx context.Contex
 
 func observeAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod) func() cpuset.CPUSet {
 	return func() cpuset.CPUSet {
+		ginkgo.GinkgoHelper()
 		alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, pod)
 		fxt.Log.Info("checking shared allocation", "pod", e2epod.Identify(pod), "cpuAllocated", alloc.CPUAssigned.String(), "cpuAffinity", alloc.CPUAffinity.String())
 		return alloc.CPUAssigned
@@ -327,7 +328,8 @@ func makeTesterPodBestEffort(ns, image string) *v1.Pod {
 }
 
 func mustCreateBestEffortPod(ctx context.Context, fxt *fixture.Fixture, nodeName, dracpuTesterImage string) *v1.Pod {
-	fixture.By("creating a best-effort reference pod")
+	ginkgo.GinkgoHelper()
+	stepf("creating a best-effort reference pod")
 	pod := makeTesterPodBestEffort(fxt.Namespace.Name, dracpuTesterImage)
 	pod = e2epod.PinToNode(pod, nodeName)
 	pod, err := e2epod.CreateSync(ctx, fxt.K8SClientset, pod)
@@ -554,4 +556,9 @@ func sharedCPUReclaimEnabled(configured *bool, node *v1.Node) bool {
 	name, version, _ := strings.Cut(node.Status.NodeInfo.ContainerRuntimeVersion, "://")
 	supported, _ := runtimecompat.SupportsUnsolicitedUpdate(name, version)
 	return supported
+}
+
+func stepf(format string, args ...any) {
+	ginkgo.GinkgoHelper()
+	ginkgo.By(fmt.Sprintf(format, args...))
 }

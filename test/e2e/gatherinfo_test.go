@@ -38,7 +38,7 @@ var _ = ginkgo.Describe("dracpu-gatherinfo", ginkgo.Ordered, func() {
 
 	ginkgo.BeforeAll(func() {
 		var err error
-		fxt, err = fixture.ForGinkgo()
+		fxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create fixture")
 		restConfig, err = e2eclient.NewK8SConfig()
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create Kubernetes config")
