@@ -34,6 +34,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/cpuset"
+	"k8s.io/utils/ptr"
 )
 
 var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.ContinueOnFailure, func() {
@@ -45,8 +46,8 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		dracpuTesterImage             string
 		reservedCPUs                  cpuset.CPUSet
 		sharedOnlyCPUs                cpuset.CPUSet
-		cpuDeviceMode                 string
-		groupBy                       string
+		cpuDeviceMode                 driverconfigv1alpha1.CPUDeviceMode
+		groupBy                       driverconfigv1alpha1.CPUGroupMode
 		publishNodeAllocatableMapping bool
 	)
 
@@ -76,17 +77,17 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		cfgValues, err := getDriverConfigValues(ctx, rootFxt.K8SClientset, daemonSetNamespace, daemonSet)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read dracpu driver config values")
 		var dsReservedCPUs cpuset.CPUSet
-		if len(cfgValues.ReservedCPUs) > 0 {
-			dsReservedCPUs, err = cpuset.Parse(cfgValues.ReservedCPUs)
+		if len(ptr.Deref(cfgValues.ReservedCPUs, "")) > 0 {
+			dsReservedCPUs, err = cpuset.Parse(ptr.Deref(cfgValues.ReservedCPUs, ""))
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse daemonset reserved cpus: %v", err)
 		}
-		if len(cfgValues.SharedOnlyCPUs) > 0 {
-			sharedOnlyCPUs, err = cpuset.Parse(cfgValues.SharedOnlyCPUs)
+		if len(ptr.Deref(cfgValues.SharedOnlyCPUs, "")) > 0 {
+			sharedOnlyCPUs, err = cpuset.Parse(ptr.Deref(cfgValues.SharedOnlyCPUs, ""))
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse daemonset shared-only cpus: %v", err)
 		}
-		cpuDeviceMode = cfgValues.CPUDeviceMode
-		groupBy = cfgValues.GroupBy
-		publishNodeAllocatableMapping = cfgValues.PublishNodeAllocatableResourceMapping
+		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
+		groupBy = ptr.Deref(cfgValues.GroupBy, "")
+		publishNodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
 		gomega.Expect(dsReservedCPUs).To(cpusetmatchers.Equal(reservedCPUs), "daemonset reserved cpus do not match test reserved cpus")
 
 		rootFxt.Log.Info("daemonset configuration", "reservedCPUs", dsReservedCPUs.String(), "deviceMode", cpuDeviceMode, "groupBy", groupBy, "publishNodeAllocatableResourceMapping", publishNodeAllocatableMapping)
@@ -117,7 +118,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		var claim *resourcev1.ResourceClaim
 
 		ginkgo.BeforeEach(func(ctx context.Context) {
-			if cpuDeviceMode == string(driverconfigv1alpha1.CPUDeviceModeGrouped) && groupBy == string(driverconfigv1alpha1.CPUGroupModeMachine) {
+			if cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped && groupBy == driverconfigv1alpha1.CPUGroupModeMachine {
 				ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 			}
 			fxt = rootFxt.WithPrefix("sharingcpu")
@@ -129,7 +130,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 					Namespace: fxt.Namespace.Name,
 					Name:      "claim-cpu-1",
 				},
-				Spec: makeResourceClaimSpec(1, cpuDeviceMode == "grouped"),
+				Spec: makeResourceClaimSpec(1, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
 			}
 
 			var err error

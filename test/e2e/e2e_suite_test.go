@@ -47,7 +47,6 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/klog/v2"
 	"k8s.io/utils/cpuset"
-	"sigs.k8s.io/yaml"
 )
 
 func TestE2E(t *testing.T) {
@@ -163,9 +162,8 @@ func expectNodeAllocatableClaimStatus(ctx context.Context, cs kubernetes.Interfa
 }
 
 // getDriverConfig fetches the dracpu DaemonSet and returns the deployed driver's
-// configuration via getDriverConfigValues. Fields the deployment does not set are
-// zero values, mirroring the driver's own defaults for booleans.
-func getDriverConfig(ctx context.Context, cs kubernetes.Interface) driverConfigValues {
+// configuration via getDriverConfigValues, preserving omitted fields.
+func getDriverConfig(ctx context.Context, cs kubernetes.Interface) driverconfigv1alpha1.Config {
 	ginkgo.GinkgoHelper()
 	daemonSet, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, "dracpu", metav1.GetOptions{})
 	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot get dracpu daemonset")
@@ -359,40 +357,32 @@ func findArgInContainer(container *v1.Container, prefix string) (string, bool) {
 	return "", false
 }
 
-// driverConfigValues holds cpuDeviceMode/groupBy/reservedCPUs read back from a daemonset.
-type driverConfigValues struct {
-	CPUDeviceMode                         string                                       `json:"cpuDeviceMode,omitempty"`
-	GroupBy                               string                                       `json:"groupBy,omitempty"`
-	Allocator                             string                                       `json:"allocator,omitempty"`
-	ReservedCPUs                          string                                       `json:"reservedCPUs,omitempty"`
-	SharedOnlyCPUs                        string                                       `json:"sharedOnlyCPUs,omitempty"`
-	PublishNodeAllocatableResourceMapping bool                                         `json:"publishNodeAllocatableResourceMapping,omitempty"`
-	ForceImmediateSharedCPUReclaim        *driverconfigv1alpha1.SharedCPUReclaimPolicy `json:"forceImmediateSharedCPUReclaim,omitempty"`
-}
-
 // expectedSharedPool returns the cpuset of shared containers while exclusive
 // claims hold allocatedCPUs.
 func expectedSharedPool(sharedOnlyCPUs, availableCPUs, allocatedCPUs cpuset.CPUSet) cpuset.CPUSet {
 	return availableCPUs.Difference(allocatedCPUs).Union(sharedOnlyCPUs)
 }
 
-// getDriverConfigValues reads the ConfigMap if the daemonset uses --config=, else falls back to
-// CLI flags.
-func getDriverConfigValues(ctx context.Context, client kubernetes.Interface, namespace string, ds *appsv1.DaemonSet) (driverConfigValues, error) {
-	var values driverConfigValues
+// getDriverConfigValues reads the versioned ConfigMap, falling back to the
+// legacy allocator flag when the deployment has no configuration file.
+func getDriverConfigValues(ctx context.Context, client kubernetes.Interface, namespace string, ds *appsv1.DaemonSet) (driverconfigv1alpha1.Config, error) {
+	var values driverconfigv1alpha1.Config
 	cnt := &ds.Spec.Template.Spec.Containers[0]
 	if _, ok := findArgInContainer(cnt, "--config="); ok {
 		cm, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, ds.Name+"-config", metav1.GetOptions{})
 		if err != nil {
 			return values, fmt.Errorf("getting driver config configmap for daemonset %s: %w", ds.Name, err)
 		}
-		if err := yaml.Unmarshal([]byte(cm.Data["config.yaml"]), &values); err != nil {
-			return values, fmt.Errorf("parsing driver config configmap for daemonset %s: %w", ds.Name, err)
+		cfg, err := driverconfigv1alpha1.Decode([]byte(cm.Data["config.yaml"]))
+		if err != nil {
+			return values, fmt.Errorf("decoding driver config configmap for daemonset %s: %w", ds.Name, err)
 		}
-		return values, nil
+		values = *cfg
+	} else if val, ok := findArgInContainer(cnt, argAllocator); ok {
+		values.Allocator = new(driverconfigv1alpha1.Allocator(val))
 	}
-	if val, ok := findArgInContainer(cnt, argAllocator); ok {
-		values.Allocator = val
+	if err := values.Validate(); err != nil {
+		return driverconfigv1alpha1.Config{}, fmt.Errorf("validating driver configuration for daemonset %s: %w", ds.Name, err)
 	}
 	return values, nil
 }
