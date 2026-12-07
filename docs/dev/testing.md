@@ -1,5 +1,10 @@
 # Testing
 
+## Writing new tests
+
+For guidelines about extending `test/`, please look in the [tests README](../../test/e2e/README.md).
+Otherwise, please see the relevant sections in this document.
+
 ## Running the tests
 
 ### Unit Tests
@@ -77,3 +82,20 @@ To clean up the environment when finished, run:
 ```bash
 make delete-kind-cluster
 ```
+
+## Writing or extending unit tests
+
+some general guidelines:
+
+- Feel free to use liberally the `github.com/stretchr/testify/require` and `github.com/stretchr/testify/assert` packages
+- If you want to add a new test-only dependency, please discuss the matter beforehand with issues. The project wants to keep the dependency tree minimal.
+- However, using an existing implicit dependency and making it explicit is generally OK (please be prepared to explain why though)
+- Try to avoid subtests `t.Run()` unless it's a tabular test. Don't add subtests for 2 or less cases, or if the shared setup is limited or trivial.
+  The rule of thumb is that 3 distinct testcases is the minimum for a tabular test; prefer top-level simple tests otherwise.
+  Shared setup is usually `trivial` if it involves only declarations like deeply nested structs and no or little actions.
+- When contributing new tests, it's strongly encouraged to check if existing tests, plus the addition you want to make, can now be factored on a tabular test.
+- Test code is written, debugged and run differently from production code. This is especially true for e2e tests but also applies to unit tests.
+  Each test should exercise a flow and point to the narrowest possible area on failure. Unrelated tests should not fail because of accidental coupling.
+  For these reasons, some duplication is tolerated and encouraged if it promotes decoupling.
+- Prefer error identity (ErrorIs) over checking the error text content (ErrorContains). Due to the code layout, this is often not possible.
+  Nevertheless, please consider prefactoring to extract stable errors.

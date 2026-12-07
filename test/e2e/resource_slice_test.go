@@ -43,7 +43,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 
 	ginkgo.BeforeAll(func(ctx context.Context) {
 		var err error
-		fxt, err = fixture.ForGinkgo()
+		fxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create fixture")
 
 		ginkgo.By("reading daemonset configuration")

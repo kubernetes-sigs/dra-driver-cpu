@@ -81,7 +81,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		gomega.Expect(dracpuTesterImage).ToNot(gomega.BeEmpty(), "missing environment variable DRACPU_E2E_TEST_IMAGE")
 
 		var err error
-		rootFxt, err = fixture.ForGinkgo()
+		rootFxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create root fixture")
 
 		restConfig, err = e2eclient.NewK8SConfig()

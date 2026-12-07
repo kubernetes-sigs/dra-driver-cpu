@@ -46,7 +46,7 @@ var _ = ginkgo.ReportAfterSuite("contextual logging", func(report ginkgo.Report)
 
 	ctx := context.Background()
 
-	rootFxt, err := fixture.ForGinkgo()
+	rootFxt, err := fixture.New(ginkgo.GinkgoLogr)
 	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create root fixture: %v", err)
 	ctxlogFxt := rootFxt.WithPrefix("ctxlog")
 	gomega.Expect(ctxlogFxt.Setup(ctx)).To(gomega.Succeed())

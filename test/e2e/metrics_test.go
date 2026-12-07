@@ -93,7 +93,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 		gomega.Expect(dracpuTesterImage).ToNot(gomega.BeEmpty(), "missing environment variable DRACPU_E2E_TEST_IMAGE")
 
 		var err error
-		rootFxt, err = fixture.ForGinkgo()
+		rootFxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create root fixture: %v", err)
 		metricsFxt = rootFxt.WithPrefix("metrics")
 		gomega.Expect(metricsFxt.Setup(ctx)).To(gomega.Succeed())
@@ -441,11 +441,14 @@ func readSingleGaugeMetric(families map[string]*dto.MetricFamily, metricName str
 }
 
 func expectBasicMetricProperties(g gomega.Gomega, snapshot allocationMetricSnapshot) {
-	g.Expect(snapshot.AllocatedCPUs).To(gomega.BeNumerically(">=", 0), "allocated CPUs must be non-negative")
-	g.Expect(snapshot.AvailableCPUs).To(gomega.BeNumerically(">=", 0), "available CPUs must be non-negative")
-	g.Expect(snapshot.ReservedCPUs).To(gomega.BeNumerically(">=", 0), "reserved CPUs must be non-negative")
-	g.Expect(snapshot.ActiveResourceClaims).To(gomega.BeNumerically(">=", 0), "active resource claims must be non-negative")
-	g.Expect(snapshot.TotalCPUs()).To(gomega.BeNumerically(">", 0), "total CPUs derived from metrics must be positive")
+	ginkgo.GinkgoHelper()
+	// Eventually captures assertion locations without consulting Ginkgo helpers;
+	// the offset points failures at this helper's caller.
+	g.ExpectWithOffset(1, snapshot.AllocatedCPUs).To(gomega.BeNumerically(">=", 0), "allocated CPUs must be non-negative")
+	g.ExpectWithOffset(1, snapshot.AvailableCPUs).To(gomega.BeNumerically(">=", 0), "available CPUs must be non-negative")
+	g.ExpectWithOffset(1, snapshot.ReservedCPUs).To(gomega.BeNumerically(">=", 0), "reserved CPUs must be non-negative")
+	g.ExpectWithOffset(1, snapshot.ActiveResourceClaims).To(gomega.BeNumerically(">=", 0), "active resource claims must be non-negative")
+	g.ExpectWithOffset(1, snapshot.TotalCPUs()).To(gomega.BeNumerically(">", 0), "total CPUs derived from metrics must be positive")
 }
 
 func expectBasicMetricPropertiesNow(snapshot allocationMetricSnapshot) {
@@ -569,12 +572,15 @@ type nriMetricSnapshot struct {
 }
 
 func expectNRIChange(g gomega.Gomega, prev, cur nriMetricSnapshot, delta uint64, key nriMetricKey) {
+	ginkgo.GinkgoHelper()
+	// Eventually captures assertion locations without consulting Ginkgo helpers;
+	// the offset points failures at this helper's caller.
 	prevHist, ok := prev.Histograms[key]
-	g.Expect(ok).To(gomega.BeTrue(), "missing previous sample for %q", key)
+	g.ExpectWithOffset(1, ok).To(gomega.BeTrue(), "missing previous sample for %q", key)
 	curHist, ok := cur.Histograms[key]
-	g.Expect(ok).To(gomega.BeTrue(), "missing current sample for %q", key)
+	g.ExpectWithOffset(1, ok).To(gomega.BeTrue(), "missing current sample for %q", key)
 	dt := curHist.Count - prevHist.Count
-	g.Expect(dt).To(gomega.Equal(delta), "computed delta %d different from expected delta %d", dt, delta)
+	g.ExpectWithOffset(1, dt).To(gomega.Equal(delta), "computed delta %d different from expected delta %d", dt, delta)
 }
 
 func expectBasicNRIMetricPropertiesNow(snapshot nriMetricSnapshot) {

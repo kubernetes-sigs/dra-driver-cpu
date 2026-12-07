@@ -22,9 +22,9 @@ import (
 	"time"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/cpuset"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
-	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/matchers/cpuset"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
 	"github.com/onsi/ginkgo/v2"
@@ -62,7 +62,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			ginkgo.GinkgoLogr.Info("reserved CPUs", "value", reservedCPUs.String())
 		}
 
-		rootFxt, err = fixture.ForGinkgo()
+		rootFxt, err = fixture.New(ginkgo.GinkgoLogr)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot create root fixture: %v", err)
 		infraFxt := rootFxt.WithPrefix("infra")
 		gomega.Expect(infraFxt.Setup(ctx)).To(gomega.Succeed())
@@ -118,7 +118,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			fxt = rootFxt.WithPrefix("sharingcpu")
 			gomega.Expect(fxt.Setup(ctx)).To(gomega.Succeed())
 
-			fixture.By("creating a cpu ResourceClaim on %q", fxt.Namespace.Name)
+			stepf("creating a cpu ResourceClaim on %q", fxt.Namespace.Name)
 			cpuClaim := resourcev1.ResourceClaim{
 				ObjectMeta: metav1.ObjectMeta{
 					Namespace: fxt.Namespace.Name,
@@ -174,7 +174,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 				},
 			}
 
-			fixture.By("creating a pod consuming the ResourceClaim on %q", fxt.Namespace.Name)
+			stepf("creating a pod consuming the ResourceClaim on %q", fxt.Namespace.Name)
 			createdPod1, err := e2epod.CreateSync(ctx, fxt.K8SClientset, &testPod)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 			gomega.Expect(createdPod1).ToNot(gomega.BeNil())
@@ -185,7 +185,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 				// With the node allocatable mapping, kube-scheduler rejects sharing a mapped claim across pods, so the second pod never
 				// reaches the node. The message check ties the failure to the sharing
 				// rejection rather than any scheduling failure.
-				fixture.By("ensuring the second pod consuming the ResourceClaim on %q stays unscheduled", fxt.Namespace.Name)
+				stepf("ensuring the second pod consuming the ResourceClaim on %q stays unscheduled", fxt.Namespace.Name)
 				gomega.Eventually(func(ctx context.Context) (*v1.Pod, error) {
 					return fxt.K8SClientset.CoreV1().Pods(createdPod2.Namespace).Get(ctx, createdPod2.Name, metav1.GetOptions{})
 				}).WithContext(ctx).WithTimeout(time.Minute).WithPolling(2*time.Second).Should(
@@ -195,7 +195,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 						gomega.HaveField("Message", gomega.ContainSubstring("cannot be shared across pods")),
 					))), "pod sharing a mapped claim must be rejected by the scheduler")
 			} else {
-				fixture.By("ensuring the second pod consuming the ResourceClaim on %q gets ContainerCreate Error", fxt.Namespace.Name)
+				stepf("ensuring the second pod consuming the ResourceClaim on %q gets ContainerCreate Error", fxt.Namespace.Name)
 				EventuallyFailedToCreate(ctx, fxt, createdPod2)
 			}
 		})
@@ -207,7 +207,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			testPod := makeTesterPodWithRequestsInContainer(fxt.Namespace.Name, dracpuTesterImage, targetNode.Name, publishNodeAllocatableMapping, claim.Name, "", "")
 			testPod.Spec.RestartPolicy = v1.RestartPolicyNever
 
-			fixture.By("creating a pod with multiple containers consuming the ResourceClaim on %q, ensuring it gets ContainerCreateError", fxt.Namespace.Name)
+			stepf("creating a pod with multiple containers consuming the ResourceClaim on %q, ensuring it gets ContainerCreateError", fxt.Namespace.Name)
 			createdPod, err := fxt.K8SClientset.CoreV1().Pods(testPod.Namespace).Create(ctx, testPod, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 			EventuallyFailedToCreate(ctx, fxt, createdPod)
@@ -220,7 +220,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 			sharedPod := mustCreateBestEffortPod(ctx, fxt, targetNode.Name, dracpuTesterImage)
 
-			fixture.By("creating a pod with two containers sharing ResourceClaim %q", claim.Name)
+			stepf("creating a pod with two containers sharing ResourceClaim %q", claim.Name)
 			// Two empty request names create two containers that each reference the whole claim.
 			pod := makeTesterPodWithRequestsInContainer(fxt.Namespace.Name, dracpuTesterImage, targetNode.Name, publishNodeAllocatableMapping, claim.Name, "", "")
 			createdPod, err := e2epod.CreateSync(ctx, fxt.K8SClientset, pod)
