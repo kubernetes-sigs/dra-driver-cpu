@@ -17,7 +17,7 @@ limitations under the License.
 package api
 
 const (
-	DriverName = "dra.cpu"
+	DriverName = "cpu.kubernetes.io"
 
 	// exposed to containers, part of the API contract
 	EnvVarExclusiveAssignedCPUSet = "DRA_EXCLUSIVE_ASSIGNED_CPUSET"
