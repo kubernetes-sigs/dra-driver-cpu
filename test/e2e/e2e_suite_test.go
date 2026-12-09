@@ -33,6 +33,7 @@ import (
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
+	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/portforward"
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
@@ -42,6 +43,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/klog/v2"
 	"k8s.io/utils/cpuset"
 	"sigs.k8s.io/yaml"
@@ -71,6 +73,16 @@ func getEnvDaemonSetNamespace() string {
 		return val
 	}
 	return defaultDaemonSetNamespace
+}
+
+func withDriverMetrics(ctx context.Context, kubeClient kubernetes.Interface, config *rest.Config, nodeName string, body func(metricsURL string)) {
+	ginkgo.GinkgoHelper()
+	pod, err := e2epod.GetDRACPUPod(ctx, kubeClient, nodeName, daemonSetNamespace)
+	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "find driver pod on node %q", nodeName)
+	err = portforward.WithHTTP(ctx, kubeClient, config, pod, driverHTTPPort, ginkgo.GinkgoWriter, func(baseURL string) {
+		body(baseURL + metricsPath)
+	})
+	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 }
 
 func listDriverPods(ctx context.Context, client kubernetes.Interface) ([]v1.Pod, error) {
