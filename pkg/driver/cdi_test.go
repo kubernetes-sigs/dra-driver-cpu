@@ -300,3 +300,39 @@ func TestGetDeviceEnvMissingDevice(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "failed to find CDI spec")
 }
+
+func TestCheckNoLegacyClaims(t *testing.T) {
+	testcases := []struct {
+		name          string
+		file          string
+		expectedError string
+	}{
+		{
+			name:          "spec written by 0.3.x",
+			file:          "dra.k8s.io-cpu_claim-abc.json",
+			expectedError: "dra.k8s.io-cpu_claim-abc.json hold claims prepared by dra-driver-cpu 0.3.x",
+		},
+		{
+			name: "spec of another class under the old vendor",
+			file: "dra.k8s.io-memory_claim-abc.json",
+		},
+		{
+			name: "spec written by this driver",
+			file: "cpu.kubernetes.io-cpu_claim-abc.json",
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			cdiDir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(cdiDir, tc.file), nil, 0600))
+
+			err := checkNoLegacyClaims(cdiDir)
+			if tc.expectedError == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tc.expectedError)
+		})
+	}
+}

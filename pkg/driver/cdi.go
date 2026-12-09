@@ -20,6 +20,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/go-logr/logr"
 	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
@@ -34,6 +35,9 @@ const (
 	cdiEnvVarPrefix = "DRA_CPUSET"
 	cdiSpecDir      = "/var/run/cdi"
 )
+
+// legacyCDISpecs matches the CDI spec files of dra-driver-cpu 0.3.x.
+const legacyCDISpecs = "dra.k8s.io-cpu_*.json"
 
 // CdiManager handles the lifecycle of CDI allocations for the driver.
 type CdiManager struct {
@@ -62,6 +66,17 @@ func NewCdiManager(logger logr.Logger, driverName string, cdiDir string) (*CdiMa
 
 	logger.Info("Initialized CDI manager", "driverName", driverName, "cdiDir", cdiDir)
 	return c, nil
+}
+
+// checkNoLegacyClaims fails if 0.3.x left CDI specs behind. 0.3.x removed a spec
+// only on unprepare, so each one marks a claim that the kubelet still holds
+// and can release only through the old driver name.
+func checkNoLegacyClaims(cdiDir string) error {
+	paths, err := filepath.Glob(filepath.Join(cdiDir, legacyCDISpecs))
+	if err != nil || len(paths) == 0 {
+		return err
+	}
+	return fmt.Errorf("CDI specs %s hold claims prepared by dra-driver-cpu 0.3.x: roll back to 0.3.x, delete the workloads that use CPU claims, then upgrade again (see docs/user/upgrade.md)", strings.Join(paths, ", "))
 }
 
 // getSpecName generates a unique, sanitized filename for a claim's CDI spec.
