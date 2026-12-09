@@ -9,6 +9,10 @@ verification step after each stage. It requires:
 
 See [Compatibility](installation.md#compatibility) for the more details.
 
+> [!NOTE]
+> This guide installs release 0.3.0, whose driver is named `dra.cpu`. Release 0.4.0 renames it
+> to `cpu.kubernetes.io`; see [Driver renamed](upgrade.md#driver-renamed).
+
 ## Create a test cluster
 
 If you do not already have a compatible cluster, you can create a local [kind](https://kind.sigs.k8s.io/) cluster configured for DRA from a checkout of this repository:

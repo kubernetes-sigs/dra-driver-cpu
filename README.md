@@ -23,6 +23,10 @@ helm install dra-driver-cpu oci://registry.k8s.io/dra-driver-cpu/charts/dra-driv
 > - The kubelet's CPUManager and this DRA driver are mutually incompatible, and only one can be enabled at a time on any
 >   given node — see [Configuration](docs/user/configuration.md) for how to disable the CPUManager.
 
+> [!NOTE]
+> Release 0.4.0 renames the driver from `dra.cpu` to `cpu.kubernetes.io`. To upgrade from 0.3.x,
+> delete the workloads that use CPU claims first; see [Driver renamed](docs/user/upgrade.md#driver-renamed).
+
 The [Quickstart](docs/user/quickstart.md) walks through installing the driver and running a pod on exclusive CPUs, with a verification step after each stage. See the [Helm chart README](deployment/helm/dra-driver-cpu/README.md) for the full list of configuration options, and
 [Installation](docs/user/installation.md) for compatibility, upgrade, and uninstall details.
 
