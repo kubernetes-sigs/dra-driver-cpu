@@ -300,3 +300,67 @@ func TestGetDeviceEnvMissingDevice(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "failed to find CDI spec")
 }
+
+func TestCheckLegacyNamedCDI(t *testing.T) {
+	testcases := []struct {
+		name     string
+		files    []string
+		expected []string
+	}{
+		{
+			name: "no spec",
+		},
+		{
+			name:     "spec written by 0.3.x",
+			files:    []string{"dra.k8s.io-cpu_claim-abc.json"},
+			expected: []string{"dra.k8s.io-cpu_claim-abc.json"},
+		},
+		{
+			name:     "two specs written by 0.3.x",
+			files:    []string{"dra.k8s.io-cpu_claim-abc.json", "dra.k8s.io-cpu_claim-def.json"},
+			expected: []string{"dra.k8s.io-cpu_claim-abc.json", "dra.k8s.io-cpu_claim-def.json"},
+		},
+		{
+			name:  "spec of another class under the old vendor",
+			files: []string{"dra.k8s.io-memory_claim-abc.json"},
+		},
+		{
+			name:  "spec written by this driver",
+			files: []string{"cpu.kubernetes.io-cpu_claim-abc.json"},
+		},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			cdiDir := t.TempDir()
+			for _, file := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(cdiDir, file), nil, 0600))
+			}
+
+			err := checkLegacyNamedCDI(cdiDir)
+			if len(tc.expected) == 0 {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, errOldCDISpecs)
+			for _, file := range tc.expected {
+				require.ErrorContains(t, err, file)
+			}
+		})
+	}
+}
+
+func TestCheckLegacyNamedCDIWithoutDirectory(t *testing.T) {
+	require.NoError(t, checkLegacyNamedCDI(filepath.Join(t.TempDir(), "cdi")))
+}
+
+// The check must not pass when it cannot tell whether old specs remain.
+func TestCheckLegacyNamedCDIWithUnreadableDirectory(t *testing.T) {
+	notADir := filepath.Join(t.TempDir(), "cdi")
+	require.NoError(t, os.WriteFile(notADir, nil, 0600))
+
+	err := checkLegacyNamedCDI(notADir)
+
+	require.Error(t, err)
+	require.NotErrorIs(t, err, errOldCDISpecs)
+}

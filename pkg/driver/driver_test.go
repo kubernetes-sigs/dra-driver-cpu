@@ -340,6 +340,21 @@ func TestStartRefusesARootWithNoRoomForTheSocket(t *testing.T) {
 	require.Contains(t, err.Error(), "Unix socket path")
 }
 
+// Pins the check to Start, like the test above.
+func TestStartRefusesOldCDISpecs(t *testing.T) {
+	cdiDir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(cdiDir, "dra.k8s.io-cpu_claim-abc.json"), nil, 0600))
+	cp := &CPUDriver{
+		kubeletRootDir: "/var/lib/kubelet",
+		driverName:     dracpuapi.DriverName,
+		cdiDir:         cdiDir,
+	}
+
+	_, err := cp.Start(context.Background())
+
+	require.ErrorIs(t, err, errOldCDISpecs)
+}
+
 type trackingCPUInfoProvider struct {
 	inner     *cpuinfo.MockCPUInfoProvider
 	callCount int

@@ -16,10 +16,13 @@ limitations under the License.
 package driver
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/go-logr/logr"
 	cdiapi "tags.cncf.io/container-device-interface/pkg/cdi"
@@ -60,6 +63,32 @@ func NewCdiManager(logger logr.Logger, driverName string, cdiDir string) (*CdiMa
 
 	logger.Info("Initialized CDI manager", "driverName", driverName, "cdiDir", cdiDir)
 	return c, nil
+}
+
+var errOldCDISpecs = errors.New("claims prepared by dra-driver-cpu 0.3.x remain: roll back to 0.3.x, delete the workloads that use CPU claims, then upgrade again (see docs/user/upgrade.md)")
+
+// checkLegacyNamedCDI fails if 0.3.x left CDI specs behind. 0.3.x removed a spec
+// only on unprepare, so each one marks a claim that the kubelet still holds
+// and can release only through the old driver name.
+// TODO: remove when upgrades from 0.3.x are out of support.
+func checkLegacyNamedCDI(cdiDir string) error {
+	// 0.3.x named its CDI spec files dra.k8s.io-cpu_claim-<uid>.json.
+	const oldCDIPrefix = "dra.k8s.io-cpu_"
+
+	entries, err := os.ReadDir(cdiDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read CDI directory %q: %w", cdiDir, err)
+	}
+	var paths []string
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), oldCDIPrefix) && strings.HasSuffix(entry.Name(), ".json") {
+			paths = append(paths, filepath.Join(cdiDir, entry.Name()))
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return fmt.Errorf("CDI specs %s: %w", strings.Join(paths, ", "), errOldCDISpecs)
 }
 
 // getSpecName generates a unique, sanitized filename for a claim's CDI spec.
