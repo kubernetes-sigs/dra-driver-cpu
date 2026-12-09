@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr/testr"
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	resourceapi "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -232,7 +233,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -254,7 +255,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`)},
 								},
 							},
@@ -263,7 +264,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -271,7 +272,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -293,7 +294,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"2-5"}}`)},
 								},
 							},
@@ -302,7 +303,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudevmachine",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(4, resource.DecimalSI),
@@ -325,7 +326,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1,2"}}`)},
 								},
 							},
@@ -334,7 +335,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -342,7 +343,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -365,7 +366,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
 								},
 							},
@@ -374,7 +375,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -382,7 +383,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -405,7 +406,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,9"}}`)},
 								},
 							},
@@ -414,7 +415,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -422,7 +423,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -446,7 +447,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 								},
 							},
@@ -455,7 +456,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -463,7 +464,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -486,7 +487,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 								},
 							},
@@ -495,7 +496,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -503,7 +504,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -526,7 +527,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
 								},
 							},
@@ -536,7 +537,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"1"}}`)},
 								},
 							},
@@ -545,7 +546,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
@@ -567,7 +568,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"1,3"}}`)},
 								},
 							},
@@ -576,10 +577,10 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(testDriverName + "/" + device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
+								resourceapi.QualifiedName(dracpuapi.DriverName + "/" + device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
 							},
 						},
 					},
@@ -600,7 +601,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
 								},
 							},
@@ -609,7 +610,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
@@ -617,7 +618,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(-1, resource.DecimalSI),
@@ -640,7 +641,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 								},
 							},
@@ -649,7 +650,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
@@ -657,7 +658,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						},
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(0, resource.DecimalSI),
@@ -680,7 +681,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"req"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     "dra.cpu",
+									Driver:     dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 								},
 							},
@@ -689,7 +690,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 					Results: []resourceapi.DeviceRequestAllocationResult{
 						{
 							Request: "req",
-							Driver:  "dra.cpu",
+							Driver:  dracpuapi.DriverName,
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
 								resourceapi.QualifiedName(device.CPUResourceName): resource.MustParse("1500m"),
@@ -707,7 +708,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			alc := NewExternal("dra.cpu", tt.managedCPUs, tt.reservedCPUs, tt.sharedOnlyCPUs)
+			alc := NewExternal(dracpuapi.DriverName, tt.managedCPUs, tt.reservedCPUs, tt.sharedOnlyCPUs)
 
 			for _, alloc := range tt.allocation.Devices.Results {
 				got, err := alc.GetPreferredCPUs(logger, tt.allocation, alloc)

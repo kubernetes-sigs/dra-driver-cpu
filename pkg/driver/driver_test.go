@@ -28,6 +28,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/go-logr/logr/testr"
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
@@ -297,9 +298,8 @@ func TestKubeletDirDerivation(t *testing.T) {
 // The suffix the helper appends is fixed, so the arithmetic is what decides
 // whether a root is usable.
 func TestSocketPathFits(t *testing.T) {
-	const driver = "dra.cpu"
-	// The registrar path is the root plus "/plugins_registry/dra.cpu-reg.sock".
-	suffix := len(filepath.Join("/", "plugins_registry", driver+"-reg.sock"))
+	// The registrar path is the root plus "/plugins_registry/<driver>-reg.sock".
+	suffix := len(filepath.Join("/", "plugins_registry", dracpuapi.DriverName+"-reg.sock"))
 
 	for _, tc := range []struct {
 		name    string
@@ -315,7 +315,7 @@ func TestSocketPathFits(t *testing.T) {
 		{"multibyte, short in characters", "/" + strings.Repeat("界", 30), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkSocketPathFits(tc.root, driver)
+			err := checkSocketPathFits(tc.root, dracpuapi.DriverName)
 			if !tc.wantErr {
 				require.NoError(t, err)
 				return
@@ -331,7 +331,7 @@ func TestSocketPathFits(t *testing.T) {
 func TestStartRefusesARootWithNoRoomForTheSocket(t *testing.T) {
 	cp := &CPUDriver{
 		kubeletRootDir: "/" + strings.Repeat("x", unixPathMax),
-		driverName:     "dra.cpu",
+		driverName:     dracpuapi.DriverName,
 	}
 
 	_, err := cp.Start(context.Background())

@@ -24,6 +24,7 @@ import (
 	"testing/fstest"
 
 	"github.com/go-logr/logr/testr"
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
@@ -383,15 +384,15 @@ func TestLookupConsumedCapacity(t *testing.T) {
 	}{
 		{
 			name:             "fully-qualified with driver name",
-			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": qty1},
-			driverName:       "dra.cpu",
+			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{dracpuapi.DriverName + "/cpu": qty1},
+			driverName:       dracpuapi.DriverName,
 			wantQuantity:     qty1,
 			wantOK:           true,
 		},
 		{
 			name:             "unqualified cpu key",
 			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": qty2},
-			driverName:       "dra.cpu",
+			driverName:       dracpuapi.DriverName,
 			wantQuantity:     qty2,
 			wantOK:           true,
 		},
@@ -404,13 +405,13 @@ func TestLookupConsumedCapacity(t *testing.T) {
 		{
 			name:             "missing cpu capacity",
 			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"memory": qty1},
-			driverName:       "dra.cpu",
+			driverName:       dracpuapi.DriverName,
 			wantOK:           false,
 		},
 		{
 			name:             "empty map",
 			consumedCapacity: nil,
-			driverName:       "dra.cpu",
+			driverName:       dracpuapi.DriverName,
 			wantOK:           false,
 		},
 	}
@@ -434,7 +435,7 @@ func TestConsumedCPUCount(t *testing.T) {
 		wantErr   string
 	}{
 		{name: "whole number", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("4")}, wantCount: 4},
-		{name: "qualified key", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("2")}, wantCount: 2},
+		{name: "qualified key", capacity: map[resourceapi.QualifiedName]resource.Quantity{dracpuapi.DriverName + "/cpu": resource.MustParse("2")}, wantCount: 2},
 		{name: "whole number in milli units", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("3000m")}, wantCount: 3},
 		{name: "missing", capacity: map[resourceapi.QualifiedName]resource.Quantity{"memory": resource.MustParse("1")}, wantErr: `CPU capacity "cpu" for device "dev0" is missing`},
 		{name: "zero", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("0")}, wantErr: "must be positive, got 0"},
@@ -445,7 +446,7 @@ func TestConsumedCPUCount(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := resourceapi.DeviceRequestAllocationResult{Device: "dev0", ConsumedCapacity: tc.capacity}
-			got, err := device.ConsumedCPUCount(result, "dra.cpu")
+			got, err := device.ConsumedCPUCount(result, dracpuapi.DriverName)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 				return
