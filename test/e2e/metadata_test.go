@@ -22,6 +22,7 @@ import (
 	"os"
 	"time"
 
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	e2eclient "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -175,7 +176,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 			gomega.Expect(req.Devices).ToNot(gomega.BeEmpty())
 
 			dev := req.Devices[0]
-			gomega.Expect(dev.Driver).To(gomega.Equal("dra.cpu"))
+			gomega.Expect(dev.Driver).To(gomega.Equal(dracpuapi.DriverName))
 
 			ginkgo.By("verifying mode-specific attributes")
 			switch cpuDeviceMode {

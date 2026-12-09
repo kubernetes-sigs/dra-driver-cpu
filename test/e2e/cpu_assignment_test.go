@@ -23,6 +23,7 @@ import (
 	"sort"
 	"time"
 
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/cpuset"
 	resourceclaimmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/resourceclaim"
@@ -413,7 +414,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 								{
 									Name: "request-0",
 									Exactly: &resourcev1.ExactDeviceRequest{
-										DeviceClassName: "dra.cpu",
+										DeviceClassName: dracpuapi.DriverName,
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
 												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
@@ -424,7 +425,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 								{
 									Name: "request-1",
 									Exactly: &resourcev1.ExactDeviceRequest{
-										DeviceClassName: "dra.cpu",
+										DeviceClassName: dracpuapi.DriverName,
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
 												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
@@ -517,7 +518,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				makeSubReq := func(name string, selectors []resourcev1.DeviceSelector) resourcev1.DeviceSubRequest {
 					sub := resourcev1.DeviceSubRequest{
 						Name:            name,
-						DeviceClassName: driverName,
+						DeviceClassName: dracpuapi.DriverName,
 						Selectors:       selectors,
 					}
 					if isGrouped {
@@ -535,7 +536,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 					Name: "request-prioritized",
 					FirstAvailable: []resourcev1.DeviceSubRequest{
 						makeSubReq("prefer-unavailable", []resourcev1.DeviceSelector{
-							{CEL: &resourcev1.CELDeviceSelector{Expression: `device.attributes["dra.cpu"].socketID == -1`}},
+							{CEL: &resourcev1.CELDeviceSelector{Expression: fmt.Sprintf(`device.attributes[%q].socketID == -1`, dracpuapi.DriverName)}},
 						}),
 						makeSubReq("fallback", nil),
 					},
@@ -569,7 +570,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 									{
 										Name: "request-0",
 										Exactly: &resourcev1.ExactDeviceRequest{
-											DeviceClassName: "dra.cpu",
+											DeviceClassName: dracpuapi.DriverName,
 											Capacity: &resourcev1.CapacityRequirements{
 												Requests: map[resourcev1.QualifiedName]resource.Quantity{
 													"cpu": *resource.NewQuantity(1, resource.DecimalSI),
@@ -643,7 +644,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 								{
 									Name: "request-multi",
 									Exactly: &resourcev1.ExactDeviceRequest{
-										DeviceClassName: "dra.cpu",
+										DeviceClassName: dracpuapi.DriverName,
 										Count:           int64(desiredTotalCPUs),
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
@@ -711,7 +712,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 								{
 									Name: "request-same-device",
 									Exactly: &resourcev1.ExactDeviceRequest{
-										DeviceClassName: "dra.cpu",
+										DeviceClassName: dracpuapi.DriverName,
 										Count:           int64(desiredTotalCPUs),
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
@@ -791,7 +792,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 								{
 									Name: "request-multi",
 									Exactly: &resourcev1.ExactDeviceRequest{
-										DeviceClassName: "dra.cpu",
+										DeviceClassName: dracpuapi.DriverName,
 										Count:           int64(desiredTotalCPUs),
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
