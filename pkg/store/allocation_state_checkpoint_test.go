@@ -1851,6 +1851,44 @@ func TestAllocationStateLoadStateReservedCPUsChanged(t *testing.T) {
 	}
 }
 
+func TestAllocationStateLoadStateSharedOnlyCPUsChanged(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		sharedOnly cpuset.CPUSet
+		wantShared string
+		wantErr    bool
+	}{
+		{
+			name:       "added on a free CPU",
+			sharedOnly: cpuset.New(3),
+			wantShared: "2-3",
+		},
+		{
+			name:       "added on a claimed CPU",
+			sharedOnly: cpuset.New(1),
+			wantErr:    true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := testr.New(t)
+			manager := newRecordingCheckpointManager(t)
+			topology := newLoadStateTestTopology()
+			source := NewAllocationState(topology, AllocationStateConfig{NodeName: "node"})
+			require.NoError(t, source.Reserve(logger, manager, ClaimIdentifier{UID: "claim"}, fullClaimRequest(0, 1), false))
+
+			target := NewAllocationState(topology, AllocationStateConfig{NodeName: "node", SharedOnlyCPUs: tc.sharedOnly})
+			_, err := target.LoadState(logger, manager)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "CPUs outside the available set")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, "0-1", target.GetPreparedCPUs().String())
+			require.Equal(t, tc.wantShared, target.GetSharedCPUs().String())
+		})
+	}
+}
+
 type unavailableBootIDCheckpointManager struct {
 	checkpoint.Manager
 }

@@ -32,7 +32,7 @@ import (
 )
 
 func TestRunWritesReportFile(t *testing.T) {
-	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\ncpuDeviceMode: individual\ngroupBy: socket\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
+	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\nsharedOnlyCPUs: \"6-7\"\ncpuDeviceMode: individual\ngroupBy: socket\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
 
 	outputDir := filepath.Join(t.TempDir(), "reports")
 	err := gatherinfo.Run([]string{"--output-dir=" + outputDir}, gatherinfo.Options{}, logr.Discard())
@@ -61,6 +61,9 @@ func TestRunWritesReportFile(t *testing.T) {
 
 	if report.DriverConfig.ReservedCPUs != "4-7" {
 		t.Fatalf("reservedCPUs = %q, want 4-7", report.DriverConfig.ReservedCPUs)
+	}
+	if report.DriverConfig.SharedOnlyCPUs != "6-7" {
+		t.Fatalf("sharedOnlyCPUs = %q, want 6-7", report.DriverConfig.SharedOnlyCPUs)
 	}
 	if report.DriverConfig.CPUDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL {
 		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, device.CPU_DEVICE_MODE_INDIVIDUAL)

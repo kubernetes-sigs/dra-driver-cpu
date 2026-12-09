@@ -136,7 +136,7 @@ var (
 	availableCPUsSpec = metricSpec{
 		name: "dra_cpu_available_cpus",
 		kind: metricGauge,
-		help: "Number of CPUs available for allocation after reserved and active claim CPUs are excluded.",
+		help: "Number of CPUs available for allocation after reserved, shared-only and active claim CPUs are excluded.",
 	}
 	reservedCPUsSpec = metricSpec{
 		name: "dra_cpu_reserved_cpus",

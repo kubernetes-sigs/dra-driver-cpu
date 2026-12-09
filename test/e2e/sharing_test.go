@@ -44,6 +44,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		availableCPUs                 cpuset.CPUSet
 		dracpuTesterImage             string
 		reservedCPUs                  cpuset.CPUSet
+		sharedOnlyCPUs                cpuset.CPUSet
 		cpuDeviceMode                 string
 		groupBy                       string
 		publishNodeAllocatableMapping bool
@@ -79,6 +80,10 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			dsReservedCPUs, err = cpuset.Parse(cfgValues.ReservedCPUs)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse daemonset reserved cpus: %v", err)
 		}
+		if len(cfgValues.SharedOnlyCPUs) > 0 {
+			sharedOnlyCPUs, err = cpuset.Parse(cfgValues.SharedOnlyCPUs)
+			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse daemonset shared-only cpus: %v", err)
+		}
 		cpuDeviceMode = cfgValues.CPUDeviceMode
 		groupBy = cfgValues.GroupBy
 		publishNodeAllocatableMapping = cfgValues.PublishNodeAllocatableResourceMapping
@@ -100,7 +105,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		gomega.Expect(unmarshalLatestReport(data, &targetNodeCPUInfo)).To(gomega.Succeed())
 
 		allocatableCPUs := makeCPUSetFromDiscoveredCPUInfo(targetNodeCPUInfo)
-		availableCPUs = allocatableCPUs.Difference(reservedCPUs)
+		availableCPUs = allocatableCPUs.Difference(reservedCPUs).Difference(sharedOnlyCPUs)
 		if reservedCPUs.Size() > 0 {
 			gomega.Expect(availableCPUs).To(cpusetmatchers.HaveNoOverlapWith(reservedCPUs))
 		}
@@ -243,7 +248,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			}
 			gomega.Expect(alloc1.CPUAssigned).To(cpusetmatchers.Equal(alloc0.CPUAssigned), "containers sharing a claim must receive the same CPUs")
 
-			expectedShared := availableCPUs.Difference(alloc0.CPUAssigned)
+			expectedShared := expectedSharedPool(sharedOnlyCPUs, availableCPUs, alloc0.CPUAssigned)
 			gomega.Eventually(observeAssignedCPUs(ctx, fxt, sharedPod)).WithTimeout(1*time.Minute).WithPolling(5*time.Second).
 				Should(cpusetmatchers.Equal(expectedShared), "shared pod %s does not exclude the shared claim CPU", e2epod.Identify(sharedPod))
 		})
