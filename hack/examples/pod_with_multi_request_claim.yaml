@@ -18,16 +18,16 @@ spec:
     requests:
       - name: app-cpus
         exactly:
-          deviceClassName: dra.cpu
+          deviceClassName: cpu.kubernetes.io
           capacity:
             requests:
-              dra.cpu/cpu: "4"
+              cpu: "4"
       - name: worker-cpus
         exactly:
-          deviceClassName: dra.cpu
+          deviceClassName: cpu.kubernetes.io
           capacity:
             requests:
-              dra.cpu/cpu: "2"
+              cpu: "2"
 ---
 apiVersion: v1
 kind: Pod
