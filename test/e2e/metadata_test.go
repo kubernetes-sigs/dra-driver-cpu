@@ -180,27 +180,27 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 			ginkgo.By("verifying mode-specific attributes")
 			switch cpuDeviceMode {
 			case driverconfigv1alpha1.CPUDeviceModeIndividual:
-				expectIntAttr(dev.Attributes, "dra.cpu/cpuID")
-				expectIntAttr(dev.Attributes, "dra.cpu/coreID")
-				expectIntAttr(dev.Attributes, "dra.cpu/socketID")
+				expectIntAttr(dev.Attributes, "cpuID")
+				expectIntAttr(dev.Attributes, "coreID")
+				expectIntAttr(dev.Attributes, "socketID")
 				expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
-				expectIntAttr(dev.Attributes, "dra.cpu/numaNodeID")
+				expectIntAttr(dev.Attributes, "numaNodeID")
 				expectIntAttr(dev.Attributes, "dra.net/numaNode")
-				expectIntAttr(dev.Attributes, "dra.cpu/cacheL3ID")
-				expectStringAttr(dev.Attributes, "dra.cpu/coreType")
-				expectBoolAttr(dev.Attributes, "dra.cpu/smtEnabled")
+				expectIntAttr(dev.Attributes, "cacheL3ID")
+				expectStringAttr(dev.Attributes, "coreType")
+				expectBoolAttr(dev.Attributes, "smtEnabled")
 			default: // grouped
-				expectBoolAttr(dev.Attributes, "dra.cpu/smtEnabled")
-				expectIntAttr(dev.Attributes, "dra.cpu/numCPUs")
+				expectBoolAttr(dev.Attributes, "smtEnabled")
+				expectIntAttr(dev.Attributes, "numCPUs")
 				expectAllocatedNumCPUs(dev.Attributes, numCPUs)
 				switch groupBy {
 				case driverconfigv1alpha1.CPUGroupModeSocket:
-					expectIntAttr(dev.Attributes, "dra.cpu/socketID")
+					expectIntAttr(dev.Attributes, "socketID")
 				default: // NUMA node (default when groupBy is "" or "numanode")
 					expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
-					expectIntAttr(dev.Attributes, "dra.cpu/numaNodeID")
+					expectIntAttr(dev.Attributes, "numaNodeID")
 					expectIntAttr(dev.Attributes, "dra.net/numaNode")
-					expectIntAttr(dev.Attributes, "dra.cpu/socketID")
+					expectIntAttr(dev.Attributes, "socketID")
 				}
 			}
 		})
@@ -269,12 +269,12 @@ func expectStringAttr(attrs map[string]metadataAttr, name string) {
 
 func expectAllocatedNumCPUs(attrs map[string]metadataAttr, expected int) {
 	ginkgo.GinkgoHelper()
-	attr, ok := attrs["dra.cpu/allocatedNumCPUs"]
-	gomega.Expect(ok).To(gomega.BeTrue(), "missing dra.cpu/allocatedNumCPUs")
+	attr, ok := attrs["allocatedNumCPUs"]
+	gomega.Expect(ok).To(gomega.BeTrue(), "missing allocatedNumCPUs")
 	gomega.Expect(attr.Int).ToNot(gomega.BeNil())
 	gomega.Expect(*attr.Int).To(gomega.Equal(int64(expected)))
 
-	numCPUsAttr, ok := attrs["dra.cpu/numCPUs"]
-	gomega.Expect(ok).To(gomega.BeTrue(), "missing dra.cpu/numCPUs")
+	numCPUsAttr, ok := attrs["numCPUs"]
+	gomega.Expect(ok).To(gomega.BeTrue(), "missing numCPUs")
 	gomega.Expect(*numCPUsAttr.Int).To(gomega.BeNumerically(">=", int64(expected)))
 }

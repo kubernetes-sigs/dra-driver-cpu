@@ -189,7 +189,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 						"device %q: deviceMultiplier must be 1", dev.Name)
 				} else {
 					gomega.Expect(nar.Mapping.CapacityKey).ToNot(gomega.BeNil(), "device %q: capacityKey must be set", dev.Name)
-					gomega.Expect(string(*nar.Mapping.CapacityKey)).To(gomega.Equal(device.CPUResourceQualifiedName))
+					gomega.Expect(string(*nar.Mapping.CapacityKey)).To(gomega.Equal("cpu"))
 					gomega.Expect(nar.Mapping.CapacityMultiplier).ToNot(gomega.BeNil(), "device %q: capacityMultiplier must be set", dev.Name)
 					gomega.Expect(nar.Mapping.CapacityMultiplier.Cmp(resource.MustParse("1"))).To(gomega.BeZero(),
 						"device %q: capacityMultiplier must be 1", dev.Name)

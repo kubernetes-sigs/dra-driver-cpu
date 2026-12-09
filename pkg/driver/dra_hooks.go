@@ -413,7 +413,7 @@ func (cp *CPUDriver) prepareDevices(logger logr.Logger, claim *resourceapi.Resou
 			for k, v := range attrs {
 				metadataAttrs[string(k)] = v
 			}
-			if quantity, ok := device.LookupConsumedCapacity(allocResult.ConsumedCapacity, cp.driverName); ok {
+			if quantity, ok := device.LookupByQualifiedName(allocResult.ConsumedCapacity, device.CPUResourceName, cp.driverName); ok {
 				allocatedCount := quantity.Value()
 				metadataAttrs[string(device.AttributeAllocatedNumCPUs)] = resourceapi.DeviceAttribute{
 					IntValue: &allocatedCount,

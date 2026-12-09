@@ -557,7 +557,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 			expectErr: true,
 		},
 		{
-			name:        "unqualified cpu capacity key: opaque size matches request total",
+			name:        "qualified cpu capacity key: opaque size matches request total",
 			managedCPUs: cpuset.New(0, 1, 2, 3),
 			allocation: &resourceapi.AllocationResult{
 				Devices: resourceapi.DeviceAllocationResult{
@@ -579,7 +579,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
+								resourceapi.QualifiedName(testDriverName + "/" + device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
 							},
 						},
 					},

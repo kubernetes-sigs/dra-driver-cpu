@@ -416,7 +416,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 										DeviceClassName: "dra.cpu",
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
-												"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 											},
 										},
 									},
@@ -427,7 +427,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 										DeviceClassName: "dra.cpu",
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
-												"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 											},
 										},
 									},
@@ -448,7 +448,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				allocatedClaim, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Get(ctx, createdClaim.Name, metav1.GetOptions{})
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
 				gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultFor("request-0", "request-1"))
-				gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultsAllConsuming("dra.cpu/cpu", 1))
+				gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultsAllConsuming("cpu", 1))
 
 				stepf("verifying the pod got 2 distinct CPUs with no overlap")
 				alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod)
@@ -523,7 +523,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 					if isGrouped {
 						sub.Capacity = &resourcev1.CapacityRequirements{
 							Requests: map[resourcev1.QualifiedName]resource.Quantity{
-								"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+								"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						}
 					} else {
@@ -572,7 +572,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 											DeviceClassName: "dra.cpu",
 											Capacity: &resourcev1.CapacityRequirements{
 												Requests: map[resourcev1.QualifiedName]resource.Quantity{
-													"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+													"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 												},
 											},
 										},
@@ -596,7 +596,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 					allocatedClaim, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Get(ctx, createdClaim.Name, metav1.GetOptions{})
 					gomega.Expect(err).ToNot(gomega.HaveOccurred())
 					gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultFor("request-0"))
-					gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultsAllConsuming("dra.cpu/cpu", 1))
+					gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultsAllConsuming("cpu", 1))
 				}
 
 				stepf("verifying the pod got 2 distinct CPUs with no overlap")
@@ -647,7 +647,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 										Count:           int64(desiredTotalCPUs),
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
-												"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 											},
 										},
 									},
@@ -715,7 +715,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 										Count:           int64(desiredTotalCPUs),
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
-												"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 											},
 										},
 										Selectors: []resourcev1.DeviceSelector{
@@ -795,7 +795,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 										Count:           int64(desiredTotalCPUs),
 										Capacity: &resourcev1.CapacityRequirements{
 											Requests: map[resourcev1.QualifiedName]resource.Quantity{
-												"dra.cpu/cpu": *resource.NewQuantity(1, resource.DecimalSI),
+												"cpu": *resource.NewQuantity(1, resource.DecimalSI),
 											},
 										},
 									},
