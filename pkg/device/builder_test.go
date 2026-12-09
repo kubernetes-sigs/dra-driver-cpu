@@ -382,6 +382,7 @@ func TestConsumedCPUCount(t *testing.T) {
 		{name: "qualified key", capacity: map[resourceapi.QualifiedName]resource.Quantity{dracpuapi.DriverName + "/cpu": resource.MustParse("2")}, wantCount: 2},
 		{name: "whole number in milli units", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("3000m")}, wantCount: 3},
 		{name: "missing", capacity: map[resourceapi.QualifiedName]resource.Quantity{"memory": resource.MustParse("1")}, wantErr: `CPU capacity "cpu" for device "dev0" is missing`},
+		{name: "cpu capacity of another driver", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("1")}, wantErr: `CPU capacity "cpu" for device "dev0" is missing`},
 		{name: "zero", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("0")}, wantErr: "must be positive, got 0"},
 		{name: "negative", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("-1")}, wantErr: "must be positive, got -1"},
 		{name: "fractional", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("1500m")}, wantErr: "must be a whole number, got 1500m"},
