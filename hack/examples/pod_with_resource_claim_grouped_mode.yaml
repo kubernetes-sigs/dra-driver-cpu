@@ -17,10 +17,10 @@ spec:
     requests:
     - name: req-cpu-slice
       exactly:
-        deviceClassName: dra.cpu
+        deviceClassName: cpu.kubernetes.io
         capacity:
           requests:
-            dra.cpu/cpu: "10"
+            cpu: "10"
 ---
 apiVersion: v1
 kind: Pod
