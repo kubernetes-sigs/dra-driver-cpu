@@ -31,8 +31,7 @@ import (
 )
 
 const (
-	CPUResourceName          = "cpu"
-	CPUResourceQualifiedName = "dra.cpu/cpu"
+	CPUResourceName = "cpu"
 
 	CPUDevicePrefix              = "cpudev"
 	CPUDeviceSocketGroupedPrefix = "cpudevsocket"
@@ -188,7 +187,7 @@ func groupedCPUNodeAllocatable(enabled bool) map[v1.ResourceName]resourceapi.Nod
 	return map[v1.ResourceName]resourceapi.NodeAllocatableResource{
 		v1.ResourceCPU: {
 			Mapping: &resourceapi.NodeAllocatableMapping{
-				CapacityKey:        new(resourceapi.QualifiedName(CPUResourceQualifiedName)),
+				CapacityKey:        new(resourceapi.QualifiedName(CPUResourceName)),
 				CapacityMultiplier: new(resource.MustParse("1")),
 			},
 		},
@@ -338,7 +337,7 @@ func createGroupedCPUDeviceSlices(layout Layout, deviceInfos []groupedCPUDeviceI
 	for _, deviceInfo := range deviceInfos {
 		availableCPUs := int64(deviceInfo.cpus.Size())
 		deviceCapacity := map[resourceapi.QualifiedName]resourceapi.DeviceCapacity{
-			CPUResourceQualifiedName: {Value: *resource.NewQuantity(availableCPUs, resource.DecimalSI)},
+			CPUResourceName: {Value: *resource.NewQuantity(availableCPUs, resource.DecimalSI)},
 		}
 
 		switch layout {
@@ -524,14 +523,9 @@ func addSMTLayoutAttribute(attrs map[resourceapi.QualifiedName]resourceapi.Devic
 	return nil
 }
 
-// LookupConsumedCapacity retrieves CPU capacity for driverName, falling back to CPUResourceQualifiedName for compatibility.
+// LookupConsumedCapacity retrieves the CPU capacity, stored with or without the driverName domain.
 func LookupConsumedCapacity(consumedCapacity map[resourceapi.QualifiedName]resource.Quantity, driverName string) (resource.Quantity, bool) {
-	if driverName != "" {
-		if q, ok := LookupByQualifiedName(consumedCapacity, resourceapi.QualifiedName(driverName+"/"+CPUResourceName), driverName); ok {
-			return q, true
-		}
-	}
-	return LookupByQualifiedName(consumedCapacity, CPUResourceQualifiedName, driverName)
+	return LookupByQualifiedName(consumedCapacity, CPUResourceName, driverName)
 }
 
 // ConsumedCPUCount returns the number of CPUs an allocation result consumes.
@@ -540,7 +534,7 @@ func LookupConsumedCapacity(consumedCapacity map[resourceapi.QualifiedName]resou
 func ConsumedCPUCount(result resourceapi.DeviceRequestAllocationResult, driverName string) (int, error) {
 	quantity, ok := LookupConsumedCapacity(result.ConsumedCapacity, driverName)
 	if !ok {
-		return 0, fmt.Errorf("CPU capacity %q for device %q is missing", CPUResourceQualifiedName, result.Device)
+		return 0, fmt.Errorf("CPU capacity %q for device %q is missing", CPUResourceName, result.Device)
 	}
 	if quantity.Sign() <= 0 {
 		return 0, fmt.Errorf("CPU capacity for device %q must be positive, got %s", result.Device, quantity.String())

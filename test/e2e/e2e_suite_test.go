@@ -481,7 +481,7 @@ func makeResourceClaimSpec(cpus int, isConsumable bool, requestNames ...string) 
 				DeviceClassName: driverName,
 				Capacity: &resourcev1.CapacityRequirements{
 					Requests: map[resourcev1.QualifiedName]resource.Quantity{
-						"dra.cpu/cpu": *resource.NewQuantity(int64(cpus), resource.DecimalSI),
+						"cpu": *resource.NewQuantity(int64(cpus), resource.DecimalSI),
 					},
 				},
 			},
@@ -542,8 +542,8 @@ func countRequestedCPUs(claims []*resourcev1.ResourceClaim) int64 {
 
 			cpusPerDevice := int64(1) // In these tests, omitted capacity means one individual CPU device.
 			if request.Exactly.Capacity != nil {
-				// These e2e tests control the claim specs and always use the recommended fully qualified capacity name.
-				quantity, found := request.Exactly.Capacity.Requests[resourcev1.QualifiedName("dra.cpu/cpu")]
+				// These e2e tests control the claim specs and always request the capacity as "cpu".
+				quantity, found := request.Exactly.Capacity.Requests[resourcev1.QualifiedName("cpu")]
 				gomega.Expect(found).To(gomega.BeTrue(), "claim %s request %s has no CPU capacity", claim.Name, request.Name)
 				cpusPerDevice = quantity.Value()
 				gomega.Expect(quantity.CmpInt64(cpusPerDevice)).To(gomega.Equal(0), "claim %s request %s has fractional CPU capacity", claim.Name, request.Name)

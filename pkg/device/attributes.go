@@ -21,22 +21,22 @@ import (
 )
 
 const (
-	AttributeSocketID   resourceapi.QualifiedName = "dra.cpu/socketID"
-	AttributeSMTEnabled resourceapi.QualifiedName = "dra.cpu/smtEnabled"
-	AttributeCacheL3ID  resourceapi.QualifiedName = "dra.cpu/cacheL3ID"
-	AttributeCoreType   resourceapi.QualifiedName = "dra.cpu/coreType"
+	AttributeSocketID   resourceapi.QualifiedName = "socketID"
+	AttributeSMTEnabled resourceapi.QualifiedName = "smtEnabled"
+	AttributeCacheL3ID  resourceapi.QualifiedName = "cacheL3ID"
+	AttributeCoreType   resourceapi.QualifiedName = "coreType"
 	// Physical core ID. SMT Siblings have the same coreID.
-	AttributeCoreID resourceapi.QualifiedName = "dra.cpu/coreID"
+	AttributeCoreID resourceapi.QualifiedName = "coreID"
 	// Logical CPU ID aka hardware thread. SMT Siblings have different cpuID.
-	AttributeCPUID   resourceapi.QualifiedName = "dra.cpu/cpuID"
-	AttributeNumCPUs resourceapi.QualifiedName = "dra.cpu/numCPUs"
+	AttributeCPUID   resourceapi.QualifiedName = "cpuID"
+	AttributeNumCPUs resourceapi.QualifiedName = "numCPUs"
 	// AttributeAllocatedNumCPUs is a metadata-only attribute (not published in
 	// ResourceSlice) that indicates how many CPUs were allocated to a specific
 	// claim from a grouped device's capacity.
-	AttributeAllocatedNumCPUs resourceapi.QualifiedName = "dra.cpu/allocatedNumCPUs"
+	AttributeAllocatedNumCPUs resourceapi.QualifiedName = "allocatedNumCPUs"
 	// Set in linux cpuset(7) notation of all the cpuIDs in a grouped device.
-	AttributeCPUIDs    resourceapi.QualifiedName = "dra.cpu/cpuIDs"
-	AttributeSMTLayout resourceapi.QualifiedName = "dra.cpu/smtLayout"
+	AttributeCPUIDs    resourceapi.QualifiedName = "cpuIDs"
+	AttributeSMTLayout resourceapi.QualifiedName = "smtLayout"
 )
 
 // addCompatibilityAttributes add attributes to enable compatibility (e.g. alignment) with other
@@ -44,5 +44,5 @@ const (
 // This is the "staging area" which enables attribute sharing until (or before) they become standard.
 func addCompatibilityAttributes(attrs map[resourceapi.QualifiedName]resourceapi.DeviceAttribute, numaID int64) {
 	attrs["dra.net/numaNode"] = resourceapi.DeviceAttribute{IntValue: new(numaID)}
-	attrs["dra.cpu/numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(numaID)}
+	attrs["numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(numaID)}
 }

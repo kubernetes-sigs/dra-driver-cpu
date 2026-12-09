@@ -1601,7 +1601,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 			expectedCPUSet: cpuset.New(0, 2),
 		},
 		{
-			name:     "SocketGrouped_SingleSocketHT_UnqualifiedCPUCapacity",
+			name:     "SocketGrouped_SingleSocketHT_QualifiedCPUCapacity",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
 			groupBy:  driverconfig.CPUGroupModeSocket,
 			claims: []*resourceapi.ResourceClaim{
@@ -1611,7 +1611,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Pool:             testNodeName,
 						Device:           "cpudevsocket000",
 						Request:          "req-0",
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(2, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{testDriverName + "/" + devattr.CPUResourceName: *resource.NewQuantity(2, resource.DecimalSI)},
 					},
 				}),
 			},
@@ -1840,8 +1840,8 @@ func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T)
 		{name: "fractional above one", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", capacity: "1500m", includeCapacity: true, expectedError: "must be a whole number"},
 		{name: "zero", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", capacity: "0", includeCapacity: true, expectedError: "must be positive"},
 		{name: "negative", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", capacity: "-1", includeCapacity: true, expectedError: "must be positive"},
-		{name: "missing in socket grouping", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevsocket000")},
-		{name: "missing in NUMA node grouping", groupBy: driverconfig.CPUGroupModeNUMANode, device: "cpudevnuma000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevnuma000")},
+		{name: "missing in socket grouping", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceName, "cpudevsocket000")},
+		{name: "missing in NUMA node grouping", groupBy: driverconfig.CPUGroupModeNUMANode, device: "cpudevnuma000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceName, "cpudevnuma000")},
 	}
 
 	for _, tc := range testCases {
@@ -2866,7 +2866,7 @@ func metadataFromCPUInfo(cpu cpuinfo.CPUInfo, smtEnabled bool) *kubeletplugin.De
 		string(devattr.AttributeCoreType):   {StringValue: new(cpu.CoreType.String())},
 		string(devattr.AttributeSMTEnabled): {BoolValue: new(smtEnabled)},
 		"dra.net/numaNode":                  {IntValue: new(int64(cpu.NUMANodeID))},
-		"dra.cpu/numaNodeID":                {IntValue: new(int64(cpu.NUMANodeID))},
+		"numaNodeID":                        {IntValue: new(int64(cpu.NUMANodeID))},
 	}
 	return &kubeletplugin.DeviceMetadata{Attributes: attrs}
 }
@@ -2917,7 +2917,7 @@ func expectedGroupMetadata(groupBy driverconfig.CPUGroupMode, cpuInfos []cpuinfo
 		attrs[string(devattr.AttributeNumCPUs)] = resourceapi.DeviceAttribute{IntValue: new(numCPUs)}
 		attrs[string(devattr.AttributeSMTEnabled)] = resourceapi.DeviceAttribute{BoolValue: new(smtEnabled)}
 		attrs["dra.net/numaNode"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
-		attrs["dra.cpu/numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
+		attrs["numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
 
 	case driverconfig.CPUGroupModeMachine:
 		var numCPUs int64
