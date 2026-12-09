@@ -31,7 +31,7 @@ import (
 // It forces a cache refresh and searches for the specific dynamically generated filename.
 func getSpecFromCache(mgr *CdiManager, targetSpecName string) *cdiSpec.Spec {
 	_ = mgr.cache.Refresh()
-	specs := mgr.cache.GetVendorSpecs(cdiVendor)
+	specs := mgr.cache.GetVendorSpecs(testDriverName)
 	for _, spec := range specs {
 		if spec.GetClass() == cdiClass && filepath.Base(spec.GetPath()) == targetSpecName {
 			return spec.Spec
@@ -130,7 +130,7 @@ func TestAddDevice(t *testing.T) {
 
 			expectedSpec := &cdiSpec.Spec{
 				Version: cdiSpecVersion,
-				Kind:    cdiVendor + "/" + cdiClass,
+				Kind:    testDriverName + "/" + cdiClass,
 				Devices: tc.expectedDevs,
 			}
 

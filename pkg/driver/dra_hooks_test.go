@@ -674,9 +674,9 @@ func TestPrepareResourceClaims(t *testing.T) {
 
 	claimUID := types.UID("claim-1")
 	cdiDeviceName := "claim-claim-1"
-	cdiQualifiedName := "dra.k8s.io/cpu=claim-claim-1"
-	reqAQualifiedName := "dra.k8s.io/cpu=claim-claim-1_req-a"
-	reqBQualifiedName := "dra.k8s.io/cpu=claim-claim-1_req-b"
+	cdiQualifiedName := testDriverName + "/cpu=claim-claim-1"
+	reqAQualifiedName := testDriverName + "/cpu=claim-claim-1_req-a"
+	reqBQualifiedName := testDriverName + "/cpu=claim-claim-1_req-b"
 
 	testCases := []struct {
 		name                    string
@@ -1174,7 +1174,7 @@ func TestPrepareResourceClaimsRejectAdminAccess(t *testing.T) {
 
 	claimUID := types.UID("claim-1")
 	cdiDeviceName := getCDIDeviceName(store.ClaimRequest{ClaimUID: claimUID})
-	cdiQualifiedName := cdiparser.QualifiedName(cdiVendor, cdiClass, cdiDeviceName)
+	cdiQualifiedName := cdiparser.QualifiedName(testDriverName, cdiClass, cdiDeviceName)
 
 	testCases := []struct {
 		name                    string
@@ -1752,7 +1752,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 							}
 							reqName := resourceclaim.BaseRequestRef(res.Request)
 							expectedRequests.Insert(reqName)
-							cdiQualifiedName := cdiparser.QualifiedName(cdiVendor, cdiClass, getCDIDeviceName(store.ClaimRequest{ClaimUID: claimUID, Request: reqName}))
+							cdiQualifiedName := cdiparser.QualifiedName(testDriverName, cdiClass, getCDIDeviceName(store.ClaimRequest{ClaimUID: claimUID, Request: reqName}))
 							expectedPreparedDevices = append(expectedPreparedDevices, kubeletplugin.Device{
 								PoolName:     res.Pool,
 								DeviceName:   res.Device,

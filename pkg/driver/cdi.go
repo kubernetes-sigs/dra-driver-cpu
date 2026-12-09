@@ -28,7 +28,6 @@ import (
 
 const (
 	cdiSpecVersion  = "0.8.0"
-	cdiVendor       = "dra.k8s.io"
 	cdiClass        = "cpu"
 	cdiEnvVarPrefix = "DRA_CPUSET"
 	cdiSpecDir      = "/var/run/cdi"
@@ -55,7 +54,7 @@ func NewCdiManager(logger logr.Logger, driverName string, cdiDir string) (*CdiMa
 
 	c := &CdiManager{
 		cache:      cache,
-		cdiKind:    fmt.Sprintf("%s/%s", cdiVendor, cdiClass),
+		cdiKind:    fmt.Sprintf("%s/%s", driverName, cdiClass),
 		driverName: driverName,
 	}
 
@@ -65,7 +64,7 @@ func NewCdiManager(logger logr.Logger, driverName string, cdiDir string) (*CdiMa
 
 // getSpecName generates a unique, sanitized filename for a claim's CDI spec.
 func (c *CdiManager) getSpecName(specKey string) string {
-	return cdiapi.GenerateTransientSpecName(cdiVendor, cdiClass, specKey) + ".json"
+	return cdiapi.GenerateTransientSpecName(c.driverName, cdiClass, specKey) + ".json"
 }
 
 // AddDevice writes a single CDI spec file for specKey containing one device per
@@ -109,7 +108,7 @@ func (c *CdiManager) Refresh() error {
 // in the current cache. Call Refresh before lookup to load the latest on-disk specs.
 func (c *CdiManager) GetDeviceEnv(specKey string) ([]string, error) {
 	targetSpecName := c.getSpecName(specKey)
-	for _, spec := range c.cache.GetVendorSpecs(cdiVendor) {
+	for _, spec := range c.cache.GetVendorSpecs(c.driverName) {
 		if spec.GetClass() == cdiClass && filepath.Base(spec.GetPath()) == targetSpecName {
 			var envs []string
 			for _, dev := range spec.Devices {

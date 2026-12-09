@@ -397,7 +397,7 @@ func (cp *CPUDriver) prepareDevices(logger logr.Logger, claim *resourceapi.Resou
 		if _, exists := deviceNames[deviceName]; !exists {
 			deviceNames[deviceName] = getDRAEnvVar(claimReq, cpus)
 		}
-		qualifiedName := cdiparser.QualifiedName(cdiVendor, cdiClass, deviceName)
+		qualifiedName := cdiparser.QualifiedName(cp.driverName, cdiClass, deviceName)
 		logger.V(6).Info("prepared CDI device", "request", reqKey, "cdiDeviceName", deviceName, "envVar", deviceNames[deviceName], "qualifiedName", qualifiedName)
 		preparedDevice := kubeletplugin.Device{
 			PoolName:     allocResult.Pool,
