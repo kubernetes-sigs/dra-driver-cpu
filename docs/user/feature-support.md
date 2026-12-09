@@ -16,7 +16,7 @@
 
 ## Sharing resource claims
 
-For any `ResourceClaim` that includes `dra.cpu` resources:
+For any `ResourceClaim` that includes `cpu.kubernetes.io` resources:
 
 - **One pod per claim:** Two pods cannot use the same `ResourceClaim`, even on different requests. When `publishNodeAllocatableResourceMapping` is enabled, `kube-scheduler` rejects cross-pod sharing with `node allocatable resource claim ... has a mapped device and cannot be shared across pods`; otherwise the conflicting container fails with `CreateContainerError`.
 - **Within a pod (`publishNodeAllocatableResourceMapping: true`):** Multiple containers in the same pod can share the same `ResourceClaim` or request (including init containers and sidecars), and all sharing containers are pinned to those CPUs. [KEP-5517 (Node Allocatable Resources)](https://github.com/kubernetes/enhancements/issues/5517) handles scheduler and kubelet accounting for the shared claim.
@@ -59,11 +59,11 @@ spec:
     requests:
     - name: cpus-spread-numa
       exactly:
-        deviceClassName: dra.cpu
+        deviceClassName: cpu.kubernetes.io
         count: 2
         capacity:
           requests:
-            dra.cpu/cpu: "10"
+            cpu: "10"
     constraints:
     - requests: ["cpus-spread-numa"]
       distinctAttribute: resource.kubernetes.io/numaNode
@@ -118,9 +118,9 @@ apiVersion: resource.k8s.io/v1
 kind: ResourceSlice
 metadata:
   creationTimestamp: "2026-05-29T14:09:35Z"
-  generateName: 00000-dra.cpu-dra-driver-cpu-worker-
+  generateName: 00000-cpu.kubernetes.io-dra-driver-cpu-worker-
   generation: 1
-  name: 00000-dra.cpu-dra-driver-cpu-worker-v7pdl
+  name: 00000-cpu.kubernetes.io-dra-driver-cpu-worker-v7pdl
   ownerReferences:
   - apiVersion: v1
     controller: true
@@ -133,26 +133,24 @@ spec:
   devices:
   - allowMultipleAllocations: true
     attributes:
-      dra.cpu/numCPUs:
+      numCPUs:
         int: 31
       resource.kubernetes.io/numaNode:
         int: 0
       resource.kubernetes.io/pcieRoot:
         strings:
         - pci0000:00
-      dra.cpu/smtEnabled:
+      smtEnabled:
         bool: true
-      dra.cpu/socketID:
+      socketID:
         int: 0
       dra.net/numaNode:
         int: 0
-      dra.cpu/numaNodeID:
-        int: 0
     capacity:
-      dra.cpu/cpu:
+      cpu:
         value: "31"
     name: cpudevnuma000
-  driver: dra.cpu
+  driver: cpu.kubernetes.io
   nodeName: dra-driver-cpu-worker
   pool:
     generation: 1
