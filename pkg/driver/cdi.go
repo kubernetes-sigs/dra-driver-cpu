@@ -22,13 +22,14 @@ import (
 	"slices"
 
 	"github.com/go-logr/logr"
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	cdiapi "tags.cncf.io/container-device-interface/pkg/cdi"
 	cdiSpec "tags.cncf.io/container-device-interface/specs-go"
 )
 
 const (
 	cdiSpecVersion  = "0.8.0"
-	cdiVendor       = "dra.k8s.io"
+	cdiVendor       = dracpuapi.DriverName
 	cdiClass        = "cpu"
 	cdiEnvVarPrefix = "DRA_CPUSET"
 	cdiSpecDir      = "/var/run/cdi"

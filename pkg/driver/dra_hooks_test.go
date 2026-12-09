@@ -674,9 +674,9 @@ func TestPrepareResourceClaims(t *testing.T) {
 
 	claimUID := types.UID("claim-1")
 	cdiDeviceName := "claim-claim-1"
-	cdiQualifiedName := "dra.k8s.io/cpu=claim-claim-1"
-	reqAQualifiedName := "dra.k8s.io/cpu=claim-claim-1_req-a"
-	reqBQualifiedName := "dra.k8s.io/cpu=claim-claim-1_req-b"
+	cdiQualifiedName := "cpu.kubernetes.io/cpu=claim-claim-1"
+	reqAQualifiedName := "cpu.kubernetes.io/cpu=claim-claim-1_req-a"
+	reqBQualifiedName := "cpu.kubernetes.io/cpu=claim-claim-1_req-b"
 
 	testCases := []struct {
 		name                    string
