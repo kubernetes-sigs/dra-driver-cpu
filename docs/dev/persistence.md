@@ -80,11 +80,22 @@ strict performance requirements.
 ## implementation notes
 
 This section describe the first implementation of the state persistence added in version 0.4.0.
+
+### checkpoint machinery
+
 For the first implementation, the familiarity and simplicity side carry significant weight, also
-considering no driver-specific requirement emerged yet. Therefore, we borrow code from kubelet,
-specifically the packages `pkg/kubelet/checkpointmanager` and `pkg/kubelet/checkpointmanager/checksum`
-and we adapt them to our needs (minimal changes).
-Likewise, the checkpoint approach follows the general direction the kubelet resource manager
+considering no driver-specific requirement emerged yet. Therefore, our checkpoint manager implementation
+is a heavily customized codebase derived from the kubelet checkpoint manager
+specifically the packages `pkg/kubelet/checkpointmanager` and `pkg/kubelet/checkpointmanager/checksum`.
+
+Our checkpoint machinery handles a single checkpoint file per manager.
+The machinery does NOT support:
+
+- checkpoint freshness check. Each write is authoritative, the application layer must handle write ordering
+- guard against multiple writers. Each manager assumes it's the only authoritative writer. The application
+  must ensure this property
+
+The checkpoint approach follows the general direction the kubelet resource manager
 (notably cpumanager) use in their latest (1.37) implementation. A notable deviation is however
 our usage of internal/external data types to decouple the checkpoint types from the internal
 types, to improve the backward/forward compatibility and the data stability.
