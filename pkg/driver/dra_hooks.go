@@ -26,6 +26,7 @@ import (
 	"github.com/containerd/nri/pkg/api"
 	"github.com/go-logr/logr"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/ctxlog"
+	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	cpumetrics "github.com/kubernetes-sigs/dra-driver-cpu/pkg/metrics"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
@@ -176,7 +177,7 @@ func (cp *CPUDriver) prepareGroupedResourceClaimLocked(logger logr.Logger, claim
 		}
 	}
 
-	if cp.cpuDeviceGroupBy == device.GROUP_BY_MACHINE {
+	if cp.cpuDeviceGroupBy == driverconfig.CPUGroupModeMachine {
 		if err := checkDeviceRequestCountUpTo(claim, 1, cp.driverName); err != nil {
 			return kubeletplugin.PrepareResult{
 				Err: err,
@@ -220,7 +221,7 @@ func (cp *CPUDriver) prepareGroupedResourceClaimLocked(logger logr.Logger, claim
 
 		var cur cpuset.CPUSet
 		switch cp.cpuDeviceGroupBy {
-		case device.GROUP_BY_SOCKET:
+		case driverconfig.CPUGroupModeSocket:
 			socketID, ok := cp.topology.NameToSocketID[alloc.Device]
 			if !ok {
 				return kubeletplugin.PrepareResult{Err: fmt.Errorf("no valid socket ID found for device %s", alloc.Device)}
@@ -229,7 +230,7 @@ func (cp *CPUDriver) prepareGroupedResourceClaimLocked(logger logr.Logger, claim
 			availableCPUsForDevice := allocatableCPUs.Difference(assignedCPUs).Intersection(socketCPUs)
 			logger.V(4).Info("socket CPU availability", "socketID", socketID, "socketCPUs", socketCPUs.String(), "availableCPUs", availableCPUsForDevice.String())
 			cur, err = cp.cpuAllocator.Allocate(logger, availableCPUsForDevice, preferredCPUs, claimCPUCount)
-		case device.GROUP_BY_NUMA_NODE:
+		case driverconfig.CPUGroupModeNUMANode:
 			numaNodeID, ok := cp.topology.NameToNUMANodeID[alloc.Device]
 			if !ok {
 				return kubeletplugin.PrepareResult{Err: fmt.Errorf("no valid NUMA node ID found for device %s", alloc.Device)}
@@ -238,7 +239,7 @@ func (cp *CPUDriver) prepareGroupedResourceClaimLocked(logger logr.Logger, claim
 			availableCPUsForDevice := allocatableCPUs.Difference(assignedCPUs).Intersection(numaCPUs)
 			logger.V(4).Info("NUMA node CPU availability", "numaNodeID", numaNodeID, "numaCPUs", numaCPUs.String(), "availableCPUs", availableCPUsForDevice.String())
 			cur, err = cp.cpuAllocator.Allocate(logger, availableCPUsForDevice, preferredCPUs, claimCPUCount)
-		case device.GROUP_BY_MACHINE:
+		case driverconfig.CPUGroupModeMachine:
 			// no mapping needed in machine mode - just one device = the whole machine
 			availableCPUs := cp.topology.AllocatableCPUs()
 			logger.V(4).Info("Machine CPU availability", "availableCPUs", availableCPUs.String())
@@ -293,7 +294,7 @@ func (cp *CPUDriver) prepareResourceClaim(ctx context.Context, logger logr.Logge
 	if err := cp.checkAdminAccess(claim); err != nil {
 		return kubeletplugin.PrepareResult{Err: err}
 	}
-	if cp.cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED {
+	if cp.cpuDeviceMode == driverconfig.CPUDeviceModeGrouped {
 		return cp.prepareGroupedResourceClaimLocked(logger, claim)
 	}
 	return cp.prepareIndividualResourceClaimLocked(logger, claim)
@@ -563,7 +564,7 @@ func checkDeviceRequestCountUpTo(claim *resourceapi.ResourceClaim, limit int64, 
 				continue
 			}
 			if req.Exactly.Count > limit {
-				return fmt.Errorf("claim %s/%s: driver grouping mode %q supports exact device request up to %d", claim.Namespace, claim.Name, device.GROUP_BY_MACHINE, limit)
+				return fmt.Errorf("claim %s/%s: driver grouping mode %q supports exact device request up to %d", claim.Namespace, claim.Name, driverconfig.CPUGroupModeMachine, limit)
 			}
 			// safe to continue here: the apiserver guarantees only one between Exactly and FirstAvailable will be set
 			continue
@@ -574,7 +575,7 @@ func checkDeviceRequestCountUpTo(claim *resourceapi.ResourceClaim, limit int64, 
 				continue
 			}
 			if subrequest.Count > limit {
-				return fmt.Errorf("claim %s/%s: driver grouping mode %q supports first available device request up to %d", claim.Namespace, claim.Name, device.GROUP_BY_MACHINE, limit)
+				return fmt.Errorf("claim %s/%s: driver grouping mode %q supports first available device request up to %d", claim.Namespace, claim.Name, driverconfig.CPUGroupModeMachine, limit)
 			}
 		}
 	}

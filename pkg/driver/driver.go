@@ -31,6 +31,7 @@ import (
 	"github.com/containerd/nri/pkg/stub"
 	"github.com/go-logr/logr"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/ctxlog"
+	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
@@ -139,8 +140,8 @@ type CPUDriver struct {
 	checkpointMgr           checkpoint.Manager
 	cdiMgr                  cdiManager
 	topology                deviceTopology
-	cpuDeviceMode           string
-	cpuDeviceGroupBy        string
+	cpuDeviceMode           driverconfig.CPUDeviceMode
+	cpuDeviceGroupBy        driverconfig.CPUGroupMode
 	pcieRootMapper          *store.PCIeRootMapper
 	devicesPerResourceSlice int
 	metrics                 Recorder
@@ -210,9 +211,9 @@ type Config struct {
 	NodeName         string
 	ReservedCPUs     cpuset.CPUSet
 	SharedOnlyCPUs   cpuset.CPUSet
-	CPUDeviceMode    string
-	CPUDeviceGroupBy string
-	Allocator        string
+	CPUDeviceMode    driverconfig.CPUDeviceMode
+	CPUDeviceGroupBy driverconfig.CPUGroupMode
+	Allocator        driverconfig.Allocator
 	ExposePCIeRoots  bool
 	Metrics          Recorder
 	// KubeletRootDir is the kubelet root directory, from which the registrar
@@ -333,7 +334,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	exposeExtAttrs := false
 	logger.Info("creating CPU allocator", "method", config.Allocator)
 	switch config.Allocator {
-	case cpuallocator.ModeExternal:
+	case driverconfig.AllocatorExternal:
 		plugin.cpuAllocator = cpuallocator.NewExternal(config.DriverName, managedCPUs, config.ReservedCPUs, config.SharedOnlyCPUs)
 		exposeExtAttrs = true
 	default:

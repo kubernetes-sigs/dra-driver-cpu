@@ -33,7 +33,7 @@ func TestFlagSourceApply(t *testing.T) {
 		HostnameOverride:                      "initial-node",
 		ReservedCPUs:                          "0-3",
 		CPUDeviceMode:                         "grouped",
-		GroupBy:                               "numa",
+		CPUGroupMode:                          "numa",
 		SysFSOverlay:                          "/initial/sysfs",
 		CheckpointDir:                         "/initial/checkpoints",
 		PublishNodeAllocatableResourceMapping: true,

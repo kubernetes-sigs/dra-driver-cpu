@@ -14,94 +14,100 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package driverconfig
+package driverconfig_test
 
 import (
 	"testing"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
+	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
+	"github.com/stretchr/testify/require"
 )
 
-func TestValidate(t *testing.T) {
+func TestConfigValidate(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		conf        Config
-		expectedErr bool
-	}{{
-		name: "error: unknown allocator",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CheckpointDir:  checkpoint.DefaultDirectory,
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "numanode",
-			Allocator:      "other-allocator",
+		name    string
+		modify  func(*driverconfig.Config)
+		wantErr []string
+	}{
+		{
+			name: "defaults",
 		},
-		expectedErr: true,
-	}, {
-		name: "error: non-external allocator in machine mode",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CheckpointDir:  checkpoint.DefaultDirectory,
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "machine",
-			Allocator:      "cpumanager",
+		{
+			name: "custom absolute directories",
+			modify: func(cfg *driverconfig.Config) {
+				cfg.KubeletRootDir = "/custom/kubelet"
+				cfg.CheckpointDir = "/custom/checkpoints"
+			},
 		},
-		expectedErr: true,
-	}, {
-		name: "error: missing checkpoint directory",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "numanode",
-			Allocator:      "cpumanager",
+		{
+			name: "noncanonical absolute directories",
+			modify: func(cfg *driverconfig.Config) {
+				cfg.KubeletRootDir = "/custom/../kubelet//"
+				cfg.CheckpointDir = "/custom/../checkpoints//"
+			},
 		},
-		expectedErr: true,
-	}, {
-		name: "error: relative checkpoint directory",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CheckpointDir:  "checkpoints",
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "numanode",
-			Allocator:      "cpumanager",
+		{
+			name:    "empty kubelet root",
+			modify:  func(cfg *driverconfig.Config) { cfg.KubeletRootDir = "" },
+			wantErr: []string{"kubelet root directory", "must not be empty"},
 		},
-		expectedErr: true,
-	}, {
-		name: "valid: external allocator in machine mode",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CheckpointDir:  checkpoint.DefaultDirectory,
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "machine",
-			Allocator:      "external",
+		{
+			name:    "relative kubelet root",
+			modify:  func(cfg *driverconfig.Config) { cfg.KubeletRootDir = "relative/kubelet" },
+			wantErr: []string{"kubelet root directory", `"relative/kubelet"`, "must be an absolute path"},
 		},
-		expectedErr: false,
-	}, {
-		name: "valid: allocator: cpumanager",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CheckpointDir:  checkpoint.DefaultDirectory,
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "numanode",
-			Allocator:      "cpumanager",
+		{
+			name:    "empty checkpoint directory",
+			modify:  func(cfg *driverconfig.Config) { cfg.CheckpointDir = "" },
+			wantErr: []string{"checkpoint directory", "must not be empty"},
 		},
-		expectedErr: false,
-	}, {
-		name: "valid: allocator: external",
-		conf: Config{
-			KubeletRootDir: "/var/lib/kubelet",
-			CheckpointDir:  checkpoint.DefaultDirectory,
-			CPUDeviceMode:  "grouped",
-			GroupBy:        "numanode",
-			Allocator:      "external",
+		{
+			name:    "relative checkpoint directory",
+			modify:  func(cfg *driverconfig.Config) { cfg.CheckpointDir = "relative/checkpoints" },
+			wantErr: []string{"checkpoint directory", `"relative/checkpoints"`, "must be an absolute path"},
 		},
-		expectedErr: false,
-	}} {
+		{
+			name:   "socket grouping with CPU manager",
+			modify: func(cfg *driverconfig.Config) { cfg.CPUGroupMode = driverconfig.CPUGroupModeSocket },
+		},
+		{
+			name:   "NUMA grouping with external allocator",
+			modify: func(cfg *driverconfig.Config) { cfg.Allocator = driverconfig.AllocatorExternal },
+		},
+		{
+			name: "machine grouping with external allocator",
+			modify: func(cfg *driverconfig.Config) {
+				cfg.CPUGroupMode = driverconfig.CPUGroupModeMachine
+				cfg.Allocator = driverconfig.AllocatorExternal
+			},
+		},
+		{
+			name:    "machine grouping with CPU manager",
+			modify:  func(cfg *driverconfig.Config) { cfg.CPUGroupMode = driverconfig.CPUGroupModeMachine },
+			wantErr: []string{`invalid allocator "cpumanager" with groupBy "machine": must be "external"`},
+		},
+		{
+			name: "individual mode ignores machine grouping with CPU manager",
+			modify: func(cfg *driverconfig.Config) {
+				cfg.CPUDeviceMode = driverconfig.CPUDeviceModeIndividual
+				cfg.CPUGroupMode = driverconfig.CPUGroupModeMachine
+			},
+		},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.conf.Validate()
-			gotErr := (err != nil)
-			if gotErr != tc.expectedErr {
-				t.Errorf("error got=%v expected=%v (err=%v)", gotErr, tc.expectedErr, err)
+			cfg := driverconfig.Default()
+			if tc.modify != nil {
+				tc.modify(&cfg)
+			}
+			before := cfg
+			err := cfg.Validate()
+			require.Equal(t, before, cfg, "validation must not change configuration values")
+			if len(tc.wantErr) == 0 {
+				require.NoError(t, err)
+				return
+			}
+			for _, want := range tc.wantErr {
+				require.ErrorContains(t, err, want)
 			}
 		})
 	}

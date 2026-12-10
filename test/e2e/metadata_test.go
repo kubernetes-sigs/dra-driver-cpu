@@ -22,7 +22,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	e2eclient "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
@@ -107,7 +107,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 		ginkgo.BeforeEach(func() {
 			fxt = rootFxt.WithPrefix("metadata")
-			if cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED && groupBy == device.GROUP_BY_MACHINE {
+			if cpuDeviceMode == string(driverconfigv1alpha1.CPUDeviceModeGrouped) && groupBy == string(driverconfigv1alpha1.CPUGroupModeMachine) {
 				ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 			}
 		})
@@ -121,7 +121,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 		ginkgo.It("should publish device attributes as KEP-5304 metadata files", func(ctx context.Context) {
 			const numCPUs = 2
-			isConsumable := cpuDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL
+			isConsumable := cpuDeviceMode != string(driverconfigv1alpha1.CPUDeviceModeIndividual)
 
 			ginkgo.By("creating a resource claim")
 			claimName := "metadata-test-claim"
@@ -178,7 +178,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 			ginkgo.By("verifying mode-specific attributes")
 			switch cpuDeviceMode {
-			case device.CPU_DEVICE_MODE_INDIVIDUAL:
+			case string(driverconfigv1alpha1.CPUDeviceModeIndividual):
 				expectIntAttr(dev.Attributes, "dra.cpu/cpuID")
 				expectIntAttr(dev.Attributes, "dra.cpu/coreID")
 				expectIntAttr(dev.Attributes, "dra.cpu/socketID")
@@ -193,7 +193,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 				expectIntAttr(dev.Attributes, "dra.cpu/numCPUs")
 				expectAllocatedNumCPUs(dev.Attributes, numCPUs)
 				switch groupBy {
-				case device.GROUP_BY_SOCKET:
+				case string(driverconfigv1alpha1.CPUGroupModeSocket):
 					expectIntAttr(dev.Attributes, "dra.cpu/socketID")
 				default: // NUMA node (default when groupBy is "" or "numanode")
 					expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
@@ -205,7 +205,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		})
 
 		ginkgo.It("should scope KEP-5304 metadata files per request in a multi-request claim", func(ctx context.Context) {
-			isConsumable := cpuDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL
+			isConsumable := cpuDeviceMode != string(driverconfigv1alpha1.CPUDeviceModeIndividual)
 
 			requestNames := []string{"request-a", "request-b"}
 			claim := &resourcev1.ResourceClaim{

@@ -200,14 +200,14 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		BindAddress:                           cfg.BindAddress,
 		ReservedCPUs:                          cfg.ReservedCPUs,
 		SharedOnlyCPUs:                        cfg.SharedOnlyCPUs,
-		CPUDeviceMode:                         cfg.CPUDeviceMode,
-		GroupBy:                               cfg.GroupBy,
+		CPUDeviceMode:                         string(cfg.CPUDeviceMode),
+		GroupBy:                               string(cfg.CPUGroupMode),
 		ExposePCIeRoots:                       cfg.ExposePCIeRoots,
 		SysFSOverlay:                          cfg.SysFSOverlay,
 		KubeletRootDir:                        cfg.KubeletRootDir,
 		CheckpointDir:                         cfg.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
-		Allocator:                             cfg.Allocator,
+		Allocator:                             string(cfg.Allocator),
 	}
 }
 

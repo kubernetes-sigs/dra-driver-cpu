@@ -63,9 +63,12 @@ func (fs FlagSource) Name() string {
 // FromFlags initializes a FlagSource by binding the flags to its internal fields.
 // It returns an error without registering any flags if a driver flag already exists.
 func FromFlags(flagset *flag.FlagSet) (FlagSource, error) {
+	defaults := Default()
 	cmdline := &params{
-		BindAddress:    DefaultBindAddress,
-		KubeletRootDir: DefaultKubeletRootDir,
+		Kubeconfig:      defaults.Kubeconfig,
+		BindAddress:     defaults.BindAddress,
+		KubeletRootDir:  defaults.KubeletRootDir,
+		ExposePCIeRoots: defaults.ExposePCIeRoots,
 	}
 	// check loop: prevent panics from flag package if FromFlags is repeatedly called against the same FlagSet
 	for field := range reflect.TypeFor[params]().Fields() {

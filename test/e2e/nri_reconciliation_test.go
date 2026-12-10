@@ -21,7 +21,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/cpuset"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -102,7 +102,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 	})
 
 	ginkgo.It("should recover shared pool mask and preserve exclusive mask after restart", func(ctx context.Context) {
-		if cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED && groupBy == device.GROUP_BY_MACHINE {
+		if cpuDeviceMode == string(driverconfigv1alpha1.CPUDeviceModeGrouped) && groupBy == string(driverconfigv1alpha1.CPUGroupModeMachine) {
 			ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 		}
 		fxt := rootFxt.WithPrefix("reconciliation")

@@ -24,6 +24,7 @@ import (
 	"testing/fstest"
 
 	"github.com/go-logr/logr/testr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
@@ -63,30 +64,30 @@ func TestDeviceBuilderNodeAllocatableResourceMapping(t *testing.T) {
 
 	tests := []struct {
 		name                          string
-		cpuDeviceMode                 string
-		groupBy                       string
+		cpuDeviceMode                 driverconfig.CPUDeviceMode
+		groupBy                       driverconfig.CPUGroupMode
 		publishNodeAllocatableMapping bool
 	}{
 		{
 			name:                          "grouped/enabled",
-			cpuDeviceMode:                 device.CPU_DEVICE_MODE_GROUPED,
-			groupBy:                       device.GROUP_BY_NUMA_NODE,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeGrouped,
+			groupBy:                       driverconfig.CPUGroupModeNUMANode,
 			publishNodeAllocatableMapping: true,
 		},
 		{
 			name:                          "grouped/disabled",
-			cpuDeviceMode:                 device.CPU_DEVICE_MODE_GROUPED,
-			groupBy:                       device.GROUP_BY_NUMA_NODE,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeGrouped,
+			groupBy:                       driverconfig.CPUGroupModeNUMANode,
 			publishNodeAllocatableMapping: false,
 		},
 		{
 			name:                          "individual/enabled",
-			cpuDeviceMode:                 device.CPU_DEVICE_MODE_INDIVIDUAL,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeIndividual,
 			publishNodeAllocatableMapping: true,
 		},
 		{
 			name:                          "individual/disabled",
-			cpuDeviceMode:                 device.CPU_DEVICE_MODE_INDIVIDUAL,
+			cpuDeviceMode:                 driverconfig.CPUDeviceModeIndividual,
 			publishNodeAllocatableMapping: false,
 		},
 	}
@@ -118,7 +119,7 @@ func TestDeviceBuilderNodeAllocatableResourceMapping(t *testing.T) {
 				require.NotNil(t, nar.Mapping, "device %q: mapping must be set", dev.Name)
 				require.Nil(t, nar.Overhead, "device %q: overhead must not be set", dev.Name)
 
-				if tc.cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED {
+				if tc.cpuDeviceMode == driverconfig.CPUDeviceModeGrouped {
 					// Grouped devices expose consumable capacity: the mapping must reference
 					// the dra.cpu/cpu capacity with a 1:1 multiplier. The capacityKey must
 					// reference an existing capacity entry or the apiserver rejects the slice.
