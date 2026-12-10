@@ -18,4 +18,7 @@ package checkpoint
 
 const (
 	DefaultDirectory = "/run/dra-driver-cpu"
+
+	MagicSize = 16
+	Magic     = "DRACPU\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
 )

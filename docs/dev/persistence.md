@@ -52,7 +52,14 @@ currently only detectable with code inspection and code review.
 ## storage format
 
 The checkpoint file follows the principle of simplicity first, everything else equal.
-The serialization format of the checkpoint is CBOR. Unlike kubelet, which uses JSON, the CBOR serialization
+Each checkpoint starts with a 16-byte magic header: ASCII `DRACPU` followed by ten zero bytes.
+The checkpoint manager adds the header on save and checks it before decoding on load.
+Missing, truncated, or incorrect headers return a `checkpoint.BadMagicError`; the file is left unchanged.
+The header identifies the format, not the writer instance or driver release.
+The payload is not checksummed. The `dataChecksum` field is retained as a string,
+always written as `""` and ignored on load. Decoding and allocation-state validation
+remain in place, but do not detect every corruption that produces otherwise valid data.
+The payload after the header is CBOR. Unlike kubelet, which uses JSON, the CBOR serialization
 format is used to discourage users to directly peek in the driver private data. The kubelet checkpoint format
 and content has become over the time pretty much an unofficial API; we would like to avoid to go that
 path, and CBOR offers a well known, lightweight binary serialization format. Furthermore, `CBOR` was already
@@ -80,11 +87,23 @@ strict performance requirements.
 ## implementation notes
 
 This section describe the first implementation of the state persistence added in version 0.4.0.
+
+### checkpoint machinery
+
 For the first implementation, the familiarity and simplicity side carry significant weight, also
-considering no driver-specific requirement emerged yet. Therefore, we borrow code from kubelet,
-specifically the packages `pkg/kubelet/checkpointmanager` and `pkg/kubelet/checkpointmanager/checksum`
-and we adapt them to our needs (minimal changes).
-Likewise, the checkpoint approach follows the general direction the kubelet resource manager
+considering no driver-specific requirement emerged yet. Therefore, our checkpoint manager implementation
+is a heavily customized codebase derived from the kubelet checkpoint manager
+specifically the packages `pkg/kubelet/checkpointmanager` and `pkg/kubelet/checkpointmanager/checksum`.
+
+Our checkpoint machinery handles a single checkpoint file per manager.
+The machinery does NOT support:
+
+- checksumming. The usefulness of checksum in the checkpoint is highly debated also in k/k.
+- checkpoint freshness check. Each write is authoritative, the application layer must handle write ordering
+- guard against multiple writers. Each manager assumes it's the only authoritative writer. The application
+  must ensure this property
+
+The checkpoint approach follows the general direction the kubelet resource manager
 (notably cpumanager) use in their latest (1.37) implementation. A notable deviation is however
 our usage of internal/external data types to decouple the checkpoint types from the internal
 types, to improve the backward/forward compatibility and the data stability.

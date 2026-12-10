@@ -277,7 +277,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	if config.CheckpointDir == "" {
 		return nil, fmt.Errorf("missing checkpoint directory")
 	}
-	manager, err := checkpoint.NewManager(logger, config.CheckpointDir)
+	manager, err := checkpoint.NewManager(logger, config.CheckpointDir, "allocation_state")
 	if err != nil {
 		return nil, fmt.Errorf("failed to create checkpoint manager: %w", err)
 	}
@@ -326,7 +326,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		return nil, fmt.Errorf("failed to load allocation state checkpoint: %w", err)
 	}
 	plugin.checkpointRestored = restored
-	logger.Info("allocation state checkpoint", "restored", restored, "path", manager.CheckpointPath())
+	logger.Info("allocation state checkpoint", "restored", restored, "path", manager.GetPath())
 	plugin.refreshAllocationMetrics()
 	plugin.podState = store.NewPodState()
 

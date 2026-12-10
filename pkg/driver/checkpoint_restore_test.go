@@ -23,6 +23,7 @@ import (
 
 	"github.com/containerd/nri/pkg/api"
 	"github.com/go-logr/logr/testr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
 	"github.com/stretchr/testify/require"
@@ -188,11 +189,16 @@ func TestFirstSynchronizeAfterRestartSkipsRuntimeDisagreeingWithCheckpoint(t *te
 func TestNewFailsOnCorruptCheckpoint(t *testing.T) {
 	setTestBootID(t)
 	dir := filepath.Join(t.TempDir(), "checkpoints")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "allocation_state"), []byte{0xff}, 0o600))
+	before, err := newRestartTestDriver(t, dir)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(before.checkpointMgr.GetPath(), []byte{0xff}, 0o600))
 
-	_, err := newRestartTestDriver(t, dir)
+	_, err = newRestartTestDriver(t, dir)
 	require.ErrorContains(t, err, "failed to load allocation state checkpoint")
+	require.ErrorIs(t, err, checkpoint.BadMagicError{})
+	got, readErr := os.ReadFile(before.checkpointMgr.GetPath())
+	require.NoError(t, readErr)
+	require.Equal(t, []byte{0xff}, got)
 }
 
 func TestFirstSynchronizeAfterRestartMultiRequestClaim(t *testing.T) {

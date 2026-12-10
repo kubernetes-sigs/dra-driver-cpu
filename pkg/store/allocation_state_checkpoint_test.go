@@ -39,23 +39,15 @@ type failingCheckpointManager struct {
 	err error
 }
 
-func (m failingCheckpointManager) CreateCheckpoint(string, checkpoint.Checkpoint) error {
+func (m failingCheckpointManager) Save(checkpoint.Checkpoint) error {
 	return m.err
 }
 
-func (m failingCheckpointManager) GetCheckpoint(string, checkpoint.Checkpoint) error {
+func (m failingCheckpointManager) Load(checkpoint.Checkpoint) error {
 	return m.err
 }
 
-func (m failingCheckpointManager) RemoveCheckpoint(string) error {
-	return m.err
-}
-
-func (m failingCheckpointManager) ListCheckpoints() ([]string, error) {
-	return nil, m.err
-}
-
-func (m failingCheckpointManager) CheckpointPath() string {
+func (m failingCheckpointManager) GetPath() string {
 	return ""
 }
 
@@ -66,34 +58,28 @@ func (m failingCheckpointManager) GetBootID() string {
 type recordingCheckpointManager struct {
 	checkpoint.Manager
 	createAttempts int
-	removeAttempts int
 	failingMgr     checkpoint.Manager
 }
 
 func newRecordingCheckpointManager(t *testing.T) *recordingCheckpointManager {
 	t.Helper()
-	manager, err := checkpoint.NewManager(testr.New(t), t.TempDir())
+	manager, err := checkpoint.NewManager(testr.New(t), t.TempDir(), "allocation_state")
 	require.NoError(t, err)
 	return &recordingCheckpointManager{Manager: manager}
 }
 
-func (m *recordingCheckpointManager) CreateCheckpoint(name string, cp checkpoint.Checkpoint) error {
+func (m *recordingCheckpointManager) Save(cp checkpoint.Checkpoint) error {
 	m.createAttempts++
 	if m.failingMgr != nil {
-		return m.failingMgr.CreateCheckpoint(name, cp)
+		return m.failingMgr.Save(cp)
 	}
-	return m.Manager.CreateCheckpoint(name, cp)
-}
-
-func (m *recordingCheckpointManager) RemoveCheckpoint(name string) error {
-	m.removeAttempts++
-	return m.Manager.RemoveCheckpoint(name)
+	return m.Manager.Save(cp)
 }
 
 func readAllocationCheckpoint(t *testing.T, manager checkpoint.Manager) allocationStateCheckpointData {
 	t.Helper()
 	cp := &AllocationStateCheckpoint{}
-	require.NoError(t, manager.GetCheckpoint(allocationCheckpointName, cp))
+	require.NoError(t, manager.Load(cp))
 	return cp.checkpointData
 }
 
@@ -871,11 +857,10 @@ func TestAllocationStateLoadStateDoesNotPartiallyApply(t *testing.T) {
 					},
 				},
 			}
-			require.NoError(t, storage.CreateCheckpoint(allocationCheckpointName, &AllocationStateCheckpoint{checkpointData: data}))
+			require.NoError(t, storage.Save(&AllocationStateCheckpoint{checkpointData: data}))
 			checkpointBefore := readAllocationCheckpoint(t, storage)
 			createAttemptsBefore := storage.createAttempts
-			removeAttemptsBefore := storage.removeAttempts
-			path := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+			path := storage.GetPath()
 			fileBefore, err := os.ReadFile(path)
 			require.NoError(t, err)
 
@@ -927,7 +912,6 @@ func TestAllocationStateLoadStateDoesNotPartiallyApply(t *testing.T) {
 				require.False(t, target.IsOwner("other-pod", "other-app", ClaimRequest{ClaimUID: "sentinel"}))
 			}
 			require.Equal(t, createAttemptsBefore, storage.createAttempts)
-			require.Equal(t, removeAttemptsBefore, storage.removeAttempts)
 			fileAfter, err := os.ReadFile(path)
 			require.NoError(t, err)
 			require.Equal(t, fileBefore, fileAfter)
@@ -957,8 +941,7 @@ func TestAllocationStateLoadStateReplacesExistingClaim(t *testing.T) {
 
 	checkpointBefore := readAllocationCheckpoint(t, storage)
 	createAttemptsBefore := storage.createAttempts
-	removeAttemptsBefore := storage.removeAttempts
-	path := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+	path := storage.GetPath()
 	fileBefore, err := os.ReadFile(path)
 	require.NoError(t, err)
 
@@ -995,7 +978,6 @@ func TestAllocationStateLoadStateReplacesExistingClaim(t *testing.T) {
 	require.False(t, target.IsOwner("original-pod", "original-app", ClaimRequest{ClaimUID: "sentinel"}))
 
 	require.Equal(t, createAttemptsBefore, storage.createAttempts)
-	require.Equal(t, removeAttemptsBefore, storage.removeAttempts)
 	fileAfter, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, fileBefore, fileAfter)
@@ -1255,7 +1237,7 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			logger := testr.New(t)
 			storage := newRecordingCheckpointManager(t)
-			chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+			chkPath := storage.GetPath()
 			data := allocationStateCheckpointData{
 				Meta: allocationStateCheckpointMeta{
 					Version:             1,
@@ -1297,7 +1279,7 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 				},
 			}
 			tc.mutate(&data)
-			require.NoError(t, storage.CreateCheckpoint(allocationCheckpointName, &AllocationStateCheckpoint{
+			require.NoError(t, storage.Save(&AllocationStateCheckpoint{
 				checkpointData: data,
 			}))
 			chkBefore, err := os.ReadFile(chkPath)
@@ -1305,7 +1287,6 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 
 			// enforce known values
 			storage.createAttempts = 0
-			storage.removeAttempts = 0
 
 			reservedCPUs := cpuset.New(3)
 			sharedCPUs := cpuset.New(0, 1, 2)
@@ -1323,7 +1304,6 @@ func TestAllocationStateLoadStateConsistency(t *testing.T) {
 
 			// loading must not write or remove checkpoints
 			require.Zero(t, storage.createAttempts)
-			require.Zero(t, storage.removeAttempts)
 
 			chkAfter, err := os.ReadFile(chkPath)
 			require.NoError(t, err)
@@ -1354,7 +1334,7 @@ func TestAllocationStateLoadStateConsistencyClaims(t *testing.T) {
 	logger := testr.New(t)
 	storage := newRecordingCheckpointManager(t)
 	require.Equal(t, bootID, storage.GetBootID())
-	chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+	chkPath := storage.GetPath()
 	data := allocationStateCheckpointData{
 		Meta: allocationStateCheckpointMeta{
 			Version:             1,
@@ -1395,20 +1375,18 @@ func TestAllocationStateLoadStateConsistencyClaims(t *testing.T) {
 			},
 		},
 	}
-	require.NoError(t, storage.CreateCheckpoint(allocationCheckpointName, &AllocationStateCheckpoint{
+	require.NoError(t, storage.Save(&AllocationStateCheckpoint{
 		checkpointData: data,
 	}))
 	chkBefore, err := os.ReadFile(chkPath)
 	require.NoError(t, err)
 	storage.createAttempts = 0
-	storage.removeAttempts = 0
 	target := NewAllocationState(topology, AllocationStateConfig{NodeName: "test-node-load-claims", ReservedCPUs: cpuset.New(3)})
 
 	_, err = target.LoadState(logger, storage)
 
 	require.NoError(t, err)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 	chkAfter, err := os.ReadFile(chkPath)
 	require.NoError(t, err)
 	require.Equal(t, chkBefore, chkAfter)
@@ -1478,7 +1456,7 @@ func TestAllocationStateLoadStatePreservesRequestOwners(t *testing.T) {
 			claim.OwnerPod = "pod"
 			claim.Requests = wantRequests
 			data.Payload.ClaimInfo["claim"] = claim
-			require.NoError(t, storage.CreateCheckpoint(allocationCheckpointName, &AllocationStateCheckpoint{
+			require.NoError(t, storage.Save(&AllocationStateCheckpoint{
 				checkpointData: data,
 			}))
 
@@ -1529,7 +1507,7 @@ func TestAllocationStateLoadStateMissing(t *testing.T) {
 	logger := testr.New(t)
 	topology := newLoadStateTestTopology()
 	storage := newRecordingCheckpointManager(t)
-	chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+	chkPath := storage.GetPath()
 	_, err := os.Stat(chkPath)
 	require.ErrorIs(t, err, os.ErrNotExist)
 	target, verifyPristine := newAllocationStateForLoadStateTest("test-node-load-missing", topology, cpuset.New(3))
@@ -1538,7 +1516,6 @@ func TestAllocationStateLoadStateMissing(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, restored)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	_, err = os.Stat(chkPath) // LoadState does not create files
 	require.ErrorIs(t, err, os.ErrNotExist)
@@ -1550,7 +1527,7 @@ func TestAllocationStateLoadStateReadFailure(t *testing.T) {
 	logger := testr.New(t)
 	topology := newLoadStateTestTopology()
 	storage := newRecordingCheckpointManager(t)
-	chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+	chkPath := storage.GetPath()
 	data := allocationStateCheckpointData{
 		Meta: allocationStateCheckpointMeta{
 			Version:             1,
@@ -1563,7 +1540,7 @@ func TestAllocationStateLoadStateReadFailure(t *testing.T) {
 			ClaimInfo: map[string]claimAllocationCheckpoint{},
 		},
 	}
-	require.NoError(t, storage.CreateCheckpoint(allocationCheckpointName, &AllocationStateCheckpoint{
+	require.NoError(t, storage.Save(&AllocationStateCheckpoint{
 		checkpointData: data,
 	}))
 	chkBefore, err := os.ReadFile(chkPath)
@@ -1581,7 +1558,6 @@ func TestAllocationStateLoadStateReadFailure(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	// read error = no mutations on the in-memory state
 	chkAfter, err := os.ReadFile(chkPath)
@@ -1596,9 +1572,9 @@ func TestAllocationStateLoadStateDataCorruption(t *testing.T) {
 	topology := newLoadStateTestTopology()
 	storage := newRecordingCheckpointManager(t)
 
-	chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+	chkPath := storage.GetPath()
 	// write garbage instead of CBOR-encoded content
-	garbage := []byte{0xff}
+	garbage := append([]byte(checkpoint.Magic), 0xff)
 	require.NoError(t, os.WriteFile(chkPath, garbage, 0600))
 	target, verifyPristine := newAllocationStateForLoadStateTest("test-node-load-corrupt", topology, cpuset.New(3))
 
@@ -1607,7 +1583,6 @@ func TestAllocationStateLoadStateDataCorruption(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	// LoadState must not mutate the filesystem checkpoint, even on read error.
 	garbageReadBack, err := os.ReadFile(chkPath)
@@ -1621,17 +1596,16 @@ func TestAllocationStateLoadStateGarbageContent(t *testing.T) {
 	logger := testr.New(t)
 	topology := newLoadStateTestTopology()
 	storage := newRecordingCheckpointManager(t)
-	chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
+	chkPath := storage.GetPath()
 
 	// TestAllocationStateLoadStateDataCorruption wrote pure garbage
 	// here we CBOR-encode correctly some garbage.
 	garbage := []byte{0xff}
-	checksum := checkpoint.NewChecksum(garbage)
 	chkBefore, err := cbor.Marshal(&AllocationStateCheckpoint{
-		Data:         garbage,
-		DataChecksum: checksum,
+		Data: garbage,
 	})
 	require.NoError(t, err)
+	chkBefore = append([]byte(checkpoint.Magic), chkBefore...)
 	require.NoError(t, os.WriteFile(chkPath, chkBefore, 0600))
 	target, verifyPristine := newAllocationStateForLoadStateTest("test-node-load-corrupt-encoded", topology, cpuset.New(3))
 
@@ -1640,7 +1614,6 @@ func TestAllocationStateLoadStateGarbageContent(t *testing.T) {
 
 	// LoadState must do no filesystem changes (read-only)
 	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
 
 	// LoadState must not mutate the filesystem checkpoint, even on read error.
 	chkAfter, err := os.ReadFile(chkPath)
@@ -1650,49 +1623,65 @@ func TestAllocationStateLoadStateGarbageContent(t *testing.T) {
 	verifyPristine(t, target)
 }
 
-func TestAllocationStateLoadStateChecksum(t *testing.T) {
-	logger := testr.New(t)
-	topology := newLoadStateTestTopology()
-	storage := newRecordingCheckpointManager(t)
-	chkPath := filepath.Join(storage.CheckpointPath(), allocationCheckpointName)
-	data := allocationStateCheckpointData{
-		Meta: allocationStateCheckpointMeta{
-			Version:             1,
-			NodeName:            "load-node",
-			ReservedCPUs:        "3",
-			TopologyFingerprint: MakeTopologyFingerprint(*topology),
-			BootID:              storage.GetBootID(),
-		},
-		Payload: allocationStateCheckpointPayload{
-			ClaimInfo: map[string]claimAllocationCheckpoint{},
-		},
+func TestAllocationStateLoadStateIgnoresChecksum(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		checksum string
+	}{
+		{name: "empty"},
+		{name: "nonempty", checksum: "not-a-checksum"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := testr.New(t)
+			topology := newLoadStateTestTopology()
+			storage := newRecordingCheckpointManager(t)
+			data := allocationStateCheckpointData{
+				Meta: allocationStateCheckpointMeta{
+					Version:             1,
+					NodeName:            "load-node",
+					ReservedCPUs:        "3",
+					TopologyFingerprint: MakeTopologyFingerprint(*topology),
+					BootID:              storage.GetBootID(),
+				},
+				Payload: allocationStateCheckpointPayload{ClaimInfo: map[string]claimAllocationCheckpoint{}},
+			}
+			nested, err := cbor.Marshal(data)
+			require.NoError(t, err)
+			blob, err := cbor.Marshal(map[string]any{"data": nested, "dataChecksum": tc.checksum})
+			require.NoError(t, err)
+			before := append([]byte(checkpoint.Magic), blob...)
+			require.NoError(t, os.WriteFile(storage.GetPath(), before, 0600))
+
+			target, verifyPristine := newAllocationStateForLoadStateTest("load-node", topology, cpuset.New(3))
+			restored, err := target.LoadState(logger, storage)
+			require.NoError(t, err)
+			require.True(t, restored)
+			require.Zero(t, storage.createAttempts)
+			verifyPristine(t, target)
+			after, err := os.ReadFile(storage.GetPath())
+			require.NoError(t, err)
+			require.Equal(t, before, after)
+		})
 	}
-	nested, err := cbor.Marshal(data)
+}
+
+func TestAllocationStateCheckpointSavesEmptyChecksum(t *testing.T) {
+	logger := testr.New(t)
+	storage := newRecordingCheckpointManager(t)
+	state := NewAllocationState("checksum-test", newLoadStateTestTopology(), cpuset.New(3))
+	require.NoError(t, state.StoreState(logger, storage))
+	cp := &AllocationStateCheckpoint{}
+	require.NoError(t, storage.Load(cp))
+	cp.DataChecksum = "stale"
+	require.NoError(t, storage.Save(cp))
+	require.Empty(t, cp.DataChecksum)
+
+	blob, err := os.ReadFile(storage.GetPath())
 	require.NoError(t, err)
-	// now tamper the checksum
-	checksum := checkpoint.NewChecksum(nested)
-	checksum ^= 1
-	before, err := cbor.Marshal(&AllocationStateCheckpoint{
-		Data:         nested,
-		DataChecksum: checksum,
-	})
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(chkPath, before, 0600))
-
-	target, verifyPristine := newAllocationStateForLoadStateTest("load-node", topology, cpuset.New(3))
-	_, err = target.LoadState(logger, storage)
-	var corruptErr *checkpoint.CorruptCheckpointError
-	require.ErrorAs(t, err, &corruptErr)
-
-	// LoadState must do no filesystem changes (read-only)
-	require.Zero(t, storage.createAttempts)
-	require.Zero(t, storage.removeAttempts)
-
-	after, err := os.ReadFile(chkPath)
-	require.NoError(t, err)
-	require.Equal(t, before, after)
-
-	verifyPristine(t, target)
+	var envelope map[string]any
+	require.NoError(t, cbor.Unmarshal(blob[checkpoint.MagicSize:], &envelope))
+	require.Contains(t, envelope, "dataChecksum")
+	require.Equal(t, "", envelope["dataChecksum"])
 }
 
 func TestAllocationStateMutationsPreserveCheckpointMetadata(t *testing.T) {
@@ -1918,7 +1907,7 @@ func TestAllocationStateStoreRejectsUnavailableBootID(t *testing.T) {
 	state := newTestAllocationState(t, logger, cpuset.New(0, 1, 2, 3), cpuset.New())
 
 	require.ErrorIs(t, state.StoreState(logger, manager), ErrBootIDUnavailable)
-	files, err := manager.ListCheckpoints()
+	files, err := os.ReadDir(filepath.Dir(manager.GetPath()))
 	require.NoError(t, err)
 	require.Empty(t, files)
 }
@@ -1935,7 +1924,7 @@ func TestAllocationStateLoadStateSameBootID(t *testing.T) {
 	require.NoError(t, os.WriteFile(bootIDPath, []byte(initialBootID+"\n"), 0o600))
 
 	dir := t.TempDir()
-	writer, err := checkpoint.NewManager(logger, dir)
+	writer, err := checkpoint.NewManager(logger, dir, "allocation_state")
 	require.NoError(t, err)
 	topology := newLoadStateTestTopology()
 	source := NewAllocationState(topology, AllocationStateConfig{NodeName: "boot-test", ReservedCPUs: cpuset.New(3)})
@@ -1943,7 +1932,7 @@ func TestAllocationStateLoadStateSameBootID(t *testing.T) {
 	require.Equal(t, initialBootID, readAllocationCheckpoint(t, writer).Meta.BootID)
 
 	// fake driver restaret
-	reader, err := checkpoint.NewManager(logger, dir)
+	reader, err := checkpoint.NewManager(logger, dir, "allocation_state")
 	require.NoError(t, err)
 	require.Equal(t, initialBootID, reader.GetBootID())
 	target := NewAllocationState(topology, AllocationStateConfig{NodeName: "boot-test", ReservedCPUs: cpuset.New(3)})
@@ -1970,7 +1959,7 @@ func TestAllocationStateLoadStateDifferentBootID(t *testing.T) {
 	require.NoError(t, os.WriteFile(bootIDPath, []byte(initialBootID+"\n"), 0o600))
 
 	dir := t.TempDir()
-	writer, err := checkpoint.NewManager(logger, dir)
+	writer, err := checkpoint.NewManager(logger, dir, "allocation_state")
 	require.NoError(t, err)
 	topology := newLoadStateTestTopology()
 	source := NewAllocationState(topology, AllocationStateConfig{NodeName: "boot-test", ReservedCPUs: cpuset.New(3)})
@@ -1979,7 +1968,7 @@ func TestAllocationStateLoadStateDifferentBootID(t *testing.T) {
 
 	// fake node restart
 	require.NoError(t, os.WriteFile(bootIDPath, []byte(currentBootID+"\n"), 0o600))
-	reader, err := checkpoint.NewManager(logger, dir)
+	reader, err := checkpoint.NewManager(logger, dir, "allocation_state")
 	require.NoError(t, err)
 	require.Equal(t, currentBootID, reader.GetBootID())
 	target, verifyPristine := newAllocationStateForLoadStateTest("boot-test", topology, cpuset.New(3))
