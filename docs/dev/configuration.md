@@ -156,3 +156,12 @@ schema, without silently changing its version. New examples and generated files
 must carry an explicit version. Document migration steps and chart/image
 compatibility, including rollback: an older binary generally cannot read a newer
 schema, so retain a mutually supported format until deliberately migrating.
+
+### Versioned tri-state fields
+
+Like scheduler-plugins' versioned configuration API, the public configuration
+uses named string enums for multi-state settings. For example, in
+`api/driverconfig/v1alpha1.Config`, `ForceImmediateSharedCPUReclaim` is a pointer
+to `SharedCPUReclaimPolicy`, accepting `auto`, `enabled`, or `disabled`.
+Omission and `null` preserve earlier overlay values; explicit `auto` resets an
+earlier override to runtime detection.

@@ -101,7 +101,7 @@ on - is configured through other Helm values, not through this file.
 
 `groupBy` (string, default: `numanode`)
 
-- Grouping strategy used when `cpuDeviceMode` is `grouped`.
+- Grouping strategy used when `cpuDeviceMode` is `grouped`. Ignored in `individual` mode.
 - `numanode`: groups CPUs by NUMA node.
 - `socket`: groups CPUs by socket.
 - `machine`: groups all allocatable node CPUs into a single machine-wide capacity device.
