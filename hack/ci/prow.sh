@@ -3,6 +3,9 @@ set -euxo pipefail
 
 # Note this is the default KUBECONFIG setup kind does.
 export KUBECONFIG="${KUBECONFIG:-${HOME}/.kube/config}"
+# The node fault specs reboot a worker node, so they are opt-in. The CI cluster is
+# disposable, so opt in here; the other job label filters them out anyway.
+export DRACPU_E2E_NODE_FAULT=true
 cluster="${CLUSTER_NAME:-dra-driver-cpu}"
 
 collect_crio_artifacts() {

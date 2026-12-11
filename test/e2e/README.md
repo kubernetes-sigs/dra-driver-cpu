@@ -161,6 +161,56 @@ honor these settings, where applicable.
   `app.kubernetes.io/managed-by=dra-driver-cpu-e2e` so they can be identified as resources
   created during the test.
 
+- `DRACPU_E2E_NODE_FAULT`: (optional, default unset): set it to a true value to opt in to
+  the node fault injection specs. They reboot a worker node and restart its kubelet, so they
+  skip themselves otherwise.
+
+- `DRACPU_E2E_NODE_RUNTIME`: (optional, default `docker`): the docker-compatible container
+  runtime CLI the node fault injection specs use to restart a node or its kubelet.
+
+## node fault injection
+
+> **Warning:** these specs reboot a worker node and restart its kubelet, so they are opt-in:
+> they skip themselves unless `DRACPU_E2E_NODE_FAULT=true` is set. Run them only against a
+> cluster you can throw away.
+
+The specs labeled `node-fault` cover the reboot and reprepare behavior of the driver:
+
+- a node reboot must make the driver prepare the claim again and bring the container back with
+  the same number of CPUs, without recording prepare or unprepare errors;
+- a kubelet-only restart must *not* trigger a second prepare, because the kubelet keeps the
+  claim's devices and CDI IDs in its DRA manager state;
+- a driver-only restart must leave the containers untouched and keep the same allocation
+  without a second prepare;
+- deleting and recreating a pod bound to the same claim must release and re-acquire the CPUs;
+  when the idle CPU pool is unchanged, the same CPUs are normally selected again, while
+  grouped mode does not generally guarantee exact CPU reuse.
+
+The kubelet API does not expose these faults, so the specs inject them by acting on the
+container which backs the node, using the container runtime CLI configured through
+`DRACPU_E2E_NODE_RUNTIME`. This only supports the kind setup: a docker-compatible CLI on the
+test host, and node images which run systemd, because the kubelet is restarted through
+systemd. Every node is a container running on the same host as the test binary and named
+after the node. The specs skip themselves when the CLI is missing, is not docker-compatible,
+no container is named after the node, or the node does not run systemd.
+
+A "reboot" here is a restart of that container, so the kernel boot ID the driver records in
+its checkpoint does not change and the driver restores the state it checkpointed before the
+fault. The specs therefore do not cover the previous-boot path described in the
+[persistence design notes](../../docs/dev/persistence.md); exercising that one needs a real
+host reboot.
+
+Because a node reboot restarts the driver process, its counters start from zero again, so the
+specs reason about the counters relatively rather than in absolute terms.
+
+The driver behavior these specs pin down is described for users in
+[how-it-works](../../docs/user/how-it-works.md#surviving-node-reboots-restarts-and-pod-recreation).
+
+The suite waits on real cluster operations, so `make test-e2e` passes an explicit
+`-timeout` (`DRACPU_E2E_TIMEOUT`, default `15m`). Running the suite with a direct `go test`
+call needs the same, otherwise a stuck wait ends in the 10m default timeout panic instead of
+a readable failure.
+
 ## how to run
 
 The simplest way is from your terminal:

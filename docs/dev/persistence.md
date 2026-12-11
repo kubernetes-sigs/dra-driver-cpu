@@ -88,3 +88,11 @@ Likewise, the checkpoint approach follows the general direction the kubelet reso
 (notably cpumanager) use in their latest (1.37) implementation. A notable deviation is however
 our usage of internal/external data types to decouple the checkpoint types from the internal
 types, to improve the backward/forward compatibility and the data stability.
+
+## restart scenarios
+
+The checkpoint only covers a driver restart. What happens to the allocations depends on which component restarts:
+
+- **driver restart**: the loader restores the checkpoint, so the in-memory state and the allocations match what the driver had before. A duplicate prepare for a claim already in the store reuses the recorded CPUs and rewrites the CDI spec, which is safe and idempotent.
+- **kubelet restart**: the kubelet keeps the claim's devices and CDI device IDs in its DRA manager state, so it does not call `NodePrepareResources` again and does not recreate the containers.
+- **node reboot**: the checkpoint from the previous boot is ignored, and the CDI specs do not survive because the CDI spec directory the container runtime reads can sit on a tmpfs. Kubelet calls `NodePrepareResources` again ([kubernetes/kubernetes#141966](https://github.com/kubernetes/kubernetes/pull/141966)), and the driver rewrites the missing CDI specs on the prepare path. A rebooted node has no running containers, so the first synchronize has nothing to rebuild the state from and the driver allocates the CPUs again: the workload gets the same number of exclusive CPUs, but not necessarily the same set.
