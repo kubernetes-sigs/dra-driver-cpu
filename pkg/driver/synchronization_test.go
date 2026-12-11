@@ -24,8 +24,8 @@ import (
 
 	"github.com/containerd/nri/pkg/api"
 	"github.com/go-logr/logr/testr"
+	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	cpumetrics "github.com/kubernetes-sigs/dra-driver-cpu/pkg/metrics"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
 	"github.com/stretchr/testify/require"
@@ -72,7 +72,7 @@ func TestSynchronizeSharedOnlyCPUsRecoversExhaustedPool(t *testing.T) {
 		CheckpointDir: t.TempDir(),
 		DriverName:    testDriverName, NodeName: testNodeName,
 		SharedOnlyCPUs: cpuset.New(0),
-		CPUDeviceMode:  device.CPU_DEVICE_MODE_GROUPED, CPUDeviceGroupBy: device.GROUP_BY_SOCKET,
+		CPUDeviceMode:  driverconfig.CPUDeviceModeGrouped, CPUDeviceGroupBy: driverconfig.CPUGroupModeSocket,
 	})
 	require.NoError(t, err)
 	allocatable := cpuset.New(1, 2, 3)

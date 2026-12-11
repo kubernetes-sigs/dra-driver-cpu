@@ -14,12 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// The test file lives in package driverconfig_test (external test package) to
-// verify the exported API without access to internal helpers.
-package driverconfig_test
+package driverconfig
 
 import (
-	"errors"
 	"flag"
 	"io"
 	"os"
@@ -29,18 +26,16 @@ import (
 
 	"github.com/go-logr/logr/funcr"
 	"github.com/go-logr/logr/testr"
-	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 // newFlagSource creates a Flags Source handing the backing FlagSet transparently.
-func newFlagSource(t *testing.T, args []string) driverconfig.Source {
+func newFlagSource(t *testing.T, args []string) Source {
 	t.Helper()
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
-	src, err := driverconfig.FromFlags(fs)
+	src, err := FromFlags(fs)
 	require.NoError(t, err)
 	require.NoError(t, fs.Parse(args))
 	return src
@@ -54,12 +49,19 @@ func writeFile(t *testing.T, dir, name, content string) string {
 	return path
 }
 
-// TestResolve_NoSources: no sources returns Default() unchanged.
+// TestResolve_NoSources: no sources applies runtime and versioned defaults.
 func TestResolve_NoSources(t *testing.T) {
-	result, err := driverconfig.Resolve(testr.New(t), nil)
+	result, err := Resolve(testr.New(t), nil)
 
 	require.NoError(t, err)
-	assert.Equal(t, driverconfig.Default(), result)
+	assert.Equal(t, Config{
+		BindAddress:    ":8080",
+		CPUDeviceMode:  "grouped",
+		CPUGroupMode:   "numanode",
+		Allocator:      "cpumanager",
+		KubeletRootDir: "/var/lib/kubelet",
+		CheckpointDir:  "/run/dra-driver-cpu",
+	}, result)
 }
 
 // TestResolve_FileOverridesDefaults: file values are applied when no CLI flags are set.
@@ -73,37 +75,36 @@ reservedCPUs: "0-3"
 sharedOnlyCPUs: "2-5"
 sysfsOverlay: /custom/sysfs
 publishNodeAllocatableResourceMapping: true
-forceImmediateSharedCPUReclaim: true
+forceImmediateSharedCPUReclaim: enabled
 checkpointDir: /custom/checkpoints/
 `)
 
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, device.CPU_DEVICE_MODE_INDIVIDUAL, result.CPUDeviceMode)
-	assert.Equal(t, device.GROUP_BY_SOCKET, result.GroupBy)
+	assert.Equal(t, CPUDeviceModeIndividual, result.CPUDeviceMode)
+	assert.Equal(t, CPUGroupModeSocket, result.CPUGroupMode)
 	assert.Equal(t, "0-3", result.ReservedCPUs)
 	assert.Equal(t, "2-5", result.SharedOnlyCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
 	assert.True(t, result.PublishNodeAllocatableResourceMapping)
-	require.NotNil(t, result.ForceImmediateSharedCPUReclaim)
-	assert.True(t, *result.ForceImmediateSharedCPUReclaim)
+	assert.Equal(t, SharedCPUReclaimEnabled, result.ForceImmediateSharedCPUReclaim)
 	assert.Equal(t, "/custom/checkpoints", result.CheckpointDir)
 }
 
 func TestResolve_CheckpointDirIsConfigFileOnly(t *testing.T) {
 	fs := flag.NewFlagSet("testCheckpointDir", flag.ContinueOnError)
-	_, err := driverconfig.FromFlags(fs)
+	_, err := FromFlags(fs)
 	require.NoError(t, err)
 	require.NoError(t, fs.Parse([]string{}))
 
 	require.Nil(t, fs.Lookup("checkpoint-dir"))
 
-	result, err := driverconfig.Resolve(testr.New(t), nil)
+	result, err := Resolve(testr.New(t), nil)
 	require.NoError(t, err)
-	assert.Equal(t, checkpoint.DefaultDirectory, result.CheckpointDir)
+	assert.Equal(t, v1alpha1.DefaultCheckpointDir, result.CheckpointDir)
 }
 
 func TestResolve_CleansCheckpointDir(t *testing.T) {
@@ -113,8 +114,8 @@ apiVersion: v1alpha1
 checkpointDir: /custom/checkpoints/../cache
 `)
 
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.NoError(t, err)
@@ -134,8 +135,8 @@ kubeconfig: /from/file
 		"--kubeconfig=/from/flag",
 	})
 
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 		src,
 	})
 
@@ -144,12 +145,8 @@ kubeconfig: /from/file
 	assert.Equal(t, "0-3", result.ReservedCPUs)
 }
 
-// TestResolve_RejectsAmbiguousKeys covers the ways a config file can reach a field
-// without naming it the way the schema does. Each has to fail, and the message
-// has to say what to write instead: for an excluded field that is the
-// alternative setting rather than the canonical spelling, which the next check
-// refuses anyway, and a name matching no field at all stays the decoder's to
-// report.
+// TestResolve_RejectsAmbiguousKeys ensures strict decoding rejects keys that
+// do not exactly match the versioned schema, even when flags override them.
 func TestResolve_RejectsAmbiguousKeys(t *testing.T) {
 	for _, tc := range []struct {
 		name            string
@@ -160,26 +157,26 @@ func TestResolve_RejectsAmbiguousKeys(t *testing.T) {
 	}{{
 		name:         "folded spelling",
 		file:         "apiVersion: v1alpha1\nreservedcpus: \"0-3\"\n",
-		wantContains: []string{"reservedcpus", "reservedCPUs"},
+		wantContains: []string{`unknown field "reservedcpus"`},
 	}, {
 		name:         "folded spelling, mixed case",
 		file:         "apiVersion: v1alpha1\nReservedCPUs: \"0-3\"\n",
-		wantContains: []string{"ReservedCPUs", "reservedCPUs"},
+		wantContains: []string{`unknown field "ReservedCPUs"`},
 	}, {
 		name:         "folded spelling, upper case",
 		file:         "apiVersion: v1alpha1\nRESERVEDCPUS: \"0-3\"\n",
-		wantContains: []string{"RESERVEDCPUS", "reservedCPUs"},
+		wantContains: []string{`unknown field "RESERVEDCPUS"`},
 	}, {
 		name:         "folded spelling, one letter",
 		file:         "apiVersion: v1alpha1\nreservedCpus: \"0-3\"\n",
-		wantContains: []string{"reservedCpus", "reservedCPUs"},
+		wantContains: []string{`unknown field "reservedCpus"`},
 	}, {
 		// Without this the file reached the precedence pass, where the delete is
 		// by exact name, and overwrote the flag.
 		name:         "folded spelling against an explicit flag",
 		file:         "apiVersion: v1alpha1\nKubeConfig: /from/file\n",
 		flags:        []string{"--kubeconfig=/from/flag"},
-		wantContains: []string{"KubeConfig", "kubeconfig"},
+		wantContains: []string{`unknown field "KubeConfig"`},
 	}, {
 		name:         "the same key twice",
 		file:         "apiVersion: v1alpha1\nreservedCPUs: \"0-1\"\nreservedCPUs: \"2-3\"\n",
@@ -189,24 +186,23 @@ func TestResolve_RejectsAmbiguousKeys(t *testing.T) {
 		file:         "apiVersion: v1alpha1\nreservedCPUs: \"0-1\"\nreservedcpus: \"2-3\"\n",
 		wantContains: []string{"reservedcpus"},
 	}, {
-		name:            "folded apiVersion",
-		file:            "ApiVersion: v1alpha1\nreservedCPUs: \"0-1\"\n",
-		wantContains:    []string{`use "apiVersion"`},
-		wantNotContains: []string{"unknown field"},
+		name:         "folded apiVersion",
+		file:         "ApiVersion: v1alpha1\nreservedCPUs: \"0-1\"\n",
+		wantContains: []string{`unknown field "ApiVersion"`},
 	}, {
 		name:            "folded excluded field",
 		file:            "apiVersion: v1alpha1\nbindaddress: \":9999\"\n",
-		wantContains:    []string{"not configurable via the config file", "healthzPort"},
+		wantContains:    []string{`unknown field "bindaddress"`, "not configurable via the config file", "healthzPort"},
 		wantNotContains: []string{"is spelled differently"},
 	}, {
 		name:            "folded excluded field, upper case",
 		file:            "apiVersion: v1alpha1\nBINDADDRESS: \":9999\"\n",
-		wantContains:    []string{"not configurable via the config file", "healthzPort"},
+		wantContains:    []string{`unknown field "BINDADDRESS"`, "not configurable via the config file", "healthzPort"},
 		wantNotContains: []string{"is spelled differently"},
 	}, {
 		name:            "folded excluded field with a flag alternative",
 		file:            "apiVersion: v1alpha1\nexposepcieroots: true\n",
-		wantContains:    []string{"not configurable via the config file", "args.exposePCIeRoots"},
+		wantContains:    []string{`unknown field "exposepcieroots"`, "not configurable via the config file", "args.exposePCIeRoots"},
 		wantNotContains: []string{"is spelled differently"},
 	}, {
 		name:            "a name that matches nothing",
@@ -218,13 +214,13 @@ func TestResolve_RejectsAmbiguousKeys(t *testing.T) {
 			dir := t.TempDir()
 			cfgFile := writeFile(t, dir, "config.yaml", tc.file)
 
-			sources := []driverconfig.Source{driverconfig.FromFile(cfgFile)}
+			sources := []Source{FromFile(cfgFile)}
 			if len(tc.flags) > 0 {
 				src := newFlagSource(t, tc.flags)
 				sources = append(sources, src)
 			}
 
-			_, err := driverconfig.Resolve(testr.New(t), sources)
+			_, err := Resolve(testr.New(t), sources)
 
 			require.Error(t, err)
 			for _, want := range tc.wantContains {
@@ -237,15 +233,8 @@ func TestResolve_RejectsAmbiguousKeys(t *testing.T) {
 	}
 }
 
-// TestResolve_ReportsEveryMiscasedKey: a hand-edited file usually has more than
-// one, and fixing them one restart at a time is the difference between one
-// CrashLoopBackOff and three. A key misspelled rather than miscased is not this
-// check's to batch, and the decoder reports those one at a time.
-//
-// Asserted as the whole string rather than key by key. Ranging a map named a
-// different key on each node for the same ConfigMap, so the keys are sorted, and
-// an exact message is what pins that ordering along with each canonical
-// spelling, the separator, and the shape of the whole thing.
+// TestResolve_ReportsEveryMiscasedKey checks that strict decoding reports all
+// incorrect keys in deterministic order.
 func TestResolve_ReportsEveryMiscasedKey(t *testing.T) {
 	dir := t.TempDir()
 	cfgFile := writeFile(t, dir, "config.yaml", `
@@ -255,21 +244,15 @@ groupby: socket
 cpudevicemode: individual
 `)
 
-	_, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	_, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.Error(t, err)
-	// we care about the inner error that the source reported, not about the
-	// wrapped error Resolve() produced.
-	err2 := errors.Unwrap(err)
-	if err2 == nil {
-		err2 = err
-	}
-	assert.EqualError(t, err2,
-		`field "cpudevicemode" is spelled differently from the schema; use "cpuDeviceMode"; `+
-			`field "groupby" is spelled differently from the schema; use "groupBy"; `+
-			`field "reservedcpus" is spelled differently from the schema; use "reservedCPUs"`)
+	assert.ErrorContains(t, err,
+		"check v1alpha1 configuration field names: unknown field \"cpudevicemode\"\n"+
+			"unknown field \"groupby\"\n"+
+			`unknown field "reservedcpus"`)
 }
 
 // TestResolve_PartialFile: fields absent from the file retain their default values.
@@ -280,15 +263,15 @@ apiVersion: v1alpha1
 reservedCPUs: "4-7"
 `)
 
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.NoError(t, err)
 	assert.Equal(t, "4-7", result.ReservedCPUs)
 	assert.Equal(t, ":8080", result.BindAddress)
-	assert.Equal(t, device.CPU_DEVICE_MODE_GROUPED, result.CPUDeviceMode)
-	assert.Equal(t, device.GROUP_BY_NUMA_NODE, result.GroupBy)
+	assert.Equal(t, CPUDeviceModeGrouped, result.CPUDeviceMode)
+	assert.Equal(t, CPUGroupModeNUMANode, result.CPUGroupMode)
 }
 
 // TestResolve_FileWithoutAPIVersion: omitting apiVersion is accepted.
@@ -298,8 +281,8 @@ func TestResolve_FileWithoutAPIVersion(t *testing.T) {
 reservedCPUs: "5-6"
 `)
 
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.NoError(t, err)
@@ -314,8 +297,8 @@ apiVersion: v99
 reservedCPUs: "0-3"
 `)
 
-	_, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	_, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.Error(t, err)
@@ -325,8 +308,8 @@ reservedCPUs: "0-3"
 
 // TestResolve_MissingFileIsError: a non-existent file path returns an error.
 func TestResolve_MissingFileIsError(t *testing.T) {
-	_, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile("/does/not/exist/config.yaml"),
+	_, err := Resolve(testr.New(t), []Source{
+		FromFile("/does/not/exist/config.yaml"),
 	})
 
 	require.Error(t, err)
@@ -351,7 +334,8 @@ kubeconfig: /from/file
 	// FlagSet but are not Config fields.
 	fs.String("config", "", "path to the config file")
 	fs.Int("v", 0, "log verbosity")
-	src, err := driverconfig.FromFlags(fs)
+
+	src, err := FromFlags(fs)
 	require.NoError(t, err)
 	require.NoError(t, fs.Parse([]string{
 		"--config=" + cfgFile,
@@ -364,8 +348,8 @@ kubeconfig: /from/file
 		logs.WriteString(prefix + " " + args + "\n")
 	}, funcr.Options{Verbosity: 10})
 
-	got, err := driverconfig.Resolve(logger, []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	got, err := Resolve(logger, []Source{
+		FromFile(cfgFile),
 		src,
 	})
 
@@ -391,7 +375,7 @@ func TestRemovedFlags_AreRejected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fs := flag.NewFlagSet("test", flag.ContinueOnError)
 			fs.SetOutput(io.Discard)
-			_, err := driverconfig.FromFlags(fs)
+			_, err := FromFlags(fs)
 			require.NoError(t, err)
 
 			assert.Nil(t, fs.Lookup(name))
@@ -402,32 +386,39 @@ func TestRemovedFlags_AreRejected(t *testing.T) {
 
 // TestResolve_EmptyFilePath: an empty file path is a no-op.
 func TestResolve_EmptyFilePath(t *testing.T) {
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(""),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(""),
 	})
 
 	require.NoError(t, err)
-	assert.Equal(t, driverconfig.Default(), result)
+	assert.Equal(t, Config{
+		BindAddress:    ":8080",
+		CPUDeviceMode:  "grouped",
+		CPUGroupMode:   "numanode",
+		Allocator:      "cpumanager",
+		KubeletRootDir: "/var/lib/kubelet",
+		CheckpointDir:  "/run/dra-driver-cpu",
+	}, result)
 }
 
 // TestDefault pins the built-in default values.
 func TestDefault(t *testing.T) {
-	d := driverconfig.Default()
+	d := Default()
 
 	assert.Equal(t, ":8080", d.BindAddress)
-	assert.Equal(t, device.CPU_DEVICE_MODE_GROUPED, d.CPUDeviceMode)
-	assert.Equal(t, device.GROUP_BY_NUMA_NODE, d.GroupBy)
+	assert.Equal(t, CPUDeviceModeGrouped, d.CPUDeviceMode)
+	assert.Equal(t, CPUGroupModeNUMANode, d.CPUGroupMode)
 	// The kubelet root defaults to the standard location, so behavior is
 	// unchanged unless the kubelet --root-dir is relocated.
-	assert.Equal(t, driverconfig.DefaultKubeletRootDir, d.KubeletRootDir)
-	assert.Equal(t, checkpoint.DefaultDirectory, d.CheckpointDir)
+	assert.Equal(t, v1alpha1.DefaultKubeletRootDir, d.KubeletRootDir)
+	assert.Equal(t, v1alpha1.DefaultCheckpointDir, d.CheckpointDir)
 	// Fields with no built-in default must be zero/empty.
 	assert.Empty(t, d.Kubeconfig)
 	assert.Empty(t, d.HostnameOverride)
 	assert.Empty(t, d.ReservedCPUs)
 	assert.False(t, d.ExposePCIeRoots)
 	assert.False(t, d.PublishNodeAllocatableResourceMapping)
-	assert.Nil(t, d.ForceImmediateSharedCPUReclaim) // defaults to auto-detect (nil)
+	assert.Equal(t, SharedCPUReclaimAuto, d.ForceImmediateSharedCPUReclaim)
 }
 
 // TestResolve_InvalidCPUDeviceModeIsError: an invalid cpuDeviceMode in the file is rejected.
@@ -438,8 +429,8 @@ apiVersion: v1alpha1
 cpuDeviceMode: garbage
 `)
 
-	_, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	_, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.Error(t, err)
@@ -455,8 +446,8 @@ apiVersion: v1alpha1
 groupBy: garbage
 `)
 
-	_, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	_, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 	})
 
 	require.Error(t, err)
@@ -472,27 +463,21 @@ func TestResolve_ExcludedFieldInFileIsError(t *testing.T) {
 		content  string
 		wantErrs []string
 	}{
-		{field: "bindAddress", content: "bindAddress: \":9090\"", wantErrs: []string{"not configurable via the config file"}},
-		{field: "exposePCIeRoots", content: "exposePCIeRoots: true", wantErrs: []string{"not configurable via the config file"}},
+		{field: "bindAddress", content: "bindAddress: \":9090\"", wantErrs: []string{"not configurable via the config file", "healthzPort"}},
+		{field: "exposePCIeRoots", content: "exposePCIeRoots: true", wantErrs: []string{"not configurable via the config file", "args.exposePCIeRoots"}},
 		{field: "showMetrics", content: "showMetrics: true", wantErrs: []string{"unknown field"}},
 		{
-			field:   "kubeletRootDir",
-			content: "kubeletRootDir: /mnt/fast/k8s/kubelet",
-			// The error must name both routes or a Helm user will not know
-			// kubeletRootDir is what the chart actually maps the flag to.
-			wantErrs: []string{
-				"not configurable via the config file",
-				"use the chart's top-level kubeletRootDir value",
-				"--kubelet-root-dir when running the binary directly",
-			},
+			field:    "kubeletRootDir",
+			content:  "kubeletRootDir: /mnt/fast/k8s/kubelet",
+			wantErrs: []string{"not configurable via the config file", "top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			dir := t.TempDir()
 			cfgFile := writeFile(t, dir, "config.yaml", "apiVersion: v1alpha1\n"+tc.content+"\n")
 
-			_, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-				driverconfig.FromFile(cfgFile),
+			_, err := Resolve(testr.New(t), []Source{
+				FromFile(cfgFile),
 			})
 
 			require.Error(t, err)
@@ -546,7 +531,7 @@ func TestResolve_KubeletRootDirFromFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			src := newFlagSource(t, tc.args)
 
-			result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
+			result, err := Resolve(testr.New(t), []Source{
 				src,
 			})
 
@@ -586,7 +571,7 @@ func TestFromFlags_BoolAndStringValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			src := newFlagSource(t, tc.args)
 
-			result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{src})
+			result, err := Resolve(testr.New(t), []Source{src})
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantPCIeRoots, result.ExposePCIeRoots)
@@ -612,7 +597,7 @@ func TestResolve_KubeletRootDirWithAConfigFile(t *testing.T) {
 			name:     "a differently spelled key cannot override the flag",
 			content:  "kubeletrootdir: /wrong/root",
 			args:     []string{"--kubelet-root-dir=/correct/root"},
-			wantErrs: []string{"kubeletrootdir", "not configurable via the config file"},
+			wantErrs: []string{`unknown field "kubeletrootdir"`, "not configurable via the config file", "top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
 		{
 			// The control. Refusing every file that mentions anything would close
@@ -639,8 +624,8 @@ func TestResolve_KubeletRootDirWithAConfigFile(t *testing.T) {
 
 			src := newFlagSource(t, tc.args)
 
-			result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-				driverconfig.FromFile(cfgFile),
+			result, err := Resolve(testr.New(t), []Source{
+				FromFile(cfgFile),
 				src,
 			})
 
@@ -670,12 +655,53 @@ reservedCPUs: "0-3"
 		"--expose-pcie-roots=true",
 	})
 
-	result, err := driverconfig.Resolve(testr.New(t), []driverconfig.Source{
-		driverconfig.FromFile(cfgFile),
+	result, err := Resolve(testr.New(t), []Source{
+		FromFile(cfgFile),
 		src,
 	})
 
 	require.NoError(t, err)
 	assert.True(t, result.ExposePCIeRoots)
 	assert.Equal(t, "0-3", result.ReservedCPUs)
+}
+
+func TestResolveValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		config   string
+		args     []string
+		wantRoot string
+		wantErr  string
+	}{
+		{name: "defaults", wantRoot: "/var/lib/kubelet"},
+		{name: "machine external", config: "groupBy: machine\nallocator: external\n", wantRoot: "/var/lib/kubelet"},
+		{name: "machine CPU manager", config: "groupBy: machine\n", wantErr: `invalid allocator "cpumanager" with groupBy "machine": must be "external"`},
+		{name: "individual mode ignores machine grouping", config: "cpuDeviceMode: individual\ngroupBy: machine\n", wantRoot: "/var/lib/kubelet"},
+		{name: "empty checkpoint directory", config: "checkpointDir: \"\"\n", wantErr: "invalid checkpoint directory: path must not be empty"},
+		{name: "relative checkpoint directory", config: "checkpointDir: relative/checkpoints\n", wantErr: `invalid checkpoint directory: path "relative/checkpoints" must be an absolute path`},
+		{name: "invalid enum", config: "allocator: unknown\n", wantErr: `invalid allocator "unknown"`},
+		{name: "empty enum", config: "allocator: \"\"\n", wantErr: `invalid allocator ""`},
+		{name: "relocated root", args: []string{"--kubelet-root-dir=/mnt/a/../kubelet//"}, wantRoot: "/mnt/kubelet"},
+		{name: "empty root", args: []string{"--kubelet-root-dir="}, wantErr: "must not be empty"},
+		{name: "relative root", args: []string{"--kubelet-root-dir=relative/kubelet"}, wantErr: "must be an absolute path"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sources []Source
+			if tc.config != "" {
+				path := filepath.Join(t.TempDir(), "config.yaml")
+				require.NoError(t, os.WriteFile(path, []byte(tc.config), 0600))
+				sources = append(sources, FromFile(path))
+			}
+
+			sources = append(sources, newFlagSource(t, tc.args))
+
+			got, err := Resolve(testr.New(t), sources)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.wantRoot, got.KubeletRootDir)
+			}
+		})
+	}
 }

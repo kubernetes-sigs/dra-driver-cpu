@@ -30,23 +30,31 @@ type Source interface {
 
 func Resolve(logger logr.Logger, sources []Source) (Config, error) {
 	cfg := Default()
-	logger.WithValues("stage", "default").V(6).Info("config", cfg.LogValues()...)
+
+	logger.WithValues("stage", "initial").V(6).Info("config", cfg.LogValues()...)
 
 	for _, src := range sources {
-		if err := src.Apply(logger, &cfg); err != nil {
+		lh := logger.WithValues("applied", src.Name())
+		if err := src.Apply(lh, &cfg); err != nil {
 			return Config{}, fmt.Errorf("cannot apply %s: %w", src.Name(), err)
 		}
-		logger.WithValues("applied", src.Name()).V(6).Info("config", cfg.LogValues()...)
+		lh.V(6).Info("config", cfg.LogValues()...)
 	}
+
+	Finalize(&cfg)
+	if err := cfg.Validate(); err != nil {
+		return Config{}, fmt.Errorf("cannot validate config: %w", err)
+	}
+
+	logger.WithValues("stage", "final").V(6).Info("config", cfg.LogValues()...)
+	return cfg, nil
+}
+
+func Finalize(cfg *Config) {
 	if cfg.KubeletRootDir != "" {
 		cfg.KubeletRootDir = filepath.Clean(cfg.KubeletRootDir)
 	}
 	if cfg.CheckpointDir != "" {
 		cfg.CheckpointDir = filepath.Clean(cfg.CheckpointDir)
 	}
-	if err := cfg.Validate(); err != nil {
-		return Config{}, fmt.Errorf("cannot validate config: %w", err)
-	}
-	logger.WithValues("stage", "validated").V(6).Info("config", cfg.LogValues()...)
-	return cfg, nil
 }

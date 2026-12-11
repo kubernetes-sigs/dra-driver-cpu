@@ -21,7 +21,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	cpusetmatchers "github.com/kubernetes-sigs/dra-driver-cpu/test/matchers/cpuset"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -34,6 +34,7 @@ import (
 	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/cpuset"
+	"k8s.io/utils/ptr"
 )
 
 const (
@@ -51,8 +52,8 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 		dracpuTesterImage string
 		allocatableCPUs   cpuset.CPUSet
 		reservedCPUs      cpuset.CPUSet
-		cpuDeviceMode     string
-		groupBy           string
+		cpuDeviceMode     driverconfigv1alpha1.CPUDeviceMode
+		groupBy           driverconfigv1alpha1.CPUGroupMode
 		orgDaemonSet      *appsv1.DaemonSet
 	)
 
@@ -82,8 +83,8 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 
 		cfgValues, err := getDriverConfigValues(ctx, rootFxt.K8SClientset, daemonSetNamespace, orgDaemonSet)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read dracpu driver config values")
-		cpuDeviceMode = cfgValues.CPUDeviceMode
-		groupBy = cfgValues.GroupBy
+		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
+		groupBy = ptr.Deref(cfgValues.GroupBy, "")
 
 		// Find target node
 		targetNode, err = e2enode.PickWorker(ctx, rootFxt.K8SClientset, 5*time.Second, 1*time.Minute, rootFxt.Log)
@@ -102,7 +103,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 	})
 
 	ginkgo.It("should recover shared pool mask and preserve exclusive mask after restart", func(ctx context.Context) {
-		if cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED && groupBy == device.GROUP_BY_MACHINE {
+		if cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped && groupBy == driverconfigv1alpha1.CPUGroupModeMachine {
 			ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 		}
 		fxt := rootFxt.WithPrefix("reconciliation")
@@ -115,14 +116,14 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 				Name: "cpu-claim-reconcile-exclusive",
 			},
 			Spec: resourcev1.ResourceClaimTemplateSpec{
-				Spec: makeResourceClaimSpec(2, cpuDeviceMode == "grouped"),
+				Spec: makeResourceClaimSpec(2, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
 			},
 		}
 		createdClaimTemplate, err := fxt.K8SClientset.ResourceV1().ResourceClaimTemplates(fxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
 		driverConfig := getDriverConfig(ctx, fxt.K8SClientset)
-		pod1 := makeTesterPodWithExclusiveCPUClaim(fxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 2, targetNode.Name, driverConfig.PublishNodeAllocatableResourceMapping)
+		pod1 := makeTesterPodWithExclusiveCPUClaim(fxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 2, targetNode.Name, ptr.Deref(driverConfig.PublishNodeAllocatableResourceMapping, false))
 		createdPod1, err := e2epod.CreateSync(ctx, fxt.K8SClientset, pod1)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
 

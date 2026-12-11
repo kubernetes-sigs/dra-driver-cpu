@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -45,6 +46,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/utils/cpuset"
+	"k8s.io/utils/ptr"
 )
 
 const (
@@ -85,7 +87,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 		targetNode        *v1.Node
 		daemonSet         *appsv1.DaemonSet
 		orgDaemonSet      *appsv1.DaemonSet
-		cfgValues         driverConfigValues
+		cfgValues         driverconfigv1alpha1.Config
 		claimSpec         resourcev1.ResourceClaimSpec
 		portForwardConfig *rest.Config
 		baselineMetrics   string
@@ -114,20 +116,20 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 
 		cfgValues, err = getDriverConfigValues(ctx, rootFxt.K8SClientset, daemonSetNamespace, daemonSet)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read dracpu driver config values")
-		cpuDeviceMode := cfgValues.CPUDeviceMode
-		groupBy := cfgValues.GroupBy
+		cpuDeviceMode := ptr.Deref(cfgValues.CPUDeviceMode, "")
+		groupBy := ptr.Deref(cfgValues.GroupBy, "")
 
-		if cpuDeviceMode == "grouped" && groupBy == "machine" {
+		if cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped && groupBy == driverconfigv1alpha1.CPUGroupModeMachine {
 			var reservedCPUs cpuset.CPUSet
-			if len(cfgValues.ReservedCPUs) > 0 {
-				reservedCPUs, err = cpuset.Parse(cfgValues.ReservedCPUs)
+			if len(ptr.Deref(cfgValues.ReservedCPUs, "")) > 0 {
+				reservedCPUs, err = cpuset.Parse(ptr.Deref(cfgValues.ReservedCPUs, ""))
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
 			}
 			availableCPUs, err := discoverAvailableCPUs(ctx, metricsFxt, targetNode.Name, dracpuTesterImage, reservedCPUs)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
-			if len(cfgValues.SharedOnlyCPUs) > 0 {
+			if len(ptr.Deref(cfgValues.SharedOnlyCPUs, "")) > 0 {
 				// The driver rejects an opaque cpuset that names a shared-only CPU.
-				sharedOnlyCPUs, err := cpuset.Parse(cfgValues.SharedOnlyCPUs)
+				sharedOnlyCPUs, err := cpuset.Parse(ptr.Deref(cfgValues.SharedOnlyCPUs, ""))
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
 				availableCPUs = availableCPUs.Difference(sharedOnlyCPUs)
 			}
@@ -138,7 +140,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			cpuID := availableCPUs.UnsortedList()[0]
 			claimSpec = makeResourceClaimSpecWithOpaqueConfig(1, true, cpuset.New(cpuID).String())
 		} else {
-			claimSpec = makeResourceClaimSpec(1, cpuDeviceMode == "grouped")
+			claimSpec = makeResourceClaimSpec(1, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped)
 		}
 
 		portForwardConfig, err = client.NewK8SConfig()
@@ -169,7 +171,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			createdClaimTemplate, err := metricsFxt.K8SClientset.ResourceV1().ResourceClaimTemplates(metricsFxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
-			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, getDriverConfig(ctx, metricsFxt.K8SClientset).PublishNodeAllocatableResourceMapping)
+			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, ptr.Deref(getDriverConfig(ctx, metricsFxt.K8SClientset).PublishNodeAllocatableResourceMapping, false))
 			createdPod, err := e2epod.CreateSync(ctx, metricsFxt.K8SClientset, testerPod)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
@@ -246,7 +248,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			createdClaimTemplate, err := metricsFxt.K8SClientset.ResourceV1().ResourceClaimTemplates(metricsFxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
-			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, getDriverConfig(ctx, metricsFxt.K8SClientset).PublishNodeAllocatableResourceMapping)
+			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, ptr.Deref(getDriverConfig(ctx, metricsFxt.K8SClientset).PublishNodeAllocatableResourceMapping, false))
 			createdPod, err := e2epod.CreateSync(ctx, metricsFxt.K8SClientset, testerPod)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 

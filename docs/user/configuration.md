@@ -101,7 +101,7 @@ on - is configured through other Helm values, not through this file.
 
 `groupBy` (string, default: `numanode`)
 
-- Grouping strategy used when `cpuDeviceMode` is `grouped`.
+- Grouping strategy used when `cpuDeviceMode` is `grouped`. Ignored in `individual` mode.
 - `numanode`: groups CPUs by NUMA node.
 - `socket`: groups CPUs by socket.
 - `machine`: groups all allocatable node CPUs into a single machine-wide capacity device.
@@ -174,7 +174,7 @@ on - is configured through other Helm values, not through this file.
   trying to join an already-bound request are rejected. See
   [Sharing resource claims](feature-support.md#sharing-resource-claims).
 
-`forceImmediateSharedCPUReclaim` (bool, default: unset)
+`forceImmediateSharedCPUReclaim` (string, default: `auto`)
 
 When a Pod is deleted and its exclusive CPU claim is released, those CPUs go back to the
 shared pool. With this option disabled, already-running shared containers keep using their
@@ -187,12 +187,16 @@ prone to deadlock on the update this option sends. The NRI handshake reports the
 name and version but not the NRI version it vendors, so the driver decides from a list of
 known-safe runtime versions:
 
-- **Unset (default)**: enabled on containerd 2.4.0+ and CRI-O 1.37.0+, disabled on older or
+- **`auto` (default)**: enabled on containerd 2.4.0+ and CRI-O 1.37.0+, disabled on older or
   unknown runtimes (k3s, microk8s, vendor forks). The driver decides again each time it
   reconnects to the runtime, and logs the decision.
-- **`true`**: enabled regardless of runtime version. Only use this if you know your runtime
+- **`enabled`**: enabled regardless of runtime version. Only use this if you know your runtime
   includes containerd/nri#301.
-- **`false`**: disabled, even on known-safe runtimes.
+- **`disabled`**: disabled, even on known-safe runtimes.
+
+Omitting this field or setting it to `null` preserves the earlier configuration
+value, which is `auto` unless already overridden. Explicit `auto` resets an earlier
+override to runtime detection. Boolean values (`true` and `false`) are not accepted.
 
 If the update fails, it is logged and the claim is still reported as released: the
 containers keep their current cpuset until their next lifecycle event, exactly as without

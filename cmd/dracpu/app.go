@@ -185,9 +185,10 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		}
 	}()
 
+	kubeConfig := cfg.Kubeconfig
 	var restConfig *rest.Config
-	if cfg.Kubeconfig != "" {
-		restConfig, err = clientcmd.BuildConfigFromFlags("", cfg.Kubeconfig)
+	if kubeConfig != "" {
+		restConfig, err = clientcmd.BuildConfigFromFlags("", kubeConfig)
 	} else {
 		// creates the in-cluster config
 		restConfig, err = rest.InClusterConfig()
@@ -218,16 +219,20 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 	ctx, stop := signal.NotifyContext(ctx, unix.SIGINT, unix.SIGTERM)
 	defer stop()
 
+	sharedCPUReclaim, err := cfg.ForceImmediateSharedCPUReclaim.Bool()
+	if err != nil {
+		return fmt.Errorf("configure immediate shared CPU reclaim: %w", err)
+	}
 	driverConfig := driver.Config{
 		DriverName:                            dracpuapi.DriverName,
 		NodeName:                              nodeName,
 		ReservedCPUs:                          reservedCPUSet,
 		SharedOnlyCPUs:                        sharedOnlyCPUSet,
 		CPUDeviceMode:                         cfg.CPUDeviceMode,
-		CPUDeviceGroupBy:                      cfg.GroupBy,
+		CPUDeviceGroupBy:                      cfg.CPUGroupMode,
 		ExposePCIeRoots:                       cfg.ExposePCIeRoots,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
-		ForceImmediateSharedCPUReclaim:        cfg.ForceImmediateSharedCPUReclaim,
+		ForceImmediateSharedCPUReclaim:        sharedCPUReclaim,
 		Metrics:                               cpumetrics.New(prometheus.DefaultRegisterer),
 		KubeletRootDir:                        cfg.KubeletRootDir,
 		CheckpointDir:                         cfg.CheckpointDir,

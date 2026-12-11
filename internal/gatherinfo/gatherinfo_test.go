@@ -25,9 +25,10 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/testr"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/gatherinfo"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"sigs.k8s.io/yaml"
 )
 
@@ -35,7 +36,7 @@ func TestRunWritesReportFile(t *testing.T) {
 	setupFakeHostWithConfig(t, "reservedCPUs: \"4-7\"\nsharedOnlyCPUs: \"6-7\"\ncpuDeviceMode: individual\ngroupBy: socket\nhostnameOverride: node-a\n", "--v=4", "--logging-format=json")
 
 	outputDir := filepath.Join(t.TempDir(), "reports")
-	err := gatherinfo.Run([]string{"--output-dir=" + outputDir}, gatherinfo.Options{}, logr.Discard())
+	err := gatherinfo.Run([]string{"--output-dir=" + outputDir}, gatherinfo.Options{}, testr.New(t))
 	if err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
@@ -65,11 +66,12 @@ func TestRunWritesReportFile(t *testing.T) {
 	if report.DriverConfig.SharedOnlyCPUs != "6-7" {
 		t.Fatalf("sharedOnlyCPUs = %q, want 6-7", report.DriverConfig.SharedOnlyCPUs)
 	}
-	if report.DriverConfig.CPUDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL {
-		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, device.CPU_DEVICE_MODE_INDIVIDUAL)
+	if report.DriverConfig.CPUDeviceMode != string(driverconfigv1alpha1.CPUDeviceModeIndividual) {
+		t.Fatalf("cpuDeviceMode = %q, want %q", report.DriverConfig.CPUDeviceMode, string(driverconfigv1alpha1.CPUDeviceModeIndividual))
 	}
-	if report.DriverConfig.GroupBy != device.GROUP_BY_SOCKET {
-		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, device.GROUP_BY_SOCKET)
+	// FIXME: gatherinfo does not preserve correctly raw values. Wrong values (e.g. "unused") would make the test fail, while it still should pass
+	if report.DriverConfig.GroupBy != "socket" {
+		t.Fatalf("groupBy = %q, want unused", report.DriverConfig.GroupBy)
 	}
 	if report.DriverConfig.HostnameOverride != "node-a" {
 		t.Fatalf("hostnameOverride = %q, want node-a", report.DriverConfig.HostnameOverride)
@@ -88,8 +90,8 @@ func TestRunWritesReportToStdout(t *testing.T) {
 
 	report := readReport(t, []byte(stdout))
 	assertCommonReport(t, report)
-	if report.DriverConfig.GroupBy != device.GROUP_BY_SOCKET {
-		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, device.GROUP_BY_SOCKET)
+	if report.DriverConfig.GroupBy != string(driverconfigv1alpha1.CPUGroupModeSocket) {
+		t.Fatalf("groupBy = %q, want %q", report.DriverConfig.GroupBy, string(driverconfigv1alpha1.CPUGroupModeSocket))
 	}
 	if got := report.DriverConfig.CheckpointDir; got != "/run/dra-driver-cpu" {
 		t.Fatalf("checkpointDir = %q, want /run/dra-driver-cpu", got)

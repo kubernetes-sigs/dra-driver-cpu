@@ -17,55 +17,31 @@ limitations under the License.
 package driverconfig
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
-
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 )
 
-// Validate checks that enum fields hold recognised values and that path fields
-// are non-empty and absolute.
-// Config files bypass the flag.Value validators, so Resolve calls this after merging.
-func (c Config) Validate() error {
-	if c.CPUDeviceMode != device.CPU_DEVICE_MODE_GROUPED && c.CPUDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL {
-		return fmt.Errorf("invalid cpuDeviceMode %q: must be %q or %q",
-			c.CPUDeviceMode, device.CPU_DEVICE_MODE_GROUPED, device.CPU_DEVICE_MODE_INDIVIDUAL)
+// Validate performs the final validation of a Config object.
+func (cfg Config) Validate() error {
+	if err := validatePath(cfg.KubeletRootDir); err != nil {
+		return fmt.Errorf("invalid kubelet root directory: %w", err)
 	}
-	if c.CPUDeviceMode == device.CPU_DEVICE_MODE_GROUPED {
-		if c.GroupBy != device.GROUP_BY_SOCKET && c.GroupBy != device.GROUP_BY_NUMA_NODE && c.GroupBy != device.GROUP_BY_MACHINE {
-			return fmt.Errorf("invalid groupBy %q: must be %q, %q, or %q",
-				c.GroupBy, device.GROUP_BY_SOCKET, device.GROUP_BY_NUMA_NODE, device.GROUP_BY_MACHINE)
-		}
+	if err := validatePath(cfg.CheckpointDir); err != nil {
+		return fmt.Errorf("invalid checkpoint directory: %w", err)
 	}
-	if c.Allocator != cpuallocator.ModeExternal && c.Allocator != cpuallocator.ModeCPUManager {
-		return fmt.Errorf("invalid allocator %q: must be %q or %q",
-			c.Allocator, cpuallocator.ModeExternal, cpuallocator.ModeCPUManager)
+	if cfg.CPUDeviceMode == CPUDeviceModeGrouped && cfg.CPUGroupMode == CPUGroupModeMachine && cfg.Allocator != AllocatorExternal {
+		return fmt.Errorf("invalid allocator %q with groupBy %q: must be %q", cfg.Allocator, cfg.CPUGroupMode, AllocatorExternal)
 	}
-	if c.CPUDeviceMode == device.CPU_DEVICE_MODE_GROUPED && c.GroupBy == device.GROUP_BY_MACHINE && c.Allocator != cpuallocator.ModeExternal {
-		return fmt.Errorf("invalid allocator %q with groupBy %q: must be %q", c.Allocator, device.GROUP_BY_MACHINE, cpuallocator.ModeExternal)
+	return nil
+}
+
+func validatePath(path string) error {
+	if path == "" {
+		return errors.New("path must not be empty")
 	}
-	// The kubelet root becomes socket and mount locations, so a relative path
-	// would resolve against the working directory and silently break
-	// registration.
-	//
-	// Empty is refused rather than defaulted. A tunable that takes a value
-	// should be given one, and the way this one arrives empty in practice is a
-	// chart that rendered nothing into it -- in which case the hostPath mounts
-	// rendered from the same value are wrong too, and quietly falling back to
-	// the standard root is how the driver would end up registering somewhere
-	// the kubelet is not watching. That is the failure this flag exists for.
-	if c.KubeletRootDir == "" {
-		return fmt.Errorf("invalid kubeletRootDir: must not be empty")
-	}
-	if !filepath.IsAbs(c.KubeletRootDir) {
-		return fmt.Errorf("invalid kubeletRootDir %q: must be an absolute path", c.KubeletRootDir)
-	}
-	if c.CheckpointDir == "" {
-		return fmt.Errorf("invalid checkpointDir: must not be empty")
-	}
-	if !filepath.IsAbs(c.CheckpointDir) {
-		return fmt.Errorf("invalid checkpointDir %q: must be an absolute path", c.CheckpointDir)
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("path %q must be an absolute path", path)
 	}
 	return nil
 }

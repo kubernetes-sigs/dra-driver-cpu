@@ -19,7 +19,7 @@ package e2e
 import (
 	"context"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuallocator"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	"github.com/onsi/ginkgo/v2"
@@ -29,14 +29,15 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/dynamic-resource-allocation/deviceattribute"
+	"k8s.io/utils/ptr"
 )
 
 var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOnFailure, func() {
 	var (
 		fxt                    *fixture.Fixture
-		cpuDeviceMode          string
-		groupBy                string
-		allocator              string
+		cpuDeviceMode          driverconfigv1alpha1.CPUDeviceMode
+		groupBy                driverconfigv1alpha1.CPUGroupMode
+		allocator              driverconfigv1alpha1.Allocator
 		slices                 []resourcev1.ResourceSlice
 		nodeAllocatableMapping bool
 	)
@@ -53,10 +54,10 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 
 		cfgValues, err := getDriverConfigValues(ctx, fxt.K8SClientset, daemonSetNamespace, daemonSet)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read dracpu driver config values")
-		cpuDeviceMode = cfgValues.CPUDeviceMode
-		groupBy = cfgValues.GroupBy
-		allocator = cfgValues.Allocator
-		nodeAllocatableMapping = cfgValues.PublishNodeAllocatableResourceMapping
+		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
+		groupBy = ptr.Deref(cfgValues.GroupBy, "")
+		allocator = ptr.Deref(cfgValues.Allocator, "")
+		nodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
 		fxt.Log.Info("daemonset configuration", "cpuDeviceMode", cpuDeviceMode, "groupBy", groupBy, "allocator", allocator, "nodeAllocatableMapping", nodeAllocatableMapping)
 
 		ginkgo.By("listing ResourceSlices for driver " + driverName)
@@ -89,7 +90,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 
 		var checks []attrCheck
 		switch cpuDeviceMode {
-		case device.CPU_DEVICE_MODE_INDIVIDUAL:
+		case driverconfigv1alpha1.CPUDeviceModeIndividual:
 			checks = []attrCheck{
 				// DRA standard attributes first
 				{deviceattribute.StandardDeviceAttributeNUMANode, isInt},
@@ -103,12 +104,12 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 			}
 		default:
 			switch groupBy {
-			case device.GROUP_BY_MACHINE:
+			case driverconfigv1alpha1.CPUGroupModeMachine:
 				checks = []attrCheck{
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
-			case device.GROUP_BY_NUMA_NODE:
+			case driverconfigv1alpha1.CPUGroupModeNUMANode:
 				checks = []attrCheck{
 					// DRA standard attributes first
 					{deviceattribute.StandardDeviceAttributeNUMANode, isInt},
@@ -117,14 +118,14 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
-			case device.GROUP_BY_SOCKET:
+			case driverconfigv1alpha1.CPUGroupModeSocket:
 				checks = []attrCheck{
 					{device.AttributeSocketID, isInt},
 					{device.AttributeSMTEnabled, isBool},
 					{device.AttributeNumCPUs, isInt},
 				}
 			default:
-				ginkgo.Fail("unknown CPU device group-by configuration: " + groupBy)
+				ginkgo.Fail("unknown CPU device group-by configuration: " + string(groupBy))
 			}
 		}
 
@@ -142,7 +143,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 	})
 
 	ginkgo.It("should publish SMT layouts only for grouped external allocation", func() {
-		expectSMTLayout := cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED && allocator == cpuallocator.ModeExternal
+		expectSMTLayout := cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped && allocator == driverconfigv1alpha1.AllocatorExternal
 
 		for _, slice := range slices {
 			for _, dev := range slice.Spec.Devices {
@@ -182,7 +183,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 				nar := dev.NodeAllocatableResources[v1.ResourceCPU]
 				gomega.Expect(nar.Mapping).ToNot(gomega.BeNil(), "device %q: mapping must be set", dev.Name)
 				gomega.Expect(nar.Overhead).To(gomega.BeNil(), "device %q: overhead must not be set", dev.Name)
-				if cpuDeviceMode == device.CPU_DEVICE_MODE_INDIVIDUAL {
+				if cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeIndividual {
 					gomega.Expect(nar.Mapping.DeviceMultiplier).ToNot(gomega.BeNil(), "device %q: deviceMultiplier must be set", dev.Name)
 					gomega.Expect(nar.Mapping.DeviceMultiplier.Cmp(resource.MustParse("1"))).To(gomega.BeZero(),
 						"device %q: deviceMultiplier must be 1", dev.Name)

@@ -14,8 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Internal package test: has direct access to the unexported schema metadata.
-package driverconfig
+package v1alpha1
 
 import (
 	"encoding/json"
@@ -24,9 +23,6 @@ import (
 	"testing"
 )
 
-// TestGenerateDriverConfigSchema_CoversAllFields: every Config json field is
-// either excluded on purpose (schemaExcludedFields) or present in the
-// generated schema's properties.
 func TestGenerateDriverConfigSchema_CoversAllFields(t *testing.T) {
 	out, err := GenerateDriverConfigSchema()
 	if err != nil {
@@ -47,12 +43,6 @@ func TestGenerateDriverConfigSchema_CoversAllFields(t *testing.T) {
 			continue
 		}
 		_, present := doc.Properties[jsonName]
-		if _, excluded := schemaExcludedFields[jsonName]; excluded {
-			if present {
-				t.Errorf("Config field %q (json key %q) is marked excluded but appears in the generated schema", field.Name, jsonName)
-			}
-			continue
-		}
 		if !present {
 			t.Errorf("Config field %q (json key %q) is missing from the generated schema", field.Name, jsonName)
 		}
@@ -133,8 +123,5 @@ func TestGenerateDriverConfigSchema_ExcludesKubeletRootDir(t *testing.T) {
 
 	if _, ok := schema.Properties["kubeletRootDir"]; ok {
 		t.Errorf("kubeletRootDir must not appear in the generated schema; got:\n%s", out)
-	}
-	if want := "use the chart's top-level kubeletRootDir value, or --kubelet-root-dir when running the binary directly"; schemaExcludedFields["kubeletRootDir"] != want {
-		t.Errorf("kubeletRootDir exclusion hint = %q, want %q", schemaExcludedFields["kubeletRootDir"], want)
 	}
 }

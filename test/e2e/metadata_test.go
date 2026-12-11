@@ -22,7 +22,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	e2eclient "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
@@ -34,6 +34,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/dynamic-resource-allocation/deviceattribute"
+	"k8s.io/utils/ptr"
 )
 
 type metadataEntry struct {
@@ -71,8 +72,8 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		restConfig        *rest.Config
 		targetNode        *v1.Node
 		dracpuTesterImage string
-		cpuDeviceMode     string
-		groupBy           string
+		cpuDeviceMode     driverconfigv1alpha1.CPUDeviceMode
+		groupBy           driverconfigv1alpha1.CPUGroupMode
 		nodeAllocMapping  bool
 	)
 
@@ -92,9 +93,9 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		gomega.Expect(daemonSet.Spec.Template.Spec.Containers).ToNot(gomega.BeEmpty())
 		cfgValues, err := getDriverConfigValues(ctx, rootFxt.K8SClientset, daemonSetNamespace, daemonSet)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read driver config values")
-		cpuDeviceMode = cfgValues.CPUDeviceMode
-		groupBy = cfgValues.GroupBy
-		nodeAllocMapping = cfgValues.PublishNodeAllocatableResourceMapping
+		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
+		groupBy = ptr.Deref(cfgValues.GroupBy, "")
+		nodeAllocMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
 		rootFxt.Log.Info("daemonset configuration", "mode", cpuDeviceMode, "groupBy", groupBy)
 
 		targetNode, err = e2enode.PickWorker(ctx, rootFxt.K8SClientset, 5*time.Second, 1*time.Minute, rootFxt.Log)
@@ -107,7 +108,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 		ginkgo.BeforeEach(func() {
 			fxt = rootFxt.WithPrefix("metadata")
-			if cpuDeviceMode == device.CPU_DEVICE_MODE_GROUPED && groupBy == device.GROUP_BY_MACHINE {
+			if cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped && groupBy == driverconfigv1alpha1.CPUGroupModeMachine {
 				ginkgo.Skip("skipping this test in machine grouping mode as we do not configure opaque config in claim")
 			}
 		})
@@ -121,7 +122,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 		ginkgo.It("should publish device attributes as KEP-5304 metadata files", func(ctx context.Context) {
 			const numCPUs = 2
-			isConsumable := cpuDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL
+			isConsumable := cpuDeviceMode != driverconfigv1alpha1.CPUDeviceModeIndividual
 
 			ginkgo.By("creating a resource claim")
 			claimName := "metadata-test-claim"
@@ -178,7 +179,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 			ginkgo.By("verifying mode-specific attributes")
 			switch cpuDeviceMode {
-			case device.CPU_DEVICE_MODE_INDIVIDUAL:
+			case driverconfigv1alpha1.CPUDeviceModeIndividual:
 				expectIntAttr(dev.Attributes, "dra.cpu/cpuID")
 				expectIntAttr(dev.Attributes, "dra.cpu/coreID")
 				expectIntAttr(dev.Attributes, "dra.cpu/socketID")
@@ -193,7 +194,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 				expectIntAttr(dev.Attributes, "dra.cpu/numCPUs")
 				expectAllocatedNumCPUs(dev.Attributes, numCPUs)
 				switch groupBy {
-				case device.GROUP_BY_SOCKET:
+				case driverconfigv1alpha1.CPUGroupModeSocket:
 					expectIntAttr(dev.Attributes, "dra.cpu/socketID")
 				default: // NUMA node (default when groupBy is "" or "numanode")
 					expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
@@ -205,7 +206,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		})
 
 		ginkgo.It("should scope KEP-5304 metadata files per request in a multi-request claim", func(ctx context.Context) {
-			isConsumable := cpuDeviceMode != device.CPU_DEVICE_MODE_INDIVIDUAL
+			isConsumable := cpuDeviceMode != driverconfigv1alpha1.CPUDeviceModeIndividual
 
 			requestNames := []string{"request-a", "request-b"}
 			claim := &resourcev1.ResourceClaim{
