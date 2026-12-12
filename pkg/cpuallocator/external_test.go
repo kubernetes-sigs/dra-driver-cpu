@@ -235,7 +235,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -266,7 +266,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 						{
@@ -274,7 +274,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -305,7 +305,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudevmachine",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(4, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(4, resource.DecimalSI),
 							},
 						},
 					},
@@ -337,7 +337,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 						{
@@ -345,7 +345,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -377,7 +377,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 						{
@@ -385,7 +385,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -417,7 +417,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 						{
@@ -425,7 +425,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -458,7 +458,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 						{
@@ -466,7 +466,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -498,7 +498,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 						{
@@ -506,7 +506,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -548,7 +548,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(1, resource.DecimalSI),
 							},
 						},
 					},
@@ -612,7 +612,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(2, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
 							},
 						},
 						{
@@ -620,7 +620,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(-1, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(-1, resource.DecimalSI),
 							},
 						},
 					},
@@ -652,7 +652,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(2, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(2, resource.DecimalSI),
 							},
 						},
 						{
@@ -660,7 +660,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev1",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): *resource.NewQuantity(0, resource.DecimalSI),
+								resourceapi.QualifiedName(device.CPUResourceName): *resource.NewQuantity(0, resource.DecimalSI),
 							},
 						},
 					},
@@ -692,7 +692,7 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 							Driver:  "dra.cpu",
 							Device:  "cpudev0",
 							ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{
-								resourceapi.QualifiedName(device.CPUResourceQualifiedName): resource.MustParse("1500m"),
+								resourceapi.QualifiedName(device.CPUResourceName): resource.MustParse("1500m"),
 							},
 						},
 					},

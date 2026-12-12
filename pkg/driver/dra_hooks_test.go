@@ -1558,7 +1558,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevsocket000",
 						Request:          "req-0",
 						ShareID:          new(types.UID("share-socket-0")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 					{
 						Driver:           testDriverName,
@@ -1566,7 +1566,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevsocket000",
 						Request:          "req-1",
 						ShareID:          new(types.UID("share-socket-1")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 				}),
 			},
@@ -1585,7 +1585,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevnuma000",
 						Request:          "req-0",
 						ShareID:          new(types.UID("share-numa-0")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 					{
 						Driver:           testDriverName,
@@ -1593,7 +1593,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevnuma000",
 						Request:          "req-1",
 						ShareID:          new(types.UID("share-numa-1")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 				}),
 			},
@@ -1871,7 +1871,7 @@ func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T)
 			}
 			if tc.includeCapacity {
 				allocationResult.ConsumedCapacity = map[resourceapi.QualifiedName]resource.Quantity{
-					devattr.CPUResourceQualifiedName: resource.MustParse(tc.capacity),
+					devattr.CPUResourceName: resource.MustParse(tc.capacity),
 				}
 			}
 			claim := testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{allocationResult})
@@ -2174,12 +2174,12 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 			name:       "multi-request claim repeated",
 			makeDriver: makeSocketDriver,
 			firstClaim: testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
 			}),
 			secondClaim: testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
 			}),
 			expectedCPUSet: cpuset.New(0, 4),
 			expectedShared: cpuset.New(1, 2, 3, 5, 6, 7),
@@ -2449,7 +2449,7 @@ func testClaim(claimUID types.UID, driverName, poolName string, consumedCapacity
 			Pool:             poolName,
 			Device:           device,
 			Request:          string(claimUID),
-			ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(quantity, resource.DecimalSI)},
+			ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(quantity, resource.DecimalSI)},
 		})
 	}
 	return &resourceapi.ResourceClaim{
