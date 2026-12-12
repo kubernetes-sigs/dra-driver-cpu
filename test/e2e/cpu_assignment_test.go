@@ -722,7 +722,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 											{
 												CEL: &resourcev1.CELDeviceSelector{
 													// the 0-th node is always present
-													Expression: fmt.Sprintf(`device.attributes["dra.cpu"].numaNodeID == %d`, selectorValue),
+													Expression: fmt.Sprintf(`device.attributes["resource.kubernetes.io"].numaNode == %d`, selectorValue),
 												},
 											},
 										},
@@ -777,7 +777,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				// We don't account for consumed CPUs (not enough data, not clear if worth fetching it)
 				// only for static configuration, hence under/over count is possible.
 				// This is mitigated by the fact the tests run serially and  clean up after themselves.
-				distinctNUMA := resourcev1.FullyQualifiedName("dra.cpu/numaNodeID")
+				distinctNUMA := resourcev1.FullyQualifiedName("resource.kubernetes.io/numaNode")
 
 				stepf("creating a ResourceClaim with a requests asking for 1 CPU with count 2")
 				cpuClaim := &resourcev1.ResourceClaim{

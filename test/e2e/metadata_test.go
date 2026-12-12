@@ -184,7 +184,6 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 				expectIntAttr(dev.Attributes, "coreID")
 				expectIntAttr(dev.Attributes, "socketID")
 				expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
-				expectIntAttr(dev.Attributes, "numaNodeID")
 				expectIntAttr(dev.Attributes, "dra.net/numaNode")
 				expectIntAttr(dev.Attributes, "cacheL3ID")
 				expectStringAttr(dev.Attributes, "coreType")
@@ -198,7 +197,6 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 					expectIntAttr(dev.Attributes, "socketID")
 				default: // NUMA node (default when groupBy is "" or "numanode")
 					expectIntAttr(dev.Attributes, string(deviceattribute.StandardDeviceAttributeNUMANode))
-					expectIntAttr(dev.Attributes, "numaNodeID")
 					expectIntAttr(dev.Attributes, "dra.net/numaNode")
 					expectIntAttr(dev.Attributes, "socketID")
 				}
