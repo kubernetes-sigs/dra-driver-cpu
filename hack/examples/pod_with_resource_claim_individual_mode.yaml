@@ -17,7 +17,7 @@ spec:
     requests:
     - name: req-dummy
       exactly:
-        deviceClassName: dra.cpu
+        deviceClassName: cpu.kubernetes.io
         count: 4
 ---
 apiVersion: resource.k8s.io/v1
@@ -29,7 +29,7 @@ spec:
     requests:
     - name: req-dummy-2
       exactly:
-        deviceClassName: dra.cpu
+        deviceClassName: cpu.kubernetes.io
         count: 6
 ---
 apiVersion: v1

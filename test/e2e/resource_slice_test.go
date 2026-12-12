@@ -19,6 +19,7 @@ package e2e
 import (
 	"context"
 
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -60,12 +61,12 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 		nodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
 		fxt.Log.Info("daemonset configuration", "cpuDeviceMode", cpuDeviceMode, "groupBy", groupBy, "allocator", allocator, "nodeAllocatableMapping", nodeAllocatableMapping)
 
-		ginkgo.By("listing ResourceSlices for driver " + driverName)
+		ginkgo.By("listing ResourceSlices for driver " + dracpuapi.DriverName)
 		sliceList, err := fxt.K8SClientset.ResourceV1().ResourceSlices().List(ctx, metav1.ListOptions{
-			FieldSelector: "spec.driver=" + driverName,
+			FieldSelector: "spec.driver=" + dracpuapi.DriverName,
 		})
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot list ResourceSlices")
-		gomega.Expect(sliceList.Items).ToNot(gomega.BeEmpty(), "no ResourceSlices found for driver %s", driverName)
+		gomega.Expect(sliceList.Items).ToNot(gomega.BeEmpty(), "no ResourceSlices found for driver %s", dracpuapi.DriverName)
 		slices = sliceList.Items
 		fxt.Log.Info("found ResourceSlices", "count", len(slices))
 	})
@@ -189,7 +190,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 						"device %q: deviceMultiplier must be 1", dev.Name)
 				} else {
 					gomega.Expect(nar.Mapping.CapacityKey).ToNot(gomega.BeNil(), "device %q: capacityKey must be set", dev.Name)
-					gomega.Expect(string(*nar.Mapping.CapacityKey)).To(gomega.Equal(device.CPUResourceQualifiedName))
+					gomega.Expect(string(*nar.Mapping.CapacityKey)).To(gomega.Equal("cpu"))
 					gomega.Expect(nar.Mapping.CapacityMultiplier).ToNot(gomega.BeNil(), "device %q: capacityMultiplier must be set", dev.Name)
 					gomega.Expect(nar.Mapping.CapacityMultiplier.Cmp(resource.MustParse("1"))).To(gomega.BeZero(),
 						"device %q: capacityMultiplier must be 1", dev.Name)

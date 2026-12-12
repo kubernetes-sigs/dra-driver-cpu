@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/go-logr/logr/testr"
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpumanager"
 	"github.com/stretchr/testify/require"
@@ -27,8 +28,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/cpuset"
 )
-
-const testDriverName = "dra.cpu"
 
 func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 	topo := cpuinfo.CPUTopology{
@@ -45,7 +44,7 @@ func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 	}
 
 	logger := testr.New(t)
-	allocator := NewCPUManager(testDriverName, cpuinfo.DisambiguateTopology(logger, &topo))
+	allocator := NewCPUManager(dracpuapi.DriverName, cpuinfo.DisambiguateTopology(logger, &topo))
 
 	testCases := []struct {
 		name       string
@@ -64,7 +63,7 @@ func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"other-request"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
+									Driver: dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{
 										Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
 									},
@@ -116,7 +115,7 @@ func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 							Requests: []string{"claim-1"},
 							DeviceConfiguration: resourceapi.DeviceConfiguration{
 								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
+									Driver: dracpuapi.DriverName,
 									Parameters: runtime.RawExtension{
 										Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
 									},
@@ -207,7 +206,7 @@ func TestCPUManagerAllocateWholeCores(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			original := tc.topology.Clone()
 			logger := testr.New(t)
-			allocator := NewCPUManager(testDriverName, cpuinfo.DisambiguateTopology(logger, &tc.topology))
+			allocator := NewCPUManager(dracpuapi.DriverName, cpuinfo.DisambiguateTopology(logger, &tc.topology))
 			got, err := allocator.Allocate(logger, tc.available, cpuset.New(), 2)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, got)

@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/allocation/v1alpha1"
 	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/runtimecompat"
@@ -58,7 +59,6 @@ func TestE2E(t *testing.T) {
 // shared code which is not ready yet to be moved into a test/pkg/... package
 
 const (
-	driverName                = "dra.cpu"
 	argAllocator              = "--allocator="
 	defaultDaemonSetNamespace = "kube-system"
 	daemonSetLabel            = "app=dracpu"
@@ -469,7 +469,7 @@ func makeResourceClaimSpec(cpus int, isConsumable bool, requestNames ...string) 
 			requests[i] = resourcev1.DeviceRequest{
 				Name: name,
 				Exactly: &resourcev1.ExactDeviceRequest{
-					DeviceClassName: driverName,
+					DeviceClassName: dracpuapi.DriverName,
 					Count:           int64(cpus),
 				},
 			}
@@ -478,10 +478,10 @@ func makeResourceClaimSpec(cpus int, isConsumable bool, requestNames ...string) 
 		requests[i] = resourcev1.DeviceRequest{
 			Name: name,
 			Exactly: &resourcev1.ExactDeviceRequest{
-				DeviceClassName: driverName,
+				DeviceClassName: dracpuapi.DriverName,
 				Capacity: &resourcev1.CapacityRequirements{
 					Requests: map[resourcev1.QualifiedName]resource.Quantity{
-						"dra.cpu/cpu": *resource.NewQuantity(int64(cpus), resource.DecimalSI),
+						"cpu": *resource.NewQuantity(int64(cpus), resource.DecimalSI),
 					},
 				},
 			},
@@ -511,7 +511,7 @@ func makeResourceClaimSpecWithOpaqueConfig(cpus int, isConsumable bool, cpusetSt
 				Requests: []string{spec.Devices.Requests[0].Name},
 				DeviceConfiguration: resourcev1.DeviceConfiguration{
 					Opaque: &resourcev1.OpaqueDeviceConfiguration{
-						Driver: driverName,
+						Driver: dracpuapi.DriverName,
 						Parameters: runtime.RawExtension{
 							Raw: rawConfig,
 						},
@@ -542,8 +542,8 @@ func countRequestedCPUs(claims []*resourcev1.ResourceClaim) int64 {
 
 			cpusPerDevice := int64(1) // In these tests, omitted capacity means one individual CPU device.
 			if request.Exactly.Capacity != nil {
-				// These e2e tests control the claim specs and always use the recommended fully qualified capacity name.
-				quantity, found := request.Exactly.Capacity.Requests[resourcev1.QualifiedName("dra.cpu/cpu")]
+				// These e2e tests control the claim specs and always request the capacity as "cpu".
+				quantity, found := request.Exactly.Capacity.Requests[resourcev1.QualifiedName("cpu")]
 				gomega.Expect(found).To(gomega.BeTrue(), "claim %s request %s has no CPU capacity", claim.Name, request.Name)
 				cpusPerDevice = quantity.Value()
 				gomega.Expect(quantity.CmpInt64(cpusPerDevice)).To(gomega.Equal(0), "claim %s request %s has fractional CPU capacity", claim.Name, request.Name)

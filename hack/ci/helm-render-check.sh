@@ -129,8 +129,8 @@ accepts cleaned-away '/var/lib/$(IGNORED)/../kubelet' "${default_root}" false
 # A lone $ is left alone by the kubelet, so the guard below refuses the two
 # sequences rather than the character, and this is what says so.
 accepts single-dollar '/var/lib/$kubelet' '/var/lib/$kubelet' true
-# 73 bytes, the most the root can spend and still leave the socket at 107.
-accepts socket-budget "/$(printf 'x%.0s' {1..72})" "/$(printf 'x%.0s' {1..72})" true
+# 63 bytes, the most the root can spend and still leave the socket at 107.
+accepts socket-budget "/$(printf 'x%.0s' {1..62})" "/$(printf 'x%.0s' {1..62})" true
 
 # The checkpoint path is config-owned, so the chart has to move the ConfigMap,
 # mount, and hostPath together.
@@ -171,6 +171,6 @@ refuses miscased-key 'differs from kubeletRootDir only in case' \
 # One byte past what the case above spends, so the pair pins the limit rather
 # than only showing that something far over it is refused.
 refuses over-budget 'over the 107-byte limit' \
-	--skip-schema-validation --set-string "kubeletRootDir=/$(printf 'x%.0s' {1..73})"
+	--skip-schema-validation --set-string "kubeletRootDir=/$(printf 'x%.0s' {1..63})"
 
 echo "render checks passed"

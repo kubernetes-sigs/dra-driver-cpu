@@ -421,6 +421,10 @@ func (cp *CPUDriver) Start(ctx context.Context) (<-chan error, error) {
 	if err := checkSocketPathFits(cp.kubeletRootDir, cp.driverName); err != nil {
 		return asyncErr, err
 	}
+	// Check before registering, so the driver never publishes CPUs that 0.3.x claims still hold.
+	if err := checkNoLegacyClaims(cdiSpecDir); err != nil {
+		return asyncErr, err
+	}
 
 	driverPluginPath := pluginDataDir(cp.kubeletRootDir, cp.driverName)
 	if err := os.MkdirAll(driverPluginPath, 0750); err != nil {

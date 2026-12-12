@@ -674,9 +674,9 @@ func TestPrepareResourceClaims(t *testing.T) {
 
 	claimUID := types.UID("claim-1")
 	cdiDeviceName := "claim-claim-1"
-	cdiQualifiedName := "dra.k8s.io/cpu=claim-claim-1"
-	reqAQualifiedName := "dra.k8s.io/cpu=claim-claim-1_req-a"
-	reqBQualifiedName := "dra.k8s.io/cpu=claim-claim-1_req-b"
+	cdiQualifiedName := "cpu.kubernetes.io/cpu=claim-claim-1"
+	reqAQualifiedName := "cpu.kubernetes.io/cpu=claim-claim-1_req-a"
+	reqBQualifiedName := "cpu.kubernetes.io/cpu=claim-claim-1_req-b"
 
 	testCases := []struct {
 		name                    string
@@ -1558,7 +1558,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevsocket000",
 						Request:          "req-0",
 						ShareID:          new(types.UID("share-socket-0")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 					{
 						Driver:           testDriverName,
@@ -1566,7 +1566,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevsocket000",
 						Request:          "req-1",
 						ShareID:          new(types.UID("share-socket-1")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 				}),
 			},
@@ -1585,7 +1585,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevnuma000",
 						Request:          "req-0",
 						ShareID:          new(types.UID("share-numa-0")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 					{
 						Driver:           testDriverName,
@@ -1593,7 +1593,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Device:           "cpudevnuma000",
 						Request:          "req-1",
 						ShareID:          new(types.UID("share-numa-1")),
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)},
 					},
 				}),
 			},
@@ -1601,7 +1601,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 			expectedCPUSet: cpuset.New(0, 2),
 		},
 		{
-			name:     "SocketGrouped_SingleSocketHT_UnqualifiedCPUCapacity",
+			name:     "SocketGrouped_SingleSocketHT_QualifiedCPUCapacity",
 			cpuInfos: mockCPUInfos_SingleSocket_4CPUS_HT,
 			groupBy:  driverconfig.CPUGroupModeSocket,
 			claims: []*resourceapi.ResourceClaim{
@@ -1611,7 +1611,7 @@ func TestPrepareResourceClaimsGroupedMode(t *testing.T) {
 						Pool:             testNodeName,
 						Device:           "cpudevsocket000",
 						Request:          "req-0",
-						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(2, resource.DecimalSI)},
+						ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{testDriverName + "/" + devattr.CPUResourceName: *resource.NewQuantity(2, resource.DecimalSI)},
 					},
 				}),
 			},
@@ -1840,8 +1840,8 @@ func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T)
 		{name: "fractional above one", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", capacity: "1500m", includeCapacity: true, expectedError: "must be a whole number"},
 		{name: "zero", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", capacity: "0", includeCapacity: true, expectedError: "must be positive"},
 		{name: "negative", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", capacity: "-1", includeCapacity: true, expectedError: "must be positive"},
-		{name: "missing in socket grouping", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevsocket000")},
-		{name: "missing in NUMA node grouping", groupBy: driverconfig.CPUGroupModeNUMANode, device: "cpudevnuma000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceQualifiedName, "cpudevnuma000")},
+		{name: "missing in socket grouping", groupBy: driverconfig.CPUGroupModeSocket, device: "cpudevsocket000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceName, "cpudevsocket000")},
+		{name: "missing in NUMA node grouping", groupBy: driverconfig.CPUGroupModeNUMANode, device: "cpudevnuma000", expectedError: fmt.Sprintf("CPU capacity %q for device %q is missing", devattr.CPUResourceName, "cpudevnuma000")},
 	}
 
 	for _, tc := range testCases {
@@ -1871,7 +1871,7 @@ func TestPrepareResourceClaimsGroupedModeRejectsInvalidCPUCapacity(t *testing.T)
 			}
 			if tc.includeCapacity {
 				allocationResult.ConsumedCapacity = map[resourceapi.QualifiedName]resource.Quantity{
-					devattr.CPUResourceQualifiedName: resource.MustParse(tc.capacity),
+					devattr.CPUResourceName: resource.MustParse(tc.capacity),
 				}
 			}
 			claim := testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{allocationResult})
@@ -2174,12 +2174,12 @@ func TestPrepareGroupedResourceClaimsRepeatedCalls(t *testing.T) {
 			name:       "multi-request claim repeated",
 			makeDriver: makeSocketDriver,
 			firstClaim: testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
 			}),
 			secondClaim: testClaimWithResults(claimUID, []resourceapi.DeviceRequestAllocationResult{
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
-				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-0", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
+				{Driver: testDriverName, Pool: testNodeName, Device: "cpudevsocket0", Request: "req-1", ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(1, resource.DecimalSI)}},
 			}),
 			expectedCPUSet: cpuset.New(0, 4),
 			expectedShared: cpuset.New(1, 2, 3, 5, 6, 7),
@@ -2449,7 +2449,7 @@ func testClaim(claimUID types.UID, driverName, poolName string, consumedCapacity
 			Pool:             poolName,
 			Device:           device,
 			Request:          string(claimUID),
-			ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceQualifiedName: *resource.NewQuantity(quantity, resource.DecimalSI)},
+			ConsumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{devattr.CPUResourceName: *resource.NewQuantity(quantity, resource.DecimalSI)},
 		})
 	}
 	return &resourceapi.ResourceClaim{
@@ -2866,7 +2866,6 @@ func metadataFromCPUInfo(cpu cpuinfo.CPUInfo, smtEnabled bool) *kubeletplugin.De
 		string(devattr.AttributeCoreType):   {StringValue: new(cpu.CoreType.String())},
 		string(devattr.AttributeSMTEnabled): {BoolValue: new(smtEnabled)},
 		"dra.net/numaNode":                  {IntValue: new(int64(cpu.NUMANodeID))},
-		"dra.cpu/numaNodeID":                {IntValue: new(int64(cpu.NUMANodeID))},
 	}
 	return &kubeletplugin.DeviceMetadata{Attributes: attrs}
 }
@@ -2917,7 +2916,6 @@ func expectedGroupMetadata(groupBy driverconfig.CPUGroupMode, cpuInfos []cpuinfo
 		attrs[string(devattr.AttributeNumCPUs)] = resourceapi.DeviceAttribute{IntValue: new(numCPUs)}
 		attrs[string(devattr.AttributeSMTEnabled)] = resourceapi.DeviceAttribute{BoolValue: new(smtEnabled)}
 		attrs["dra.net/numaNode"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
-		attrs["dra.cpu/numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(int64(numaID))}
 
 	case driverconfig.CPUGroupModeMachine:
 		var numCPUs int64

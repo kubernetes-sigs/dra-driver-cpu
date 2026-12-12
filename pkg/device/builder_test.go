@@ -24,6 +24,7 @@ import (
 	"testing/fstest"
 
 	"github.com/go-logr/logr/testr"
+	dracpuapi "github.com/kubernetes-sigs/dra-driver-cpu/api"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/driverconfig"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/device"
@@ -121,15 +122,15 @@ func TestDeviceBuilderNodeAllocatableResourceMapping(t *testing.T) {
 
 				if tc.cpuDeviceMode == driverconfig.CPUDeviceModeGrouped {
 					// Grouped devices expose consumable capacity: the mapping must reference
-					// the dra.cpu/cpu capacity with a 1:1 multiplier. The capacityKey must
+					// the cpu capacity with a 1:1 multiplier. The capacityKey must
 					// reference an existing capacity entry or the apiserver rejects the slice.
 					require.NotNil(t, nar.Mapping.CapacityKey, "device %q: capacityKey must be set", dev.Name)
-					require.Equal(t, resourceapi.QualifiedName(device.CPUResourceQualifiedName), *nar.Mapping.CapacityKey)
+					require.Equal(t, resourceapi.QualifiedName(device.CPUResourceName), *nar.Mapping.CapacityKey)
 					require.NotNil(t, nar.Mapping.CapacityMultiplier, "device %q: capacityMultiplier must be set", dev.Name)
 					require.Zero(t, nar.Mapping.CapacityMultiplier.Cmp(one), "device %q: capacityMultiplier must be 1", dev.Name)
 					require.Nil(t, nar.Mapping.DeviceMultiplier,
 						"device %q: deviceMultiplier is mutually exclusive with capacityKey", dev.Name)
-					require.Contains(t, dev.Capacity, resourceapi.QualifiedName(device.CPUResourceQualifiedName),
+					require.Contains(t, dev.Capacity, resourceapi.QualifiedName(device.CPUResourceName),
 						"device %q: capacityKey must reference a defined capacity", dev.Name)
 				} else {
 					// Individual devices are one CPU each: the mapping must use a
@@ -164,7 +165,7 @@ func TestMachineGroupedUsesTopologyValidatedCPUs(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, res.Devices, 1)
 
-	capacity := res.Devices[0].Capacity[resourceapi.QualifiedName(device.CPUResourceQualifiedName)]
+	capacity := res.Devices[0].Capacity[resourceapi.QualifiedName(device.CPUResourceName)]
 	require.Equal(t, int64(4), capacity.Value.Value())
 	numCPUs := res.Devices[0].Attributes[device.AttributeNumCPUs]
 	require.NotNil(t, numCPUs.IntValue)
@@ -211,7 +212,7 @@ func TestBuildExcludesSharedOnlyCPUs(t *testing.T) {
 			}
 			capacities := []int64{}
 			for _, dev := range res.Devices {
-				capacity := dev.Capacity[resourceapi.QualifiedName(device.CPUResourceQualifiedName)]
+				capacity := dev.Capacity[resourceapi.QualifiedName(device.CPUResourceName)]
 				capacities = append(capacities, capacity.Value.Value())
 			}
 			require.Equal(t, tc.wantCapacities, capacities)
@@ -276,6 +277,36 @@ func TestBuildPublishesScalarNUMANodeAttribute(t *testing.T) {
 				require.Equalf(t, want, *attr.IntValue, "device %q numaNode", dev.Name)
 			}
 		})
+	}
+}
+
+// From v0.38 the ResourceSlice helper refuses to publish names prefixed with the driver's
+// own domain (kubernetes#142218): only unqualified names and other domains may appear.
+func TestBuildPublishesNamesWithoutDriverDomain(t *testing.T) {
+	otherDomains := map[string]bool{"resource.kubernetes.io": true, "dra.net": true}
+
+	for _, layout := range []device.Layout{device.LayoutIndividual, device.LayoutSocket, device.LayoutNUMANode, device.LayoutMachine} {
+		res, err := device.Build(device.BuildInput{
+			Inventory: device.Inventory{
+				CPUTopology:  fakeTopology(),
+				ReservedCPUs: cpuset.New(),
+			},
+			Layout:         layout,
+			PCIeRootMapper: store.NewPCIeRootMapper(),
+			ExposeExtAttrs: true,
+		})
+		require.NoError(t, err)
+		require.NotEmpty(t, res.Devices)
+
+		for _, dev := range res.Devices {
+			for name := range dev.Attributes {
+				domain, _, qualified := strings.Cut(string(name), "/")
+				require.Truef(t, !qualified || otherDomains[domain], "device %q publishes attribute %q", dev.Name, name)
+			}
+			for name := range dev.Capacity {
+				require.Equalf(t, resourceapi.QualifiedName("cpu"), name, "device %q capacity", dev.Name)
+			}
+		}
 	}
 }
 
@@ -353,35 +384,34 @@ func TestLookupConsumedCapacity(t *testing.T) {
 	}{
 		{
 			name:             "fully-qualified with driver name",
-			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": qty1},
-			driverName:       "dra.cpu",
+			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{dracpuapi.DriverName + "/cpu": qty1},
+			driverName:       dracpuapi.DriverName,
 			wantQuantity:     qty1,
 			wantOK:           true,
 		},
 		{
 			name:             "unqualified cpu key",
 			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": qty2},
-			driverName:       "dra.cpu",
+			driverName:       dracpuapi.DriverName,
 			wantQuantity:     qty2,
 			wantOK:           true,
 		},
 		{
-			name:             "fallback to dra.cpu/cpu for quantity when driverName differs",
+			name:             "cpu capacity of another driver",
 			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": qty1},
 			driverName:       "dra-driver-cpu.k8s.io",
-			wantQuantity:     qty1,
-			wantOK:           true,
+			wantOK:           false,
 		},
 		{
 			name:             "missing cpu capacity",
 			consumedCapacity: map[resourceapi.QualifiedName]resource.Quantity{"memory": qty1},
-			driverName:       "dra.cpu",
+			driverName:       dracpuapi.DriverName,
 			wantOK:           false,
 		},
 		{
 			name:             "empty map",
 			consumedCapacity: nil,
-			driverName:       "dra.cpu",
+			driverName:       dracpuapi.DriverName,
 			wantOK:           false,
 		},
 	}
@@ -404,19 +434,19 @@ func TestConsumedCPUCount(t *testing.T) {
 		wantCount int
 		wantErr   string
 	}{
-		{name: "whole number", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("4")}, wantCount: 4},
-		{name: "unqualified key", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("2")}, wantCount: 2},
-		{name: "whole number in milli units", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("3000m")}, wantCount: 3},
-		{name: "missing", capacity: map[resourceapi.QualifiedName]resource.Quantity{"memory": resource.MustParse("1")}, wantErr: `CPU capacity "dra.cpu/cpu" for device "dev0" is missing`},
-		{name: "zero", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("0")}, wantErr: "must be positive, got 0"},
-		{name: "negative", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("-1")}, wantErr: "must be positive, got -1"},
-		{name: "fractional", capacity: map[resourceapi.QualifiedName]resource.Quantity{"dra.cpu/cpu": resource.MustParse("1500m")}, wantErr: "must be a whole number, got 1500m"},
+		{name: "whole number", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("4")}, wantCount: 4},
+		{name: "qualified key", capacity: map[resourceapi.QualifiedName]resource.Quantity{dracpuapi.DriverName + "/cpu": resource.MustParse("2")}, wantCount: 2},
+		{name: "whole number in milli units", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("3000m")}, wantCount: 3},
+		{name: "missing", capacity: map[resourceapi.QualifiedName]resource.Quantity{"memory": resource.MustParse("1")}, wantErr: `CPU capacity "cpu" for device "dev0" is missing`},
+		{name: "zero", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("0")}, wantErr: "must be positive, got 0"},
+		{name: "negative", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("-1")}, wantErr: "must be positive, got -1"},
+		{name: "fractional", capacity: map[resourceapi.QualifiedName]resource.Quantity{"cpu": resource.MustParse("1500m")}, wantErr: "must be a whole number, got 1500m"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			result := resourceapi.DeviceRequestAllocationResult{Device: "dev0", ConsumedCapacity: tc.capacity}
-			got, err := device.ConsumedCPUCount(result, "dra.cpu")
+			got, err := device.ConsumedCPUCount(result, dracpuapi.DriverName)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 				return

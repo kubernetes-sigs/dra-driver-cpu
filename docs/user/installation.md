@@ -62,7 +62,7 @@ helm install dra-driver-cpu oci://registry.k8s.io/dra-driver-cpu/charts/dra-driv
 
 See the [Helm chart README](../../deployment/helm/dra-driver-cpu/README.md) for the full list of configuration options.
 
-Besides the driver DaemonSet, the chart installs the cluster-scoped `dra.cpu` `DeviceClass`
+Besides the driver DaemonSet, the chart installs the cluster-scoped `cpu.kubernetes.io` `DeviceClass`
 that workload claims reference — verify it with `kubectl get deviceclass`. The DeviceClass
 name is fixed, so a cluster that runs several releases of the chart (for example one per
 node class with a different `reservedCPUs` or `kubeletRootDir`) keeps `deviceClass.create`
@@ -137,6 +137,10 @@ socket (`/var/run/nri`), the CDI spec directory (`/var/run/cdi`), and the kubele
 directories.
 
 ## Upgrading (generic instructions)
+
+Some releases need extra steps: read [Upgrading](upgrade.md) first. Release 0.4.0 renames the
+driver, and you must delete the workloads that use CPU claims before you upgrade; see
+[Driver renamed](upgrade.md#driver-renamed).
 
 Upgrade with Helm:
 

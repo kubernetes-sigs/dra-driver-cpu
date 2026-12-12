@@ -88,13 +88,13 @@ check below for why that specific check exists.
 {{- end -}}
 {{- /* The registrar socket under this root has to fit sun_path: 108 bytes minus
        the terminating NUL leaves 107 for the path, and this suffix, fixed while
-       rolling updates are off, leaves 73 for the root. Checked here in bytes,
+       rolling updates are off, leaves 63 for the root. Checked here in bytes,
        and again in the driver, which is the one that has to be right --
        deliberately not in the values schema, since maxLength counts characters
        and sees the value before cleaning. */ -}}
-{{- $socket := clean (printf "%s/plugins_registry/dra.cpu-reg.sock" $cleaned) -}}
+{{- $socket := clean (printf "%s/plugins_registry/cpu.kubernetes.io-reg.sock" $cleaned) -}}
 {{- if gt (len $socket) 107 -}}
-{{- fail (printf "kubelet registrar socket path %q is %d bytes, over the 107-byte limit for a Unix socket path: kubeletRootDir has 73 bytes to spend and is using %d" $socket (len $socket) (len $cleaned)) -}}
+{{- fail (printf "kubelet registrar socket path %q is %d bytes, over the 107-byte limit for a Unix socket path: kubeletRootDir has 63 bytes to spend and is using %d" $socket (len $socket) (len $cleaned)) -}}
 {{- end -}}
 {{- $cleaned -}}
 {{- end }}
