@@ -44,5 +44,4 @@ const (
 // This is the "staging area" which enables attribute sharing until (or before) they become standard.
 func addCompatibilityAttributes(attrs map[resourceapi.QualifiedName]resourceapi.DeviceAttribute, numaID int64) {
 	attrs["dra.net/numaNode"] = resourceapi.DeviceAttribute{IntValue: new(numaID)}
-	attrs["numaNodeID"] = resourceapi.DeviceAttribute{IntValue: new(numaID)}
 }
