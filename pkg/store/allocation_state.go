@@ -659,6 +659,9 @@ func (s *AllocationState) cloneLocked() *AllocationState {
 }
 
 func (s *AllocationState) commitLocked(logger logr.Logger, checkpointMgr checkpoint.Manager, candidate *AllocationState) error {
+	if checkpointMgr == nil {
+		return ErrNilCheckpointManager
+	}
 	if err := candidate.storeStateLocked(logger, checkpointMgr); err != nil {
 		return err
 	}

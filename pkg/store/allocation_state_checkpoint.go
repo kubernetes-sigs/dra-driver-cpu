@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-logr/logr"
@@ -105,10 +106,16 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 	}
 
 	cp := newAllocationStateCheckpoint()
+	// A missing checkpoint is a normal first start and a checkpoint from a
+	// previous boot is ignored by design, so neither is a load worth measuring.
+	// The clock starts around the read itself, so a successful load includes the
+	// read and a failed read is reported; the early returns below skip reporting.
+	loadStart := time.Now()
 	if err := checkpointMgr.Load(cp); err != nil {
 		if errors.Is(err, checkpoint.ErrCheckpointNotFound) {
 			return false, nil
 		}
+		checkpointMgr.Recorder().RecordCheckpointLoad(err, time.Since(loadStart))
 		return false, err
 	}
 
@@ -117,6 +124,14 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 		return false, nil
 	}
 
+	loaded, err := s.restoreCheckpointedStateLocked(logger, cp)
+	checkpointMgr.Recorder().RecordCheckpointLoad(err, time.Since(loadStart))
+	return loaded, err
+}
+
+func (s *AllocationState) restoreCheckpointedStateLocked(logger logr.Logger, cp *AllocationStateCheckpoint) (bool, error) {
+	// Load validated the checkpoint transport integrity. Now we need to validate
+	// the checkpoint semantic validity
 	if cp.Meta.TopologyFingerprint != s.topologyFingerprint {
 		return false, ErrTopologyChanged
 	}
@@ -227,17 +242,23 @@ func (s *AllocationState) StoreState(logger logr.Logger, checkpointMgr checkpoin
 }
 
 func (s *AllocationState) storeStateLocked(logger logr.Logger, checkpointMgr checkpoint.Manager) error {
-	if checkpointMgr == nil {
-		return ErrNilCheckpointManager
-	}
+	// The store metric covers this whole function, from the boot ID check to the
+	// completed write. It excludes the wait for the allocation state mutex,
+	// because every caller already holds it.
+	start := time.Now()
 	bootID := checkpointMgr.GetBootID()
 	if bootID == "" {
-		return ErrBootIDUnavailable
+		err := ErrBootIDUnavailable
+		checkpointMgr.Recorder().RecordCheckpointStore(err, time.Since(start))
+		return err
 	}
 	if err := checkpointMgr.Save(s.checkpointLocked(bootID)); err != nil {
-		return fmt.Errorf("failed to write allocation state checkpoint: %w", err)
+		err = fmt.Errorf("failed to write allocation state checkpoint: %w", err)
+		checkpointMgr.Recorder().RecordCheckpointStore(err, time.Since(start))
+		return err
 	}
 	logger.V(6).Info("checkpoint created")
+	checkpointMgr.Recorder().RecordCheckpointStore(nil, time.Since(start))
 	return nil
 }
 
