@@ -32,6 +32,7 @@ import (
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/cpuinfo"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/store"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/util/wait"
 	registerapi "k8s.io/kubelet/pkg/apis/pluginregistration/v1"
 	"k8s.io/utils/cpuset"
 )
@@ -48,8 +49,15 @@ func (m *mockNRIRunner) Run(ctx context.Context) error {
 	return m.runFunc(ctx)
 }
 
+func noBackoffPolicy(attempts int) nriRetryPolicy {
+	policy := defaultNRIRetryPolicy()
+	policy.maxAttempts = attempts
+	policy.backoff = wait.Backoff{}
+	return policy
+}
+
 func TestRunNRIPluginWithRetry_ContextCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 
 	runner := &mockNRIRunner{
 		runFunc: func(ctx context.Context) error {
@@ -58,13 +66,13 @@ func TestRunNRIPluginWithRetry_ContextCancelled(t *testing.T) {
 		},
 	}
 
-	err := runNRIPluginWithRetry(ctx, runner, maxAttempts)
+	err := runNRIPluginWithRetry(ctx, runner, noBackoffPolicy(maxAttempts))
 	require.ErrorIs(t, err, context.Canceled, "should return context.Canceled when context is cancelled")
 	require.Equal(t, int32(1), runner.calls.Load(), "Run should be called exactly once before context cancel")
 }
 
 func TestRunNRIPluginWithRetry_ContextCancelledAfterSeveralRetries(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 
 	var calls atomic.Int32
 	runner := &mockNRIRunner{
@@ -78,27 +86,26 @@ func TestRunNRIPluginWithRetry_ContextCancelledAfterSeveralRetries(t *testing.T)
 		},
 	}
 
-	err := runNRIPluginWithRetry(ctx, runner, maxAttempts)
+	err := runNRIPluginWithRetry(ctx, runner, noBackoffPolicy(maxAttempts))
 	require.ErrorIs(t, err, context.Canceled, "should return context.Canceled when context is cancelled")
 	require.Equal(t, int32(3), calls.Load(), "Run should be called 3 times before context cancel")
 }
 
 func TestRunNRIPluginWithRetry_ExhaustsAttempts(t *testing.T) {
-	ctx := context.Background()
-
 	runner := &mockNRIRunner{
 		runFunc: func(ctx context.Context) error {
 			return fmt.Errorf("persistent error")
 		},
 	}
 
-	err := runNRIPluginWithRetry(ctx, runner, 3)
+	err := runNRIPluginWithRetry(t.Context(), runner, noBackoffPolicy(3))
 	require.Error(t, err, "should return error after exhausting attempts")
+	require.ErrorContains(t, err, "persistent error")
 	require.Equal(t, int32(3), runner.calls.Load(), "Run should be called exactly maxAttempts times")
 }
 
 func TestRunNRIPluginWithRetry_SuccessfulRunNoRetry(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	runner := &mockNRIRunner{
@@ -108,9 +115,162 @@ func TestRunNRIPluginWithRetry_SuccessfulRunNoRetry(t *testing.T) {
 		},
 	}
 
-	err := runNRIPluginWithRetry(ctx, runner, maxAttempts)
+	err := runNRIPluginWithRetry(ctx, runner, noBackoffPolicy(maxAttempts))
 	require.ErrorIs(t, err, context.Canceled)
 	require.Equal(t, int32(1), runner.calls.Load())
+}
+
+func TestRunNRIPluginWithRetry_ExponentialBackoffAndCap(t *testing.T) {
+	var sleeps []time.Duration
+	policy := defaultNRIRetryPolicy()
+	policy.maxAttempts = 6
+	policy.backoff.Duration = 1 * time.Second
+	policy.backoff.Cap = 4 * time.Second
+	policy.now = func() time.Time { return time.Unix(0, 0) }
+	policy.sleep = func(_ context.Context, d time.Duration) error {
+		sleeps = append(sleeps, d)
+		return nil
+	}
+
+	runner := &mockNRIRunner{
+		runFunc: func(ctx context.Context) error {
+			return fmt.Errorf("connection refused")
+		},
+	}
+
+	err := runNRIPluginWithRetry(t.Context(), runner, policy)
+	require.Error(t, err)
+	require.Equal(t, int32(6), runner.calls.Load())
+	// 6 attempts means 5 sleeps between attempts; no sleep after the final failure.
+	require.Equal(t, []time.Duration{
+		1 * time.Second,
+		2 * time.Second,
+		4 * time.Second,
+		4 * time.Second,
+		4 * time.Second,
+	}, sleeps)
+}
+
+func TestRunNRIPluginWithRetry_ResetsAfterHealthySession(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	current := time.Unix(1000, 0)
+	var sleeps []time.Duration
+	policy := defaultNRIRetryPolicy()
+	policy.maxAttempts = 3
+	policy.backoff.Duration = 1 * time.Second
+	policy.backoff.Cap = 8 * time.Second
+	policy.resetAfter = 30 * time.Second
+	policy.now = func() time.Time { return current }
+	policy.sleep = func(_ context.Context, d time.Duration) error {
+		sleeps = append(sleeps, d)
+		current = current.Add(d)
+		return nil
+	}
+
+	var calls int
+	runner := &mockNRIRunner{
+		runFunc: func(ctx context.Context) error {
+			calls++
+			switch calls {
+			case 1, 2:
+				// Two short failures consume 2 of 3 attempts.
+				current = current.Add(1 * time.Second)
+				return fmt.Errorf("dial failed")
+			case 3:
+				// Healthy session lasts past resetAfter, resetting attempts and backoff.
+				current = current.Add(30 * time.Second)
+				return nil
+			case 4, 5:
+				// Another two short failures should succeed in retrying because budget was reset.
+				current = current.Add(1 * time.Second)
+				return fmt.Errorf("dial failed again")
+			case 6:
+				// Another healthy session proves total disconnects can exceed maxAttempts.
+				current = current.Add(45 * time.Second)
+				cancel()
+				return nil
+			default:
+				t.Fatalf("unexpected Run call %d", calls)
+				return nil
+			}
+		},
+	}
+
+	err := runNRIPluginWithRetry(ctx, runner, policy)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, 6, calls)
+	require.Equal(t, []time.Duration{
+		1 * time.Second,
+		2 * time.Second,
+		1 * time.Second,
+		2 * time.Second,
+	}, sleeps)
+}
+
+func TestRunNRIPluginWithRetry_ContextCancelledDuringBackoff(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+
+	runner := &mockNRIRunner{
+		runFunc: func(ctx context.Context) error {
+			go func() {
+				time.Sleep(10 * time.Millisecond)
+				cancel()
+			}()
+			return fmt.Errorf("runtime restarting")
+		},
+	}
+
+	policy := defaultNRIRetryPolicy()
+	policy.backoff.Duration = 10 * time.Second
+
+	start := time.Now()
+	err := runNRIPluginWithRetry(ctx, runner, policy)
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, int32(1), runner.calls.Load())
+	require.Less(t, time.Since(start), 2*time.Second, "backoff wait should abort promptly on context cancel")
+}
+
+func TestRunNRIPluginWithRetry_InvalidPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(*nriRetryPolicy)
+	}{
+		{
+			name:   "non-positive maxAttempts",
+			mutate: func(p *nriRetryPolicy) { p.maxAttempts = 0 },
+		},
+		{
+			name: "duration exceeds cap",
+			mutate: func(p *nriRetryPolicy) {
+				p.backoff.Duration = 10 * time.Second
+				p.backoff.Cap = 5 * time.Second
+			},
+		},
+		{
+			name:   "nil now",
+			mutate: func(p *nriRetryPolicy) { p.now = nil },
+		},
+		{
+			name:   "nil sleep",
+			mutate: func(p *nriRetryPolicy) { p.sleep = nil },
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &mockNRIRunner{
+				runFunc: func(ctx context.Context) error {
+					return nil
+				},
+			}
+			policy := defaultNRIRetryPolicy()
+			tc.mutate(&policy)
+
+			err := runNRIPluginWithRetry(t.Context(), runner, policy)
+			require.Error(t, err)
+			require.Zero(t, runner.calls.Load())
+		})
+	}
 }
 
 // TestWaitForRegistration covers an unexported function, which we would normally
