@@ -11,9 +11,7 @@ A table of contents is helpful for quickly jumping to sections of a KEP and for
 highlighting any additional information provided beyond the standard KEP
 template.
 
-Ensure the TOC is wrapped with
-  <code>&lt;!-- toc --&rt;&lt;!-- /toc --&rt;</code>
-tags, build the mdtoc tool with `make mdtoc` and then generate the TOC with `hack/tools/mdtoc/generate.sh`.
+Keep the TOC in sync with the headings below.
 -->
 
 <!-- toc -->
@@ -32,9 +30,7 @@ tags, build the mdtoc tool with `make mdtoc` and then generate the TOC with `hac
   - [Test Plan](#test-plan)
     - [Prerequisite testing updates](#prerequisite-testing-updates)
     - [Unit tests](#unit-tests)
-    - [Integration tests](#integration-tests)
     - [e2e tests](#e2e-tests)
-  - [Graduation Criteria](#graduation-criteria)
 - [Implementation History](#implementation-history)
 - [Drawbacks](#drawbacks)
 - [Alternatives](#alternatives)
@@ -48,9 +44,8 @@ This section is incredibly important for producing high-quality, user-focused
 documentation such as release notes or a development roadmap. It should be
 possible to collect this information before implementation begins, in order to
 avoid requiring implementers to split their attention between writing release
-notes and implementing the feature itself. KEP editors and SIG Docs
-should help to ensure that the tone and content of the `Summary` section is
-useful for a wide audience.
+notes and implementing the feature itself. Keep the `Summary` section useful
+for a wide audience.
 
 A good summary is probably at least a paragraph in length.
 
@@ -146,7 +141,6 @@ proposal will be implemented, this is the place to discuss them.
 ### Test Plan
 
 <!--
-**Note:** *Not required until targeted at a release.*
 The goal is to ensure that we don't accept enhancements with inadequate testing.
 
 All code is expected to have adequate tests (eventually with coverage
@@ -155,10 +149,6 @@ when drafting this test plan.
 
 [testing-guidelines]: https://git.k8s.io/community/contributors/devel/sig-testing/testing.md
 -->
-
-[ ] I/we understand the owners of the involved components may require updates to
-existing tests to make this code solid enough prior to committing the changes necessary
-to implement this enhancement.
 
 #### Prerequisite testing updates
 
@@ -188,45 +178,13 @@ extending the production code to implement this enhancement.
 
 - `<package>`: `<date>` - `<test coverage>`
 
-#### Integration tests
-
-<!--
-Describe what tests will be added to ensure proper quality of the enhancement.
-
-After the implementation PR is merged, add the names of the tests here.
--->
-
 #### e2e tests
 
 <!--
-This question should be filled when targeting a release.
-For Alpha, describe what tests will be added to ensure proper quality of the enhancement.
+Describe the e2e tests that will verify the change. If e2e tests are not
+necessary or useful, explain why.
 
-For Beta and GA, document that tests have been written,
-have been executed regularly, and have been stable.
-This can be done with:
-- permalinks to the GitHub source code
-- links to the periodic job (typically a job owned by the SIG responsible for the feature), filtered by the test name
-
-If e2e tests are not necessary or useful, explain why.
--->
-
-### Graduation Criteria
-
-<!--
-
-Clearly define what it means for the feature to be implemented and
-considered stable.
-
-If the feature you are introducing has high complexity, consider adding graduation
-milestones with these graduation criteria:
-- [Maturity levels (`alpha`, `beta`, `stable`)][maturity-levels]
-- [Feature gate][feature gate] lifecycle
-- [Deprecation policy][deprecation-policy]
-
-[feature gate]: https://git.k8s.io/community/contributors/devel/sig-architecture/feature-gates.md
-[maturity-levels]: https://git.k8s.io/community/contributors/devel/sig-architecture/api_changes.md#alpha-beta-and-stable-versions
-[deprecation-policy]: https://kubernetes.io/docs/reference/using-api/deprecation-policy/
+After implementation, link the tests and relevant CI jobs.
 -->
 
 ## Implementation History
@@ -234,11 +192,9 @@ milestones with these graduation criteria:
 <!--
 Major milestones in the lifecycle of a KEP should be tracked in this section.
 Major milestones might include:
-- the `Summary` and `Motivation` sections being merged, signaling SIG acceptance
-- the `Proposal` section being merged, signaling agreement on a proposed design
+- the design being agreed and merged
 - the date implementation started
-- the first Kubernetes release where an initial version of the KEP was available
-- the version of Kubernetes where the KEP graduated to general availability
+- the driver release that delivered the design
 - when the KEP was retired or superseded
 -->
 
