@@ -59,7 +59,86 @@ backward compatibility promise until documented otherwise.
 
 ## Upgrade from 0.3.0 to 0.4.0
 
+### Breaking changes in 0.4.0
+
+0.4.0 is the first beta release. It collects the known breaking changes:
+
+- The driver name changes from `dra.cpu` to `cpu.kubernetes.io`: see [Driver renamed](#driver-renamed).
+- Deprecated command-line flags are removed: see
+  [Removed command-line flags](#removed-command-line-flags).
+- The chart refuses `hostnameOverride`: see
+  [Deprecated `hostnameOverride`](#deprecated-hostnameoverride).
+
+Potential breaking changes, planned for 0.4.0 but not merged yet:
+
+- The configuration format changes (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/302).
+  Some combinations of options may need fixing.
+- Individual mode is removed (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/399). See
+  [Migrating from individual mode](opaque-cpuset-overrides.md#migrate-from-individual-mode).
+
 ### Action required
+
+#### Driver renamed
+
+The driver name changes from `dra.cpu` to `cpu.kubernetes.io`, because the project does not own
+the `dra.cpu` domain. No claim survives the upgrade, so delete the workloads that use CPU claims
+before you upgrade, and create them again with the new names afterwards.
+
+- Delete the workloads that use CPU claims, with their `ResourceClaim` and
+  `ResourceClaimTemplate` objects. Wait until the pods are gone. This command lists the claims
+  that hold CPUs, with their pods:
+
+  ```bash
+  kubectl get resourceclaims -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,UID:.metadata.uid,DRIVER:.status.allocation.devices.results[*].driver,PODS:.status.reservedFor[*].name' | grep -w 'dra\.cpu'
+  ```
+
+- Upgrade the chart. If the cluster runs several releases of the chart, upgrade all of them:
+
+  ```bash
+  helm upgrade dra-driver-cpu oci://registry.k8s.io/dra-driver-cpu/charts/dra-driver-cpu --version 0.4.0 -n kube-system
+  ```
+
+  If you installed the rendered manifest instead, apply the new one, then run
+  `kubectl delete deviceclass dra.cpu`.
+
+  The kubelet removes the `ResourceSlice` objects of `dra.cpu` within about a minute. If some
+  remain, delete them with `kubectl delete resourceslices --field-selector spec.driver=dra.cpu`.
+
+- Create the claims and the workloads again with the new names:
+
+  | 0.3.x                                               | 0.4.0                                                  |
+  | --------------------------------------------------- | ------------------------------------------------------ |
+  | `deviceClassName: dra.cpu`                          | `deviceClassName: cpu.kubernetes.io`                   |
+  | `device.attributes["dra.cpu"].socketID`             | `device.attributes["cpu.kubernetes.io"].socketID`      |
+  | `matchAttribute: dra.cpu/socketID`                  | `matchAttribute: cpu.kubernetes.io/socketID`           |
+  | capacity request `dra.cpu/cpu: "4"`                 | `cpu: "4"`                                             |
+  | opaque configuration `driver: dra.cpu`              | `driver: cpu.kubernetes.io`                            |
+  | `device.attributes["dra.cpu"].numaNodeID`           | `device.attributes["resource.kubernetes.io"].numaNode` |
+  | `matchAttribute: dra.cpu/numaNodeID`                | `matchAttribute: resource.kubernetes.io/numaNode`      |
+  | `DeviceClass` selector `device.driver == "dra.cpu"` | `device.driver == "cpu.kubernetes.io"`                 |
+
+If you do not delete the workloads first, the driver exits at startup on each node where 0.3.x left
+CDI spec files in `/var/run/cdi`, and its log lists them. `helm upgrade` still reports success, so
+check the driver pods. Roll back with `helm rollback dra-driver-cpu -n kube-system`, delete the
+workloads, then upgrade again. Each file name contains the UID of its claim. Delete a file by hand
+only when the command above no longer lists that UID; otherwise the driver starts and the pod that
+holds the claim loses its exclusive CPUs.
+
+To roll back from 0.4.0 to 0.3.x, follow the same steps with the names reversed. 0.3.x has no
+startup check, so delete the workloads first.
+
+These names change too:
+
+- `ResourceSlice` objects and device metadata show the driver's own attribute and capacity names
+  without a domain, for example `socketID`.
+- The NRI plugin registers as `00-cpu.kubernetes.io`.
+- CDI devices are `cpu.kubernetes.io/cpu=<device>`, in `cpu.kubernetes.io-cpu_*.json` spec files.
+- The device metadata file in a container is `cpu.kubernetes.io-metadata.json` instead of
+  `dra.cpu-metadata.json`.
+- A `ResourceQuota` on the `DeviceClass` must use
+  `cpu.kubernetes.io.deviceclass.resource.k8s.io/devices`.
+- The kubelet registration socket is `<kubeletRootDir>/plugins_registry/cpu.kubernetes.io-reg.sock`,
+  so a custom `kubeletRootDir` can be at most 63 bytes long instead of 73.
 
 #### Removed command-line flags
 
@@ -97,29 +176,10 @@ Go consumers of the opaque allocation configuration API must update their import
 
 The serialized `v1alpha1` schema and parsing behavior are unchanged.
 
-### Per-request claims and rollback
+### Potential future breaking changes
 
-Release `0.4.0` writes per-request CDI entries for new claims instead of one whole-claim entry.
-
-- **Upgrading from `0.3.x` to `0.4.0`:** Running pods prepared by `0.3.x` keep working without restart.
-- **Rolling back from `0.4.0` to `0.3.x`:** Drain or delete pods using `0.4.0`-prepared claims before rolling back. Otherwise `0.3.x` cannot release those CPUs on claim unprepare until the `0.3.x` driver pod restarts.
-
-### Early warning
-
-Before the driver enters beta stage, a batch of **breaking** changes are planned.
-The idea is to coalesce together all the known backward incompatible changes in release 0.4.0.
-We advice users wishing to prepare early to track the linked issues.
-
-Anticipated breaking or possibly breaking changes are:
-
-- breaking: memory support (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/36)
-  reason: requires repo and artifact rename; requires configuration file changes.
-- breaking: driver identity change (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/327)
-  reason: identity change require existing object removal.
-- possibly breaking: configuration format change (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/302)
-  reason: configuration overhaul. Some combination of options may need fixing.
-- possibly breaking: driver persistence (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/258)
-  reason: implementation dependent.
+- Memory support, after 1.0.0 (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/36):
+  the project and its artifacts may be renamed. The DRA objects for CPUs do not change.
 
 ## Upgrade from 0.2.0 to 0.3.0
 

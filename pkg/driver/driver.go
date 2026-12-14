@@ -147,6 +147,7 @@ type CPUDriver struct {
 	metrics                 Recorder
 	health                  healthTracker
 	kubeletRootDir          string
+	cdiDir                  string
 	cpuAllocator            CPUAllocator
 
 	// reconcile holds state for the forceImmediateSharedCPUReclaim feature; nil when disabled.
@@ -269,6 +270,7 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 		metrics:                 metricsRecorder,
 		health:                  newHealthTracker(),
 		kubeletRootDir:          config.KubeletRootDir,
+		cdiDir:                  cdiSpecDir,
 	}
 	plugin.forceImmediateSharedCPUReclaim = config.ForceImmediateSharedCPUReclaim
 	if force := config.ForceImmediateSharedCPUReclaim; force != nil && *force {
@@ -421,13 +423,17 @@ func (cp *CPUDriver) Start(ctx context.Context) (<-chan error, error) {
 	if err := checkSocketPathFits(cp.kubeletRootDir, cp.driverName); err != nil {
 		return asyncErr, err
 	}
+	// Check before registering, so the driver never publishes CPUs that 0.3.x claims still hold.
+	if err := checkLegacyNamedCDI(cp.cdiDir); err != nil {
+		return asyncErr, err
+	}
 
 	driverPluginPath := pluginDataDir(cp.kubeletRootDir, cp.driverName)
 	if err := os.MkdirAll(driverPluginPath, 0750); err != nil {
 		return asyncErr, fmt.Errorf("failed to create plugin path %s: %w", driverPluginPath, err)
 	}
 
-	cdiMgr, err := NewCdiManager(logger, cp.driverName, cdiSpecDir)
+	cdiMgr, err := NewCdiManager(logger, cp.driverName, cp.cdiDir)
 	if err != nil {
 		return asyncErr, fmt.Errorf("failed to create CDI manager: %w", err)
 	}

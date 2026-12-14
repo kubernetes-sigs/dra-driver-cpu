@@ -1,13 +1,13 @@
 # SMT layout encoding
 
-`dra.cpu/smtLayout` is a compact representation of logical-CPU sibling pairs.
+`cpu.kubernetes.io/smtLayout` is a compact representation of logical-CPU sibling pairs.
 
 We reserve the option to version the encoding, adding new versions with
 the `Vxxx` suffix appended. The reason for this decision is because,
 albeit aiming to be correct and completed, the encoding format didn't
 get sufficient testing and validation to be called confidently final.
 Therefore we version to enable smooth future upgrades.
-Users should consider then unversioned name `dra.cpu/smtLayout` effectively
+Users should consider then unversioned name `cpu.kubernetes.io/smtLayout` effectively
 as synonym for `V1`.
 The V1 format represents only two-way SMT; see the user-facing
 [attribute reference](../user/device-attributes.md) for more details.
@@ -37,7 +37,7 @@ The encoded representation is stable. The entries with a stride are emitted
 in ascending numeric stride order.
 The sibling-less entry, if any, is emitted last.
 The encoding describes the node-wide topology, including CPUs that may be reserved.
-Consumers combining it with `dra.cpu/cpuIDs` must use `cpuIDs` to identify the
+Consumers combining it with `cpu.kubernetes.io/cpuIDs` must use `cpuIDs` to identify the
 allocatable CPUs in a particular grouped device.
 
 ## consuming the encoding
@@ -45,7 +45,7 @@ allocatable CPUs in a particular grouped device.
 The driver reports the full-machine thread sibling mapping on each device.
 Consumers would need to intersect the reconstructed mapping to the subset
 of each cpus running on each grouped devices.
-The `dra.cpu/cpuIDs` attribute reports the cpuset each grouped device represents,
+The `cpu.kubernetes.io/cpuIDs` attribute reports the cpuset each grouped device represents,
 so it can be used to reconstruct the per-device mapping.
 
 Future versions of the drivers can start reporting the pre-populated per-device

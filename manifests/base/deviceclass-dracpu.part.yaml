@@ -1,8 +1,8 @@
 apiVersion: resource.k8s.io/v1
 kind: DeviceClass
 metadata:
-  name: dra.cpu
+  name: cpu.kubernetes.io
 spec:
   selectors:
     - cel:
-        expression: device.driver == "dra.cpu"
+        expression: device.driver == "cpu.kubernetes.io"

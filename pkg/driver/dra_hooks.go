@@ -397,7 +397,7 @@ func (cp *CPUDriver) prepareDevices(logger logr.Logger, claim *resourceapi.Resou
 		if _, exists := deviceNames[deviceName]; !exists {
 			deviceNames[deviceName] = getDRAEnvVar(claimReq, cpus)
 		}
-		qualifiedName := cdiparser.QualifiedName(cdiVendor, cdiClass, deviceName)
+		qualifiedName := cdiparser.QualifiedName(cp.driverName, cdiClass, deviceName)
 		logger.V(6).Info("prepared CDI device", "request", reqKey, "cdiDeviceName", deviceName, "envVar", deviceNames[deviceName], "qualifiedName", qualifiedName)
 		preparedDevice := kubeletplugin.Device{
 			PoolName:     allocResult.Pool,
@@ -413,7 +413,7 @@ func (cp *CPUDriver) prepareDevices(logger logr.Logger, claim *resourceapi.Resou
 			for k, v := range attrs {
 				metadataAttrs[string(k)] = v
 			}
-			if quantity, ok := device.LookupConsumedCapacity(allocResult.ConsumedCapacity, cp.driverName); ok {
+			if quantity, ok := device.LookupByQualifiedName(allocResult.ConsumedCapacity, device.CPUResourceName, cp.driverName); ok {
 				allocatedCount := quantity.Value()
 				metadataAttrs[string(device.AttributeAllocatedNumCPUs)] = resourceapi.DeviceAttribute{
 					IntValue: &allocatedCount,

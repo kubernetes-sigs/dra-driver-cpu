@@ -60,26 +60,26 @@ spec:
     requests:
     - name: cpu-request-1
       exactly:
-        deviceClassName: dra.cpu
+        deviceClassName: cpu.kubernetes.io
         capacity:
           requests:
-            dra.cpu/cpu: "4"
+            cpu: "4"
 status:
   allocation:
     devices:
       results:
       - request: cpu-request-1
-        driver: dra.cpu
+        driver: cpu.kubernetes.io
         pool: test-node
         device: cpudevnuma000
         consumedCapacity:
-          dra.cpu/cpu: "4"
+          cpu: "4"
       config:  # Added by external scheduler
       - source: FromClaim
         requests:
         - cpu-request-1
         opaque:
-          driver: dra.cpu
+          driver: cpu.kubernetes.io
           parameters:
             apiVersion: v1alpha1
             cpuConfig:
