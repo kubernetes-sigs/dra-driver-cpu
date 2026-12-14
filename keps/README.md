@@ -101,12 +101,20 @@ we expect this pattern to be followed for all the KEP work:
    on the approach, not a promise to deliver it in a particular release.
 1. Link implementation PRs to the KEP and issue. Update the KEP when implementation
    or review changes a design decision. Set the status to `implemented` when the
-   agreed scope is delivered, and link the relevant PRs in its history. Use
+   agreed scope is delivered, and link the relevant PRs in the KEP. Use
    `withdrawn` if the proposal will not proceed, recording why.
 
-Existing reviewers and maintainers will take care of KEP review; IOW, there's no
-no separate review committee. Likewise, there's no, release signoff, or graduation
-checklist, because DRA CPU driver doesn't need them yet.
+The following metadata fields are optional: `latest milestone`, `see also`, `replaces`.
+`see also` and `replaces` should be self-explanatory. If `latest milestone` is used,
+it records the most recent milestone with work toward delivery, but it is not a promise
+to deliver in that milestone.
+
+Use relative Markdown links for `See also` and `Replaces`, or `—`
+when there are none. Link implementation PRs where their context is discussed in the KEP.
+
+Existing reviewers and maintainers will take care of KEP review; there's no
+separate review committee. Likewise, there's no release signoff or graduation
+checklist, because the DRA CPU driver doesn't need them yet.
 
 Make sure the KEP text is accurate, because it will be treated as source of truth.
 KEPs must be self sufficient: don't depend on github comments or git log messages.
