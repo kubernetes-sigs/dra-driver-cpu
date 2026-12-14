@@ -31,9 +31,12 @@ Keep the TOC in sync with the headings below.
     - [Prerequisite testing updates](#prerequisite-testing-updates)
     - [Unit tests](#unit-tests)
     - [e2e tests](#e2e-tests)
+  - [Upgrade / Downgrade Strategy](#upgrade--downgrade-strategy)
+  - [Version Skew Strategy](#version-skew-strategy)
 - [Implementation History](#implementation-history)
 - [Drawbacks](#drawbacks)
 - [Alternatives](#alternatives)
+- [Infrastructure Needed (Optional)](#infrastructure-needed-optional)
 
 <!-- /toc -->
 
@@ -187,6 +190,58 @@ necessary or useful, explain why.
 After implementation, link the tests and relevant CI jobs.
 -->
 
+### Upgrade / Downgrade Strategy
+
+<!--
+If applicable, how will the component be upgraded and downgraded? Make sure
+this is in the test plan.
+
+Consider the following in developing an upgrade/downgrade strategy for this
+enhancement:
+- What changes (in invocations, configurations, API use, etc.) is an existing
+  cluster required to make on upgrade, in order to maintain previous behavior?
+- What changes (in invocations, configurations, API use, etc.) is an existing
+  cluster required to make on upgrade, in order to make use of the enhancement?
+-->
+
+<!--
+dra-driver-cpu-specific guidance:
+
+- Do configuration files, Helm values, ResourceClaims, or device attributes need
+  migration? Describe compatibility with existing inputs and defaults.
+- Can an older driver read state written by the new version, including CDI specs
+  and allocation checkpoints? What must users do before rolling back?
+- How are running workloads and their CPU allocations affected during upgrade
+  and downgrade? Is draining a node or restarting workloads required?
+
+Follow the project's [upgrade and compatibility policy](../../docs/user/upgrade.md).
+-->
+
+### Version Skew Strategy
+
+<!--
+If applicable, how will the component handle version skew with other
+components? What are the guarantees? Make sure this is in the test plan.
+
+Consider the following in developing a version skew strategy for this
+enhancement:
+- Does this enhancement involve coordinating behavior in the control plane and nodes?
+-->
+
+<!--
+dra-driver-cpu-specific guidance:
+
+- Which supported Kubernetes API server, scheduler, and kubelet versions can
+  use the change? Are any Kubernetes feature gates required?
+- Does the change require a particular container runtime version or NRI/CDI
+  capability? In what order must components be updated?
+- Can old and new driver versions coexist on different nodes during a rollout?
+- Must the Helm chart, driver image, or external allocator be updated together?
+
+Use the [supported versions](../../docs/user/installation.md#compatibility) as
+the baseline; do not assume all components are upgraded together.
+-->
+
 ## Implementation History
 
 <!--
@@ -210,4 +265,15 @@ Why should this KEP _not_ be implemented?
 What other approaches did you consider, and why did you rule them out? These do
 not need to be as detailed as the proposal, but should include enough
 information to express the idea and why it was not acceptable.
+-->
+
+## Infrastructure Needed (Optional)
+
+<!--
+dra-driver-cpu-specific guidance:
+
+Use this section if you need infrastructure from the project. Examples include
+CI jobs, test hardware, image registries, or repository changes. Listing these
+here allows maintainers to start arranging those resources early.
+
 -->
