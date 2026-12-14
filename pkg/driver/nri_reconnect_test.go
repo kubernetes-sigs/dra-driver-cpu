@@ -18,8 +18,10 @@ package driver
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,12 +39,24 @@ import (
 // reconnectingNRIRuntime speaks NRI's multiplexed ttrpc protocol and can drop
 // the active connection without restarting the CPUDriver.
 type reconnectingNRIRuntime struct {
-	mu          sync.Mutex
-	connection  net.Conn
-	syncResults chan error
+	mu            sync.Mutex
+	connection    net.Conn
+	syncResults   chan error
+	failNextDials atomic.Int32
+	dialAttempts  atomic.Int32
 }
 
 func (r *reconnectingNRIRuntime) dial(string) (net.Conn, error) {
+	r.dialAttempts.Add(1)
+	for {
+		remaining := r.failNextDials.Load()
+		if remaining <= 0 {
+			break
+		}
+		if r.failNextDials.CompareAndSwap(remaining, remaining-1) {
+			return nil, fmt.Errorf("runtime NRI socket unavailable")
+		}
+	}
 	pluginConn, runtimeConn := net.Pipe()
 	r.mu.Lock()
 	r.connection = runtimeConn
@@ -125,10 +139,14 @@ func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
 		stub.WithOnClose(func() {}),
 	)
 	require.NoError(t, err)
+	policy := defaultNRIRetryPolicy()
+	policy.backoff.Duration = 5 * time.Millisecond
+	policy.backoff.Cap = 50 * time.Millisecond
+	policy.resetAfter = time.Second
 	runDone := make(chan struct{})
 	go func() {
 		defer close(runDone)
-		_ = runNRIPluginWithRetry(ctx, plugin, maxAttempts)
+		_ = runNRIPluginWithRetry(ctx, plugin, policy)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -175,6 +193,55 @@ func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
 	adjustment, _, err := d.CreateContainer(ctx, pod, container)
 	require.NoError(t, err)
 	require.Equal(t, "0", adjustment.Linux.Resources.Cpu.Cpus)
+}
+
+func TestNRIRuntimeReconnectSurvivesTemporaryUnavailableAndResetsCounter(t *testing.T) {
+	d, _ := newMetricsTestDriver(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	runtime := &reconnectingNRIRuntime{syncResults: make(chan error, 8)}
+	plugin, err := stub.New(d,
+		stub.WithPluginName(d.driverName),
+		stub.WithPluginIdx("00"),
+		stub.WithDialer(runtime.dial),
+		// An OnClose callback prevents the stub from exiting the test process.
+		stub.WithOnClose(func() {}),
+	)
+	require.NoError(t, err)
+
+	policy := defaultNRIRetryPolicy()
+	policy.maxAttempts = 3
+	policy.backoff.Duration = 5 * time.Millisecond
+	policy.backoff.Cap = 20 * time.Millisecond
+	policy.resetAfter = 30 * time.Millisecond
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		_ = runNRIPluginWithRetry(ctx, plugin, policy)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		plugin.Stop()
+		runtime.disconnect()
+		select {
+		case <-runDone:
+		case <-time.After(5 * time.Second):
+			t.Error("NRI plugin runner did not stop")
+		}
+	})
+
+	requireNoNRIError(t, runtime.syncResults)
+
+	// Simulate 4 runtime restarts (> maxAttempts=3), each temporarily refusing
+	// dials before coming back up. Because each healthy session outlives
+	// resetAfter, the retry counter resets and the driver stays alive.
+	for range 4 {
+		time.Sleep(policy.resetAfter + 10*time.Millisecond)
+		runtime.failNextDials.Store(2)
+		runtime.disconnect()
+		requireNoNRIError(t, runtime.syncResults)
+	}
+
+	require.GreaterOrEqual(t, runtime.dialAttempts.Load(), int32(1+4*3))
 }
 
 func requireNoNRIError(t *testing.T, results <-chan error) {
