@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-logr/logr"
@@ -115,10 +116,16 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 	}
 
 	cp := newAllocationStateCheckpoint()
+	// A missing checkpoint is a normal first start and a checkpoint from a
+	// previous boot is ignored by design, so neither is a load worth measuring.
+	// The clock starts around the read itself, so a successful load includes the
+	// read and a failed read is reported; the early returns below skip reporting.
+	loadStart := time.Now()
 	if err := checkpointMgr.GetCheckpoint(allocationCheckpointName, cp); err != nil {
 		if errors.Is(err, checkpoint.ErrCheckpointNotFound) {
 			return false, nil
 		}
+		s.recordLoad(checkpointMgr, err, loadStart)
 		return false, err
 	}
 
@@ -127,6 +134,19 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 		return false, nil
 	}
 
+	loaded, err := s.restoreCheckpointedStateLocked(logger, cp)
+	s.recordLoad(checkpointMgr, err, loadStart)
+	return loaded, err
+}
+
+// recordLoad reports one load attempt to the recorder of the given manager.
+func (s *AllocationState) recordLoad(checkpointMgr checkpoint.Manager, err error, start time.Time) {
+	if recorder := checkpointMgr.Recorder(); recorder != nil {
+		recorder.RecordCheckpointLoad(err, time.Since(start))
+	}
+}
+
+func (s *AllocationState) restoreCheckpointedStateLocked(logger logr.Logger, cp *AllocationStateCheckpoint) (bool, error) {
 	// GetCheckpoint validated the checkpoint transport integrity. Now we need to validate
 	// the checkpoint semantic validity
 	if cp.checkpointData.Meta.TopologyFingerprint != s.topologyFingerprint {
@@ -242,6 +262,18 @@ func (s *AllocationState) storeStateLocked(logger logr.Logger, checkpointMgr che
 	if checkpointMgr == nil {
 		return ErrNilCheckpointManager
 	}
+	// The store metric covers this whole function, from the boot ID check to the
+	// completed write. It excludes the wait for the allocation state mutex,
+	// because every caller already holds it.
+	start := time.Now()
+	err := s.storeStateLockedNoMetrics(logger, checkpointMgr)
+	if recorder := checkpointMgr.Recorder(); recorder != nil {
+		recorder.RecordCheckpointStore(err, time.Since(start))
+	}
+	return err
+}
+
+func (s *AllocationState) storeStateLockedNoMetrics(logger logr.Logger, checkpointMgr checkpoint.Manager) error {
 	bootID := checkpointMgr.GetBootID()
 	if bootID == "" {
 		return ErrBootIDUnavailable
