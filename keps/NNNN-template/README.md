@@ -110,50 +110,66 @@ proposal will be implemented, this is the place to discuss them.
 ### Test Plan
 
 <!--
-The goal is to ensure that we don't accept enhancements with inadequate testing.
+Please refer to the [project testing guidelines](../../docs/dev/testing.md).
+Describe any prerequisite testing updates needed before implementing this enhancement.
 
-All code is expected to have adequate tests (eventually with coverage
-expectations). Please adhere to the [Kubernetes testing guidelines][testing-guidelines]
-when drafting this test plan.
-
-[testing-guidelines]: https://git.k8s.io/community/contributors/devel/sig-testing/testing.md
+Almost all KEP-worthy enhancements warrant e2e test coverage. When describing these,
+make sure to clarify hardware/CPU topology requirements, runtime setup and dependencies.
+Getting continued access to hardware can be challenging.
+Hardware access is always preferred, but in some cases loading the topology with
+the sysfs overlay may be sufficient or may cover basic sanity tests.
 -->
 
-#### Prerequisite testing updates
+### Upgrade / Downgrade Strategy
 
 <!--
-Based on reviewers feedback describe what additional tests need to be added prior
-implementing this enhancement to ensure the enhancements have also solid foundations.
+If applicable, how will the component be upgraded and downgraded? Make sure
+this is in the test plan.
+
+Consider the following in developing an upgrade/downgrade strategy for this
+enhancement:
+- What changes (in invocations, configurations, API use, etc.) is an existing
+  cluster required to make on upgrade, in order to maintain previous behavior?
+- What changes (in invocations, configurations, API use, etc.) is an existing
+  cluster required to make on upgrade, in order to make use of the enhancement?
 -->
 
-#### Unit tests
+<!--
+dra-driver-cpu-specific guidance:
+
+- Do configuration files, Helm values, ResourceClaims, or device attributes need
+  migration? Describe compatibility with existing inputs and defaults.
+- Can an older driver read state written by the new version, including CDI specs
+  and allocation checkpoints? What must users do before rolling back?
+- How are running workloads and their CPU allocations affected during upgrade
+  and downgrade? Is draining a node or restarting workloads required?
+
+Follow the project's [upgrade and compatibility policy](../../docs/user/upgrade.md).
+-->
+
+### Version Skew Strategy
 
 <!--
-In principle every added code should have complete unit test coverage, so providing
-the exact set of tests will not bring additional value.
-However, if complete unit test coverage is not possible, explain the reason of it
-together with explanation why this is acceptable.
+If applicable, how will the component handle version skew with other
+components? What are the guarantees? Make sure this is in the test plan.
+
+Consider the following in developing a version skew strategy for this
+enhancement:
+- Does this enhancement involve coordinating behavior in the control plane and nodes?
 -->
 
 <!--
-Additionally, try to enumerate the core package you will be touching
-to implement this enhancement and provide the current unit coverage for those
-in the form of:
-- <package>: <date> - <current test coverage>
+dra-driver-cpu-specific guidance:
 
-This can inform certain test coverage improvements that we want to do before
-extending the production code to implement this enhancement.
--->
+- Which supported Kubernetes API server, scheduler, and kubelet versions can
+  use the change? Are any Kubernetes feature gates required?
+- Does the change require a particular container runtime version or NRI/CDI
+  capability? In what order must components be updated?
+- Can old and new driver versions coexist on different nodes during a rollout?
+- Must the Helm chart, driver image, or external allocator be updated together?
 
-- `<package>`: `<date>` - `<test coverage>`
-
-#### e2e tests
-
-<!--
-Describe the e2e tests that will verify the change. If e2e tests are not
-necessary or useful, explain why.
-
-After implementation, link the tests and relevant CI jobs.
+Use the [supported versions](../../docs/user/installation.md#compatibility) as
+the baseline; do not assume all components are upgraded together.
 -->
 
 ## Implementation History
@@ -173,4 +189,16 @@ Major milestones might include:
 What other approaches did you consider, and why did you rule them out? These do
 not need to be as detailed as the proposal, but should include enough
 information to express the idea and why it was not acceptable.
+-->
+
+## Infrastructure Needed (Optional)
+
+<!--
+dra-driver-cpu-specific guidance:
+
+Use this section if you need infrastructure from the project. Examples include
+CI jobs, test hardware, image registries, or repository changes. Listing these
+here allows maintainers to start arranging those resources early.
+Crosscheck with the "Test Plan" section and add internal links as needed.
+
 -->
