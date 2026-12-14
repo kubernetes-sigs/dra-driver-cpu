@@ -293,6 +293,15 @@ func New(logger logr.Logger, providers Providers, config *Config) (*CPUDriver, e
 	if topo == nil {
 		return nil, fmt.Errorf("failed to get CPU topology: topology is nil")
 	}
+	if len(topo.CPUDetails) == 0 {
+		onlineCPUs, err := cpuinfo.ReadOnlineCPUs(providers.EnsureSysFS())
+		if err != nil {
+			return nil, fmt.Errorf("failed to read online CPUs: %w", err)
+		}
+		if !onlineCPUs.IsEmpty() {
+			return nil, fmt.Errorf("no CPUs discovered in the topology, but sysfs reports online CPUs %q: check the host CPU topology in sysfs (for example with dracpu gatherinfo) and restart the driver", onlineCPUs.String())
+		}
+	}
 	plugin.topology.CPUTopology = topo
 	managedCPUs := plugin.topology.ManagedCPUs()
 	logger.V(2).Info("detected topology-validated CPUs", "cpus", managedCPUs.String())

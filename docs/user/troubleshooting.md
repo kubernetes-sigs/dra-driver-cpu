@@ -88,6 +88,20 @@ When the driver process is running in the same container, `driverConfig` is deri
 1. Attach the generated `.yaml` file.
 1. Include relevant driver logs from the same node.
 
+## Driver Startup Fails With No CPUs Discovered
+
+If the driver exits at startup with an error such as `no CPUs discovered in the topology, but sysfs reports online CPUs`, the kernel reports online CPUs but topology discovery found none. The driver stops before registering, instead of running with no devices to publish.
+
+Inspect the host topology first:
+
+```bash
+cat /sys/devices/system/cpu/online
+ls /sys/devices/system/cpu/
+./dracpu gatherinfo --stdout
+```
+
+Check that the sysfs view the driver reads matches the host, including any sysfs overlay in use. Fix the host sysfs topology (for example kernel or VM configuration), then restart the driver.
+
 ## Collecting From a Cluster
 
 The tool is node-local by design. To collect data from every node in a cluster, run it once per driver pod and save each YAML stream using the pod's node name.
