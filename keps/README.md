@@ -133,6 +133,20 @@ KEPs are design decisions and blueprints, not user docs. While user stories are 
 we do need to keep user and developer documentation in [docs/](../docs/), link to it,
 and update it with implementation. KEPs provide more depth to docs, but not replace them.
 
+### KEP table of contents
+
+The `mdformat` pre-commit hook formats Markdown and regenerates the table of
+contents in KEP READMEs. To update a KEP after changing its headings or Markdown,
+run the hook on that README:
+
+```bash
+pre-commit run mdformat --files keps/1234-short-name/README.md
+```
+
+The hook formats the whole file and writes changes in place. For KEPs, it
+translates the standard `<!-- toc -->` markers to the `mdformat-toc` markers
+while formatting, then restores the standard markers.
+
 ## Retroactive KEPs
 
 A useful design record can be written after code has merged or shipped.

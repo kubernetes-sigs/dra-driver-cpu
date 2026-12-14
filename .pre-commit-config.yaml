@@ -28,11 +28,22 @@ repos:
     rev: 0.7.22
     hooks:
       - id: mdformat
+        # Translates KEP TOC markers, then writes the formatted Markdown in place.
+        # All other Markdown selected by this hook uses mdformat unchanged.
+        entry: python3 hack/format-markdown.py
         # Hugo front matter must not be rewritten as Markdown.
         exclude: (\.chglog/.*|deployment/helm/.*|\.github/ISSUE_TEMPLATE/.*|site/content/.*)\.md
-        additional_dependencies:
-          - mdformat-toc
+        additional_dependencies: &mdformat-dependencies
+          - mdformat-toc==0.5.0
           - mdformat-tables
+      - id: mdformat
+        alias: mdformat-wrapper-tests
+        name: Test Markdown wrapper
+        entry: python3 -B -m unittest discover -s hack -p test_format_markdown.py
+        stages: [manual]
+        always_run: true
+        pass_filenames: false
+        additional_dependencies: *mdformat-dependencies
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.1
     hooks:
