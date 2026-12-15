@@ -63,6 +63,21 @@ const (
 	AllocatorExternal   Allocator = "external"
 )
 
+const (
+	// DRAListTypeAttributes enables list-valued device attributes (such as PCIe
+	// roots) and uses the lower ResourceSlice device limit required for them (KEP-5491).
+	DRAListTypeAttributes = "DRAListTypeAttributes"
+
+	// DRANodeAllocatableResources enables nodeAllocatableResources mappings on
+	// ResourceSlice devices and intra-pod claim sharing (KEP-5517).
+	DRANodeAllocatableResources = "DRANodeAllocatableResources"
+)
+
+var knownFeatureGates = []string{
+	DRAListTypeAttributes,
+	DRANodeAllocatableResources,
+}
+
 // Config holds the driver runtime configuration.
 type Config struct {
 	Kubeconfig       *string        `json:"kubeconfig,omitempty"`
@@ -79,22 +94,26 @@ type Config struct {
 	Allocator                             *Allocator              `json:"allocator,omitempty"`
 	CheckpointDir                         *string                 `json:"checkpointDir,omitempty"`
 	ForceImmediateSharedCPUReclaim        *SharedCPUReclaimPolicy `json:"forceImmediateSharedCPUReclaim,omitempty"`
+	// FeatureGates opts the driver into behavior that needs the matching
+	// Kubernetes feature gate. Unknown gate names are rejected.
+	FeatureGates map[string]bool `json:"featureGates,omitempty"`
 }
 
 // dumpConfig mirrors Config field-for-field but drops the omitempty json
 // tags, so Dump also prints zero values.
 type dumpConfig struct {
-	Kubeconfig                            string `json:"kubeconfig"`
-	HostnameOverride                      string `json:"hostnameOverride"`
-	ReservedCPUs                          string `json:"reservedCPUs"`
-	SharedOnlyCPUs                        string `json:"sharedOnlyCPUs"`
-	CPUDeviceMode                         string `json:"cpuDeviceMode"`
-	GroupBy                               string `json:"groupBy"`
-	SysFSOverlay                          string `json:"sysfsOverlay"`
-	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping"`
-	Allocator                             string `json:"allocator"`
-	CheckpointDir                         string `json:"checkpointDir"`
-	ForceImmediateSharedCPUReclaim        string `json:"forceImmediateSharedCPUReclaim"`
+	Kubeconfig                            string          `json:"kubeconfig"`
+	HostnameOverride                      string          `json:"hostnameOverride"`
+	ReservedCPUs                          string          `json:"reservedCPUs"`
+	SharedOnlyCPUs                        string          `json:"sharedOnlyCPUs"`
+	CPUDeviceMode                         string          `json:"cpuDeviceMode"`
+	GroupBy                               string          `json:"groupBy"`
+	SysFSOverlay                          string          `json:"sysfsOverlay"`
+	PublishNodeAllocatableResourceMapping bool            `json:"publishNodeAllocatableResourceMapping"`
+	Allocator                             string          `json:"allocator"`
+	CheckpointDir                         string          `json:"checkpointDir"`
+	ForceImmediateSharedCPUReclaim        string          `json:"forceImmediateSharedCPUReclaim"`
+	FeatureGates                          map[string]bool `json:"featureGates"`
 }
 
 // Dump renders the Config as YAML, for logging a human-readable snapshot of
@@ -113,6 +132,7 @@ func (c Config) Dump() string {
 		Allocator:                             string(ptr.Deref(c.Allocator, "")),
 		CheckpointDir:                         ptr.Deref(c.CheckpointDir, ""),
 		ForceImmediateSharedCPUReclaim:        string(ptr.Deref(c.ForceImmediateSharedCPUReclaim, SharedCPUReclaimAuto)),
+		FeatureGates:                          c.FeatureGates,
 	})
 	if err != nil {
 		return fmt.Sprintf("<!!! FAILED TO MARSHAL Config: %v !!!>", err)

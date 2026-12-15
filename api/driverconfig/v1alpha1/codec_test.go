@@ -114,6 +114,26 @@ func TestDecodeStrictErrors(t *testing.T) {
 			data: "reservedCPUs: \"0-3\"\nreservedCPUs: \"4-7\"\n",
 			want: []string{"reservedCPUs"},
 		},
+		{
+			name: "incorrect casing of featureGates",
+			data: `{"FeatureGates":{"DRAListTypeAttributes":true}}`,
+			want: []string{`unknown field "FeatureGates"`},
+		},
+		{
+			name: "duplicate feature gate key is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes: true\n  DRAListTypeAttributes: false\n",
+			want: []string{"DRAListTypeAttributes"},
+		},
+		{
+			name: "string feature gate value is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes: \"true\"\n",
+			want: []string{"decode v1alpha1 configuration", "featureGates"},
+		},
+		{
+			name: "non-object featureGates is rejected",
+			data: "featureGates: true\n",
+			want: []string{"decode v1alpha1 configuration", "featureGates"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := v1alpha1.Decode([]byte(tc.data))
@@ -122,6 +142,38 @@ func TestDecodeStrictErrors(t *testing.T) {
 			for _, want := range tc.want {
 				require.ErrorContains(t, err, want)
 			}
+		})
+	}
+}
+
+func TestDecodeFeatureGates(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+		want map[string]bool
+	}{
+		{
+			name: "explicit true and false",
+			data: "featureGates:\n  DRAListTypeAttributes: true\n  DRANodeAllocatableResources: false\n",
+			want: map[string]bool{
+				v1alpha1.DRAListTypeAttributes:       true,
+				v1alpha1.DRANodeAllocatableResources: false,
+			},
+		},
+		{
+			name: "null value reads as false",
+			data: "featureGates:\n  DRAListTypeAttributes:\n",
+			want: map[string]bool{v1alpha1.DRAListTypeAttributes: false},
+		},
+		{
+			name: "top-level null is omitted",
+			data: "featureGates: null\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := v1alpha1.Decode([]byte(tc.data))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cfg.FeatureGates)
 		})
 	}
 }
