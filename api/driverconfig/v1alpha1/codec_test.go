@@ -114,6 +114,39 @@ func TestDecodeStrictErrors(t *testing.T) {
 			data: "reservedCPUs: \"0-3\"\nreservedCPUs: \"4-7\"\n",
 			want: []string{"reservedCPUs"},
 		},
+		{
+			name: "incorrect casing of featureGates",
+			data: `{"FeatureGates":{"DRAListTypeAttributes":true}}`,
+			want: []string{`unknown field "FeatureGates"`},
+		},
+		{
+			name: "duplicate feature gate key is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes: true\n  DRAListTypeAttributes: false\n",
+			want: []string{"DRAListTypeAttributes"},
+		},
+		{
+			name: "string feature gate value is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes: \"true\"\n",
+			want: []string{"decode v1alpha1 configuration", "featureGates"},
+		},
+		{
+			name: "non-object featureGates is rejected",
+			data: "featureGates: true\n",
+			want: []string{"decode v1alpha1 configuration", "featureGates"},
+		},
+		{
+			name: "bare YAML feature gate value is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes:\n",
+			want: []string{"featureGates.DRAListTypeAttributes must be a boolean (true or false), not null"},
+		},
+		{
+			name: "multiple null feature gate values reported in sorted order",
+			data: "featureGates:\n  DRANodeAllocatableResources: null\n  DRAListTypeAttributes: null\n",
+			want: []string{
+				"featureGates.DRAListTypeAttributes must be a boolean (true or false), not null\n" +
+					"featureGates.DRANodeAllocatableResources must be a boolean (true or false), not null",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := v1alpha1.Decode([]byte(tc.data))

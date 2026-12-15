@@ -60,6 +60,17 @@ func GenerateDriverConfigSchema() ([]byte, error) {
 		prop.Enum = enum
 	}
 
+	featureGatesProp, ok := schema.Properties["featureGates"]
+	if !ok {
+		return nil, fmt.Errorf("Config has no featureGates property")
+	}
+	featureProperties := make(map[string]*jsonschema.Schema, len(knownFeatureGates))
+	for _, feature := range knownFeatureGates {
+		featureProperties[feature] = &jsonschema.Schema{Type: "boolean"}
+	}
+	featureGatesProp.Properties = featureProperties
+	featureGatesProp.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}} // renders as "additionalProperties": false
+
 	schema.Properties["apiVersion"] = &jsonschema.Schema{
 		Type: "string",
 		Enum: []any{APIVersion},
