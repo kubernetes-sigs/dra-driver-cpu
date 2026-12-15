@@ -109,6 +109,9 @@ var _ = ginkgo.DescribeTable("[Local] dracpu config file rejection",
 	ginkgo.Entry("rejects unknown feature gate in v1alpha1 config",
 		"apiVersion: v1alpha1\nfeatureGates:\n  UnknownGate: true\n",
 		"UnknownGate", "unknown feature gate"),
+	ginkgo.Entry("rejects publishNodeAllocatableResourceMapping in v1alpha1 config",
+		"apiVersion: v1alpha1\npublishNodeAllocatableResourceMapping: true\n",
+		"is not configurable via the config file", "use featureGates.DRANodeAllocatableResources instead"),
 )
 
 func findDescriptorByName(descriptors []metrics.Descriptor, name string) *metrics.Descriptor {

@@ -206,7 +206,7 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		SysFSOverlay:                          cfg.SysFSOverlay,
 		KubeletRootDir:                        cfg.KubeletRootDir,
 		CheckpointDir:                         cfg.CheckpointDir,
-		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
+		PublishNodeAllocatableResourceMapping: cfg.FeatureGates[driverconfig.DRANodeAllocatableResources],
 		Allocator:                             string(cfg.Allocator),
 		FeatureGates:                          cfg.FeatureGates,
 	}

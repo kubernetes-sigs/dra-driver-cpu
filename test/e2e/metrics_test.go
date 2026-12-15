@@ -171,7 +171,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			createdClaimTemplate, err := metricsFxt.K8SClientset.ResourceV1().ResourceClaimTemplates(metricsFxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
-			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, ptr.Deref(getDriverConfig(ctx, metricsFxt.K8SClientset).PublishNodeAllocatableResourceMapping, false))
+			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, getDriverConfig(ctx, metricsFxt.K8SClientset).FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources])
 			createdPod, err := e2epod.CreateSync(ctx, metricsFxt.K8SClientset, testerPod)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
@@ -248,7 +248,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			createdClaimTemplate, err := metricsFxt.K8SClientset.ResourceV1().ResourceClaimTemplates(metricsFxt.Namespace.Name).Create(ctx, &claimTemplate, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
-			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, ptr.Deref(getDriverConfig(ctx, metricsFxt.K8SClientset).PublishNodeAllocatableResourceMapping, false))
+			testerPod := makeTesterPodWithExclusiveCPUClaim(metricsFxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 1, targetNode.Name, getDriverConfig(ctx, metricsFxt.K8SClientset).FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources])
 			createdPod, err := e2epod.CreateSync(ctx, metricsFxt.K8SClientset, testerPod)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 

@@ -231,7 +231,7 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		CPUDeviceMode:                         cfg.CPUDeviceMode,
 		CPUDeviceGroupBy:                      cfg.CPUGroupMode,
 		ExposePCIeRoots:                       cfg.ExposePCIeRoots,
-		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
+		PublishNodeAllocatableResourceMapping: cfg.FeatureGates[driverconfig.DRANodeAllocatableResources],
 		ForceImmediateSharedCPUReclaim:        sharedCPUReclaim,
 		Metrics:                               cpumetrics.New(prometheus.DefaultRegisterer),
 		KubeletRootDir:                        cfg.KubeletRootDir,

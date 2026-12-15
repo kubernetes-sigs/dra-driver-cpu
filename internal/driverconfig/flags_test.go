@@ -26,18 +26,17 @@ import (
 
 func TestFlagSourceApply(t *testing.T) {
 	initial := Config{
-		Kubeconfig:                            "/initial/kubeconfig",
-		BindAddress:                           "127.0.0.1:9090",
-		KubeletRootDir:                        "/initial/kubelet",
-		ExposePCIeRoots:                       true,
-		HostnameOverride:                      "initial-node",
-		ReservedCPUs:                          "0-3",
-		CPUDeviceMode:                         "grouped",
-		CPUGroupMode:                          "numa",
-		SysFSOverlay:                          "/initial/sysfs",
-		CheckpointDir:                         "/initial/checkpoints",
-		PublishNodeAllocatableResourceMapping: true,
-		Allocator:                             "external",
+		Kubeconfig:       "/initial/kubeconfig",
+		BindAddress:      "127.0.0.1:9090",
+		KubeletRootDir:   "/initial/kubelet",
+		ExposePCIeRoots:  true,
+		HostnameOverride: "initial-node",
+		ReservedCPUs:     "0-3",
+		CPUDeviceMode:    "grouped",
+		CPUGroupMode:     "numa",
+		SysFSOverlay:     "/initial/sysfs",
+		CheckpointDir:    "/initial/checkpoints",
+		Allocator:        "external",
 	}
 
 	for _, tc := range []struct {

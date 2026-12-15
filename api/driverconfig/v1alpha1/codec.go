@@ -103,7 +103,8 @@ func handleStrictErrors(strictErrors []error) error {
 }
 
 var excludedFields = map[string]string{
-	"bindAddress":     "use helm chart's healthzPort instead",
-	"exposePCIeRoots": "use args.exposePCIeRoots instead",
-	"kubeletRootDir":  "use the chart's top-level kubeletRootDir value, or --kubelet-root-dir when running the binary directly",
+	"bindAddress":                           "use helm chart's healthzPort instead",
+	"exposePCIeRoots":                       "use args.exposePCIeRoots instead",
+	"kubeletRootDir":                        "use the chart's top-level kubeletRootDir value, or --kubelet-root-dir when running the binary directly",
+	"publishNodeAllocatableResourceMapping": "use featureGates.DRANodeAllocatableResources instead",
 }

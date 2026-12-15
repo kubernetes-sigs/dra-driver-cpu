@@ -58,7 +58,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
 		groupBy = ptr.Deref(cfgValues.GroupBy, "")
 		allocator = ptr.Deref(cfgValues.Allocator, "")
-		nodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
+		nodeAllocatableMapping = cfgValues.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
 		fxt.Log.Info("daemonset configuration", "cpuDeviceMode", cpuDeviceMode, "groupBy", groupBy, "allocator", allocator, "nodeAllocatableMapping", nodeAllocatableMapping)
 
 		ginkgo.By("listing ResourceSlices for driver " + dracpuapi.DriverName)

@@ -204,12 +204,13 @@ func TestRunReadsConfigFile(t *testing.T) {
 	baseConfig := "reservedCPUs: \"2-3\"\ncheckpointDir: /custom/checkpoints\n"
 
 	cases := []struct {
-		name                string
-		extraConfig         string
-		args                []string
-		wantExposePCIeRoots bool
-		wantFeatureGates    map[string]bool
-		wantKubeletRootDir  string
+		name                       string
+		extraConfig                string
+		args                       []string
+		wantExposePCIeRoots        bool
+		wantNodeAllocatableMapping bool
+		wantFeatureGates           map[string]bool
+		wantKubeletRootDir         string
 	}{
 		{
 			name: "equals config flag",
@@ -231,9 +232,10 @@ func TestRunReadsConfigFile(t *testing.T) {
 			args: []string{"--expose-pcie-roots", "--expose-pcie-roots=false", "--config", configPath},
 		},
 		{
-			name:        "DRANodeAllocatableResources enabled",
-			extraConfig: "featureGates:\n  DRANodeAllocatableResources: true\n",
-			args:        []string{"--config=" + configPath},
+			name:                       "DRANodeAllocatableResources enabled",
+			extraConfig:                "featureGates:\n  DRANodeAllocatableResources: true\n",
+			args:                       []string{"--config=" + configPath},
+			wantNodeAllocatableMapping: true,
 			wantFeatureGates: map[string]bool{
 				driverconfigv1alpha1.DRANodeAllocatableResources: true,
 			},
@@ -275,6 +277,9 @@ func TestRunReadsConfigFile(t *testing.T) {
 			}
 			if report.DriverConfig.ExposePCIeRoots != tc.wantExposePCIeRoots {
 				t.Errorf("exposePCIeRoots = %v, want %v", report.DriverConfig.ExposePCIeRoots, tc.wantExposePCIeRoots)
+			}
+			if report.DriverConfig.PublishNodeAllocatableResourceMapping != tc.wantNodeAllocatableMapping {
+				t.Errorf("publishNodeAllocatableResourceMapping = %v, want %v", report.DriverConfig.PublishNodeAllocatableResourceMapping, tc.wantNodeAllocatableMapping)
 			}
 			if !maps.Equal(report.DriverConfig.FeatureGates, tc.wantFeatureGates) {
 				t.Errorf("featureGates = %v, want %v", report.DriverConfig.FeatureGates, tc.wantFeatureGates)

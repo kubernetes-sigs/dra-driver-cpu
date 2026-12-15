@@ -123,7 +123,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
 		driverConfig := getDriverConfig(ctx, fxt.K8SClientset)
-		pod1 := makeTesterPodWithExclusiveCPUClaim(fxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 2, targetNode.Name, ptr.Deref(driverConfig.PublishNodeAllocatableResourceMapping, false))
+		pod1 := makeTesterPodWithExclusiveCPUClaim(fxt.Namespace.Name, dracpuTesterImage, createdClaimTemplate.Name, 2, targetNode.Name, driverConfig.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources])
 		createdPod1, err := e2epod.CreateSync(ctx, fxt.K8SClientset, pod1)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
