@@ -80,20 +80,16 @@ var knownFeatureGates = []string{
 
 // Config holds the driver runtime configuration.
 type Config struct {
-	Kubeconfig       *string        `json:"kubeconfig,omitempty"`
-	HostnameOverride *string        `json:"hostnameOverride,omitempty"`
-	ReservedCPUs     *string        `json:"reservedCPUs,omitempty"`
-	SharedOnlyCPUs   *string        `json:"sharedOnlyCPUs,omitempty"`
-	CPUDeviceMode    *CPUDeviceMode `json:"cpuDeviceMode,omitempty"`
-	GroupBy          *CPUGroupMode  `json:"groupBy,omitempty"`
-	SysFSOverlay     *string        `json:"sysfsOverlay,omitempty"`
-	// PublishNodeAllocatableResourceMapping publishes KEP-5517 nodeAllocatableResources
-	// mappings in ResourceSlice devices. Requires the DRANodeAllocatableResources
-	// feature gate in the cluster. Defaults to false.
-	PublishNodeAllocatableResourceMapping *bool                   `json:"publishNodeAllocatableResourceMapping,omitempty"`
-	Allocator                             *Allocator              `json:"allocator,omitempty"`
-	CheckpointDir                         *string                 `json:"checkpointDir,omitempty"`
-	ForceImmediateSharedCPUReclaim        *SharedCPUReclaimPolicy `json:"forceImmediateSharedCPUReclaim,omitempty"`
+	Kubeconfig                     *string                 `json:"kubeconfig,omitempty"`
+	HostnameOverride               *string                 `json:"hostnameOverride,omitempty"`
+	ReservedCPUs                   *string                 `json:"reservedCPUs,omitempty"`
+	SharedOnlyCPUs                 *string                 `json:"sharedOnlyCPUs,omitempty"`
+	CPUDeviceMode                  *CPUDeviceMode          `json:"cpuDeviceMode,omitempty"`
+	GroupBy                        *CPUGroupMode           `json:"groupBy,omitempty"`
+	SysFSOverlay                   *string                 `json:"sysfsOverlay,omitempty"`
+	Allocator                      *Allocator              `json:"allocator,omitempty"`
+	CheckpointDir                  *string                 `json:"checkpointDir,omitempty"`
+	ForceImmediateSharedCPUReclaim *SharedCPUReclaimPolicy `json:"forceImmediateSharedCPUReclaim,omitempty"`
 	// FeatureGates opts the driver into behavior that needs the matching
 	// Kubernetes feature gate. Unknown gate names are rejected.
 	FeatureGates map[string]bool `json:"featureGates,omitempty"`
@@ -102,18 +98,17 @@ type Config struct {
 // dumpConfig mirrors Config field-for-field but drops the omitempty json
 // tags, so Dump also prints zero values.
 type dumpConfig struct {
-	Kubeconfig                            string          `json:"kubeconfig"`
-	HostnameOverride                      string          `json:"hostnameOverride"`
-	ReservedCPUs                          string          `json:"reservedCPUs"`
-	SharedOnlyCPUs                        string          `json:"sharedOnlyCPUs"`
-	CPUDeviceMode                         string          `json:"cpuDeviceMode"`
-	GroupBy                               string          `json:"groupBy"`
-	SysFSOverlay                          string          `json:"sysfsOverlay"`
-	PublishNodeAllocatableResourceMapping bool            `json:"publishNodeAllocatableResourceMapping"`
-	Allocator                             string          `json:"allocator"`
-	CheckpointDir                         string          `json:"checkpointDir"`
-	ForceImmediateSharedCPUReclaim        string          `json:"forceImmediateSharedCPUReclaim"`
-	FeatureGates                          map[string]bool `json:"featureGates"`
+	Kubeconfig                     string          `json:"kubeconfig"`
+	HostnameOverride               string          `json:"hostnameOverride"`
+	ReservedCPUs                   string          `json:"reservedCPUs"`
+	SharedOnlyCPUs                 string          `json:"sharedOnlyCPUs"`
+	CPUDeviceMode                  string          `json:"cpuDeviceMode"`
+	GroupBy                        string          `json:"groupBy"`
+	SysFSOverlay                   string          `json:"sysfsOverlay"`
+	Allocator                      string          `json:"allocator"`
+	CheckpointDir                  string          `json:"checkpointDir"`
+	ForceImmediateSharedCPUReclaim string          `json:"forceImmediateSharedCPUReclaim"`
+	FeatureGates                   map[string]bool `json:"featureGates"`
 }
 
 // Dump renders the Config as YAML, for logging a human-readable snapshot of
@@ -121,18 +116,17 @@ type dumpConfig struct {
 // marshalling Config directly, since they reflect real runtime state.
 func (c Config) Dump() string {
 	out, err := yaml.Marshal(dumpConfig{
-		Kubeconfig:                            ptr.Deref(c.Kubeconfig, ""),
-		HostnameOverride:                      ptr.Deref(c.HostnameOverride, ""),
-		ReservedCPUs:                          ptr.Deref(c.ReservedCPUs, ""),
-		SharedOnlyCPUs:                        ptr.Deref(c.SharedOnlyCPUs, ""),
-		CPUDeviceMode:                         string(ptr.Deref(c.CPUDeviceMode, "")),
-		GroupBy:                               string(ptr.Deref(c.GroupBy, "")),
-		SysFSOverlay:                          ptr.Deref(c.SysFSOverlay, ""),
-		PublishNodeAllocatableResourceMapping: ptr.Deref(c.PublishNodeAllocatableResourceMapping, false),
-		Allocator:                             string(ptr.Deref(c.Allocator, "")),
-		CheckpointDir:                         ptr.Deref(c.CheckpointDir, ""),
-		ForceImmediateSharedCPUReclaim:        string(ptr.Deref(c.ForceImmediateSharedCPUReclaim, SharedCPUReclaimAuto)),
-		FeatureGates:                          c.FeatureGates,
+		Kubeconfig:                     ptr.Deref(c.Kubeconfig, ""),
+		HostnameOverride:               ptr.Deref(c.HostnameOverride, ""),
+		ReservedCPUs:                   ptr.Deref(c.ReservedCPUs, ""),
+		SharedOnlyCPUs:                 ptr.Deref(c.SharedOnlyCPUs, ""),
+		CPUDeviceMode:                  string(ptr.Deref(c.CPUDeviceMode, "")),
+		GroupBy:                        string(ptr.Deref(c.GroupBy, "")),
+		SysFSOverlay:                   ptr.Deref(c.SysFSOverlay, ""),
+		Allocator:                      string(ptr.Deref(c.Allocator, "")),
+		CheckpointDir:                  ptr.Deref(c.CheckpointDir, ""),
+		ForceImmediateSharedCPUReclaim: string(ptr.Deref(c.ForceImmediateSharedCPUReclaim, SharedCPUReclaimAuto)),
+		FeatureGates:                   c.FeatureGates,
 	})
 	if err != nil {
 		return fmt.Sprintf("<!!! FAILED TO MARSHAL Config: %v !!!>", err)

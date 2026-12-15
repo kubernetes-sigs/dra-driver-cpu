@@ -74,7 +74,6 @@ groupBy: socket
 reservedCPUs: "0-3"
 sharedOnlyCPUs: "2-5"
 sysfsOverlay: /custom/sysfs
-publishNodeAllocatableResourceMapping: true
 featureGates:
   DRANodeAllocatableResources: true
 forceImmediateSharedCPUReclaim: enabled
@@ -91,7 +90,6 @@ checkpointDir: /custom/checkpoints/
 	assert.Equal(t, "0-3", result.ReservedCPUs)
 	assert.Equal(t, "2-5", result.SharedOnlyCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
-	assert.True(t, result.PublishNodeAllocatableResourceMapping)
 	assert.Equal(t, map[string]bool{
 		DRANodeAllocatableResources: true,
 	}, result.FeatureGates)
@@ -422,7 +420,6 @@ func TestDefault(t *testing.T) {
 	assert.Empty(t, d.HostnameOverride)
 	assert.Empty(t, d.ReservedCPUs)
 	assert.False(t, d.ExposePCIeRoots)
-	assert.False(t, d.PublishNodeAllocatableResourceMapping)
 	assert.Empty(t, d.FeatureGates)
 	assert.Equal(t, SharedCPUReclaimAuto, d.ForceImmediateSharedCPUReclaim)
 }
@@ -477,6 +474,7 @@ func TestResolve_ExcludedFieldInFileIsError(t *testing.T) {
 			content:  "kubeletRootDir: /mnt/fast/k8s/kubelet",
 			wantErrs: []string{"not configurable via the config file", "top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
+		{field: "publishNodeAllocatableResourceMapping", content: "publishNodeAllocatableResourceMapping: true", wantErrs: []string{"not configurable via the config file", "featureGates.DRANodeAllocatableResources"}},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			dir := t.TempDir()

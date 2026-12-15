@@ -87,10 +87,10 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 		}
 		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
 		groupBy = ptr.Deref(cfgValues.GroupBy, "")
-		publishNodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
+		publishNodeAllocatableMapping = cfgValues.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
 		gomega.Expect(dsReservedCPUs).To(cpusetmatchers.Equal(reservedCPUs), "daemonset reserved cpus do not match test reserved cpus")
 
-		rootFxt.Log.Info("daemonset configuration", "reservedCPUs", dsReservedCPUs.String(), "deviceMode", cpuDeviceMode, "groupBy", groupBy, "publishNodeAllocatableResourceMapping", publishNodeAllocatableMapping)
+		rootFxt.Log.Info("daemonset configuration", "reservedCPUs", dsReservedCPUs.String(), "deviceMode", cpuDeviceMode, "groupBy", groupBy, "DRANodeAllocatableResources", publishNodeAllocatableMapping)
 
 		targetNode, err = e2enode.PickWorker(ctx, rootFxt.K8SClientset, 5*time.Second, 1*time.Minute, rootFxt.Log)
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
@@ -204,7 +204,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 		ginkgo.It("should fail to run a pod with multiple containers sharing a claim without the node allocatable mapping", ginkgo.Label("negative"), func(ctx context.Context) {
 			if publishNodeAllocatableMapping {
-				ginkgo.Skip("intra-pod claim sharing is allowed when publishNodeAllocatableResourceMapping is enabled")
+				ginkgo.Skip("intra-pod claim sharing is allowed when DRANodeAllocatableResources is enabled")
 			}
 			testPod := makeTesterPodWithRequestsInContainer(fxt.Namespace.Name, dracpuTesterImage, targetNode.Name, publishNodeAllocatableMapping, claim.Name, "", "")
 			testPod.Spec.RestartPolicy = v1.RestartPolicyNever
@@ -217,7 +217,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 		ginkgo.It("should pin containers of a pod that share a claim to the same CPUs", func(ctx context.Context) {
 			if !publishNodeAllocatableMapping {
-				ginkgo.Skip("intra-pod claim sharing requires publishNodeAllocatableResourceMapping")
+				ginkgo.Skip("intra-pod claim sharing requires DRANodeAllocatableResources")
 			}
 
 			sharedPod := mustCreateBestEffortPod(ctx, fxt, targetNode.Name, dracpuTesterImage)

@@ -65,6 +65,18 @@ func TestDecodeExcludedFields(t *testing.T) {
 			field:    "KUBELETROOTDIR",
 			guidance: []string{"top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
+		{
+			field:    "publishNodeAllocatableResourceMapping",
+			guidance: []string{"featureGates.DRANodeAllocatableResources"},
+		},
+		{
+			field:    "publishnodeallocatableresourcemapping",
+			guidance: []string{"featureGates.DRANodeAllocatableResources"},
+		},
+		{
+			field:    "PUBLISHNODEALLOCATABLERESOURCEMAPPING",
+			guidance: []string{"featureGates.DRANodeAllocatableResources"},
+		},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			cfg, err := v1alpha1.Decode([]byte(fmt.Sprintf(`{%q:null}`, tc.field)))

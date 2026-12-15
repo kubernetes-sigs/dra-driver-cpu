@@ -30,8 +30,8 @@ func TestConvertPartialConfig(t *testing.T) {
 	baseline := driverconfig.Config{
 		Kubeconfig: "/earlier/kubeconfig", HostnameOverride: "earlier-node",
 		ReservedCPUs: "0-3", SharedOnlyCPUs: "2-3", CPUDeviceMode: driverconfig.CPUDeviceModeGrouped, CPUGroupMode: driverconfig.CPUGroupModeSocket,
-		SysFSOverlay: "/earlier/sysfs", PublishNodeAllocatableResourceMapping: true,
-		Allocator: driverconfig.AllocatorExternal, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
+		SysFSOverlay: "/earlier/sysfs",
+		Allocator:    driverconfig.AllocatorExternal, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
 		ExposePCIeRoots: true, CheckpointDir: "/earlier/checkpoints",
 		ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimEnabled,
 		FeatureGates: map[string]bool{
@@ -89,15 +89,14 @@ func TestConvertPartialConfig(t *testing.T) {
 			name: "legacy null preserves earlier settings",
 			data: `{"kubeconfig":null,"hostnameOverride":null,"reservedCPUs":null,"sharedOnlyCPUs":null,
 				"cpuDeviceMode":null,"groupBy":null,"sysfsOverlay":null,
-				"publishNodeAllocatableResourceMapping":null,"allocator":null,
-				"checkpointDir":null,"forceImmediateSharedCPUReclaim":null,"featureGates":null}`,
+				"featureGates":null,"allocator":null,
+				"checkpointDir":null,"forceImmediateSharedCPUReclaim":null}`,
 			want: baseline,
 		},
 		{
 			name: "explicit empty and false override earlier settings",
 			data: `{"kubeconfig":"","hostnameOverride":"","reservedCPUs":"","sharedOnlyCPUs":"",
 				"sysfsOverlay":"","checkpointDir":"",
-				"publishNodeAllocatableResourceMapping":false,
 				"featureGates":{"DRAListTypeAttributes":false,"DRANodeAllocatableResources":false}}`,
 			want: cleared,
 		},
@@ -115,8 +114,8 @@ func TestConvertPartialConfig(t *testing.T) {
 			name: "all supplied fields are converted",
 			data: `{"kubeconfig":"/new/kubeconfig","hostnameOverride":"new-node","reservedCPUs":"8-11","sharedOnlyCPUs":"12-13",
 				"cpuDeviceMode":"individual","groupBy":"numanode","sysfsOverlay":"/new/sysfs",
-				"publishNodeAllocatableResourceMapping":false,"allocator":"cpumanager","checkpointDir":"/new/checkpoints","forceImmediateSharedCPUReclaim":"disabled",
-				"featureGates":{"DRAListTypeAttributes":false,"DRANodeAllocatableResources":true}}`,
+				"featureGates":{"DRAListTypeAttributes":false,"DRANodeAllocatableResources":true},"allocator":"cpumanager",
+				"checkpointDir":"/new/checkpoints","forceImmediateSharedCPUReclaim":"disabled"}`,
 			want: driverconfig.Config{
 				Kubeconfig: "/new/kubeconfig", HostnameOverride: "new-node", ReservedCPUs: "8-11", SharedOnlyCPUs: "12-13",
 				CPUDeviceMode: driverconfig.CPUDeviceModeIndividual, CPUGroupMode: driverconfig.CPUGroupModeNUMANode, SysFSOverlay: "/new/sysfs",
@@ -207,7 +206,6 @@ func TestSchemaWireTypes(t *testing.T) {
 	} {
 		require.Equal(t, "string", schema.Properties[key].Type, key)
 	}
-	require.Equal(t, "boolean", schema.Properties["publishNodeAllocatableResourceMapping"].Type)
 	require.Equal(t, "string", schema.Properties["forceImmediateSharedCPUReclaim"].Type)
 	require.Equal(t, "object", schema.Properties["featureGates"].Type)
 	require.Empty(t, schema.Required)

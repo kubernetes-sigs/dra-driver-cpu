@@ -151,6 +151,7 @@ func TestGenerateDriverConfigSchema_Validation(t *testing.T) {
 		{name: "unknown feature gate", data: `{"featureGates":{"UnknownGate":true}}`, wantErr: true},
 		{name: "miscased feature gate", data: `{"featureGates":{"dralisttypeattributes":true}}`, wantErr: true},
 		{name: "non-boolean feature gate value", data: `{"featureGates":{"DRAListTypeAttributes":"true"}}`, wantErr: true},
+		{name: "removed publishNodeAllocatableResourceMapping", data: `{"publishNodeAllocatableResourceMapping":true}`, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var instance any

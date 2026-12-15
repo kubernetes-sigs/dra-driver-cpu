@@ -115,7 +115,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 		gomega.Expect(dsReservedCPUs).To(cpusetmatchers.Equal(reservedCPUs), "daemonset reserved cpus do not match test reserved cpus")
 		rootFxt.Log.Info("daemonset cpuDeviceMode configuration", "mode", cpuDeviceMode, "groupBy", groupBy)
 		driverConfig := getDriverConfig(ctx, rootFxt.K8SClientset)
-		publishNodeAllocatableMapping = ptr.Deref(driverConfig.PublishNodeAllocatableResourceMapping, false)
+		publishNodeAllocatableMapping = driverConfig.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
 		rootFxt.Log.Info("driver node allocatable mapping", "enabled", publishNodeAllocatableMapping)
 		if len(ptr.Deref(driverConfig.SharedOnlyCPUs, "")) > 0 {
 			sharedOnlyCPUs, err = cpuset.Parse(ptr.Deref(driverConfig.SharedOnlyCPUs, ""))

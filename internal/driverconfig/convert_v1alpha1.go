@@ -63,9 +63,6 @@ func Convert_v1alpha1_Config_To_driverconfig_Config(in *v1alpha1.Config, out *Co
 	if in.SysFSOverlay != nil {
 		out.SysFSOverlay = *in.SysFSOverlay
 	}
-	if in.PublishNodeAllocatableResourceMapping != nil {
-		out.PublishNodeAllocatableResourceMapping = *in.PublishNodeAllocatableResourceMapping
-	}
 	if len(in.FeatureGates) > 0 && out.FeatureGates == nil {
 		out.FeatureGates = make(map[string]bool, len(in.FeatureGates))
 	}
