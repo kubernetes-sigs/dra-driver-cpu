@@ -230,7 +230,7 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		SharedOnlyCPUs:                        sharedOnlyCPUSet,
 		CPUDeviceMode:                         cfg.CPUDeviceMode,
 		CPUDeviceGroupBy:                      cfg.CPUGroupMode,
-		ExposePCIeRoots:                       cfg.ExposePCIeRoots,
+		ExposePCIeRoots:                       cfg.FeatureGates[driverconfig.DRAListTypeAttributes],
 		PublishNodeAllocatableResourceMapping: cfg.FeatureGates[driverconfig.DRANodeAllocatableResources],
 		ForceImmediateSharedCPUReclaim:        sharedCPUReclaim,
 		Metrics:                               cpumetrics.New(prometheus.DefaultRegisterer),

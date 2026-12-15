@@ -43,15 +43,15 @@ func TestDecodeExcludedFields(t *testing.T) {
 		},
 		{
 			field:    "exposePCIeRoots",
-			guidance: []string{"args.exposePCIeRoots"},
+			guidance: []string{"featureGates.DRAListTypeAttributes"},
 		},
 		{
 			field:    "exposepcieroots",
-			guidance: []string{"args.exposePCIeRoots"},
+			guidance: []string{"featureGates.DRAListTypeAttributes"},
 		},
 		{
 			field:    "EXPOSEPCIEROOTS",
-			guidance: []string{"args.exposePCIeRoots"},
+			guidance: []string{"featureGates.DRAListTypeAttributes"},
 		},
 		{
 			field:    "kubeletRootDir",
@@ -114,7 +114,7 @@ func TestDecodeStrictErrors(t *testing.T) {
 		{
 			name: "multiple excluded fields retain all guidance",
 			data: `{"bindAddress":":9090","exposePCIeRoots":true,"kubeletRootDir":"/custom/kubelet"}`,
-			want: []string{"healthzPort", "args.exposePCIeRoots", "top-level kubeletRootDir", "--kubelet-root-dir"},
+			want: []string{"healthzPort", "featureGates.DRAListTypeAttributes", "top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
 		{
 			name: "nested excluded name does not get top-level guidance",

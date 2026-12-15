@@ -37,7 +37,7 @@ func TestConfigLogValuesAndDump(t *testing.T) {
 			want: map[string]any{
 				"kubeconfig": "", "hostnameOverride": "", "bindAddress": "",
 				"reservedCPUs": "", "sharedOnlyCPUs": "", "cpuDeviceMode": "", "cpuGroupMode": "",
-				"exposePCIeRoots": false, "sysfsOverlay": "", "kubeletRootDir": "",
+				"sysfsOverlay": "", "kubeletRootDir": "",
 				"allocator": "", "checkpointDir": "", "forceImmediateSharedCPUReclaim": "auto",
 			},
 		},
@@ -46,7 +46,7 @@ func TestConfigLogValuesAndDump(t *testing.T) {
 			cfg: Config{
 				Kubeconfig: "/client/config", HostnameOverride: "worker-1", BindAddress: ":9090",
 				ReservedCPUs: "0-3", SharedOnlyCPUs: "2-3", CPUDeviceMode: "grouped", CPUGroupMode: "socket",
-				ExposePCIeRoots: true, SysFSOverlay: "/topology.yaml", KubeletRootDir: "/custom/kubelet",
+				SysFSOverlay: "/topology.yaml", KubeletRootDir: "/custom/kubelet",
 				Allocator: "external", CheckpointDir: "/custom/checkpoints",
 				FeatureGates: map[string]bool{
 					DRAListTypeAttributes: true,
@@ -55,7 +55,7 @@ func TestConfigLogValuesAndDump(t *testing.T) {
 			want: map[string]any{
 				"kubeconfig": "/client/config", "hostnameOverride": "worker-1", "bindAddress": ":9090",
 				"reservedCPUs": "0-3", "sharedOnlyCPUs": "2-3", "cpuDeviceMode": "grouped", "cpuGroupMode": "socket",
-				"exposePCIeRoots": true, "sysfsOverlay": "/topology.yaml", "kubeletRootDir": "/custom/kubelet",
+				"sysfsOverlay": "/topology.yaml", "kubeletRootDir": "/custom/kubelet",
 				"allocator": "external", "checkpointDir": "/custom/checkpoints", "forceImmediateSharedCPUReclaim": "auto",
 			},
 			wantGates: map[string]bool{

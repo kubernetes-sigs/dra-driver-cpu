@@ -105,7 +105,6 @@ type Config struct {
 	SharedOnlyCPUs                 string
 	CPUDeviceMode                  CPUDeviceMode
 	CPUGroupMode                   CPUGroupMode
-	ExposePCIeRoots                bool
 	SysFSOverlay                   string
 	KubeletRootDir                 string
 	Allocator                      Allocator
@@ -124,7 +123,6 @@ func (c Config) LogValues() []any {
 		"reservedCPUs", c.ReservedCPUs,
 		"sharedOnlyCPUs", c.SharedOnlyCPUs,
 		"hostnameOverride", c.HostnameOverride,
-		"exposePCIeRoots", c.ExposePCIeRoots,
 		"sysfsOverlay", c.SysFSOverlay,
 		"kubeletRootDir", c.KubeletRootDir,
 		"allocator", string(c.Allocator),
@@ -143,7 +141,6 @@ type dumpConfig struct {
 	SharedOnlyCPUs                 string          `json:"sharedOnlyCPUs"`
 	CPUDeviceMode                  string          `json:"cpuDeviceMode"`
 	CPUGroupMode                   string          `json:"cpuGroupMode"`
-	ExposePCIeRoots                bool            `json:"exposePCIeRoots"`
 	SysFSOverlay                   string          `json:"sysfsOverlay"`
 	KubeletRootDir                 string          `json:"kubeletRootDir"`
 	CheckpointDir                  string          `json:"checkpointDir"`
@@ -163,7 +160,6 @@ func (c Config) Dump() string {
 		SharedOnlyCPUs:                 c.SharedOnlyCPUs,
 		CPUDeviceMode:                  string(c.CPUDeviceMode),
 		CPUGroupMode:                   string(c.CPUGroupMode),
-		ExposePCIeRoots:                c.ExposePCIeRoots,
 		SysFSOverlay:                   c.SysFSOverlay,
 		KubeletRootDir:                 c.KubeletRootDir,
 		CheckpointDir:                  c.CheckpointDir,
