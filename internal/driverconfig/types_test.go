@@ -17,6 +17,7 @@ limitations under the License.
 package driverconfig
 
 import (
+	"maps"
 	"reflect"
 	"testing"
 
@@ -26,9 +27,10 @@ import (
 
 func TestConfigLogValuesAndDump(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		cfg  Config
-		want map[string]any
+		name      string
+		cfg       Config
+		want      map[string]any
+		wantGates map[string]bool
 	}{
 		{
 			name: "zero values remain visible",
@@ -46,6 +48,9 @@ func TestConfigLogValuesAndDump(t *testing.T) {
 				ReservedCPUs: "0-3", SharedOnlyCPUs: "2-3", CPUDeviceMode: "grouped", CPUGroupMode: "socket",
 				ExposePCIeRoots: true, SysFSOverlay: "/topology.yaml", KubeletRootDir: "/custom/kubelet",
 				PublishNodeAllocatableResourceMapping: true, Allocator: "external", CheckpointDir: "/custom/checkpoints",
+				FeatureGates: map[string]bool{
+					DRAListTypeAttributes: true,
+				},
 			},
 			want: map[string]any{
 				"kubeconfig": "/client/config", "hostnameOverride": "worker-1", "bindAddress": ":9090",
@@ -53,9 +58,26 @@ func TestConfigLogValuesAndDump(t *testing.T) {
 				"exposePCIeRoots": true, "sysfsOverlay": "/topology.yaml", "kubeletRootDir": "/custom/kubelet",
 				"publishNodeAllocatableResourceMapping": true, "allocator": "external", "checkpointDir": "/custom/checkpoints", "forceImmediateSharedCPUReclaim": "auto",
 			},
+			wantGates: map[string]bool{
+				DRAListTypeAttributes: true,
+			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			wantLog := maps.Clone(tc.want)
+			wantLog["featureGates"] = tc.wantGates
+
+			wantDump := maps.Clone(tc.want)
+			if tc.wantGates != nil {
+				wantDumpGates := make(map[string]any, len(tc.wantGates))
+				for feature, enabled := range tc.wantGates {
+					wantDumpGates[feature] = enabled
+				}
+				wantDump["featureGates"] = wantDumpGates
+			} else {
+				wantDump["featureGates"] = nil
+			}
+
 			values := tc.cfg.LogValues()
 			require.Len(t, values, 2*reflect.TypeFor[Config]().NumField())
 			got := make(map[string]any)
@@ -65,11 +87,11 @@ func TestConfigLogValuesAndDump(t *testing.T) {
 				require.NotContains(t, got, key, "duplicate log key")
 				got[key] = values[i+1]
 			}
-			require.Equal(t, tc.want, got)
+			require.Equal(t, wantLog, got)
 
 			var dump map[string]any
 			require.NoError(t, yaml.UnmarshalStrict([]byte(tc.cfg.Dump()), &dump))
-			require.Equal(t, tc.want, dump)
+			require.Equal(t, wantDump, dump)
 		})
 	}
 }

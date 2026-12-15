@@ -75,6 +75,8 @@ reservedCPUs: "0-3"
 sharedOnlyCPUs: "2-5"
 sysfsOverlay: /custom/sysfs
 publishNodeAllocatableResourceMapping: true
+featureGates:
+  DRANodeAllocatableResources: true
 forceImmediateSharedCPUReclaim: enabled
 checkpointDir: /custom/checkpoints/
 `)
@@ -90,6 +92,9 @@ checkpointDir: /custom/checkpoints/
 	assert.Equal(t, "2-5", result.SharedOnlyCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
 	assert.True(t, result.PublishNodeAllocatableResourceMapping)
+	assert.Equal(t, map[string]bool{
+		DRANodeAllocatableResources: true,
+	}, result.FeatureGates)
 	assert.Equal(t, SharedCPUReclaimEnabled, result.ForceImmediateSharedCPUReclaim)
 	assert.Equal(t, "/custom/checkpoints", result.CheckpointDir)
 }
@@ -418,6 +423,7 @@ func TestDefault(t *testing.T) {
 	assert.Empty(t, d.ReservedCPUs)
 	assert.False(t, d.ExposePCIeRoots)
 	assert.False(t, d.PublishNodeAllocatableResourceMapping)
+	assert.Empty(t, d.FeatureGates)
 	assert.Equal(t, SharedCPUReclaimAuto, d.ForceImmediateSharedCPUReclaim)
 }
 
@@ -667,11 +673,12 @@ reservedCPUs: "0-3"
 
 func TestResolveValidation(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		config   string
-		args     []string
-		wantRoot string
-		wantErr  string
+		name      string
+		config    string
+		args      []string
+		wantRoot  string
+		wantErr   string
+		wantErrIs error
 	}{
 		{name: "defaults", wantRoot: "/var/lib/kubelet"},
 		{name: "machine external", config: "groupBy: machine\nallocator: external\n", wantRoot: "/var/lib/kubelet"},
@@ -684,6 +691,8 @@ func TestResolveValidation(t *testing.T) {
 		{name: "relocated root", args: []string{"--kubelet-root-dir=/mnt/a/../kubelet//"}, wantRoot: "/mnt/kubelet"},
 		{name: "empty root", args: []string{"--kubelet-root-dir="}, wantErr: "must not be empty"},
 		{name: "relative root", args: []string{"--kubelet-root-dir=relative/kubelet"}, wantErr: "must be an absolute path"},
+		{name: "unknown feature gate", config: "featureGates:\n  UnknownGate: true\n", wantErr: `feature gate "UnknownGate"`, wantErrIs: v1alpha1.ErrUnknownFeatureGate},
+		{name: "null featureGates", config: "featureGates: null\n", wantRoot: "/var/lib/kubelet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sources []Source
@@ -698,6 +707,9 @@ func TestResolveValidation(t *testing.T) {
 			got, err := Resolve(testr.New(t), sources)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
+				if tc.wantErrIs != nil {
+					require.ErrorIs(t, err, tc.wantErrIs)
+				}
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, tc.wantRoot, got.KubeletRootDir)

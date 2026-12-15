@@ -18,6 +18,7 @@ package driverconfig_test
 
 import (
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
@@ -33,11 +34,29 @@ func TestConvertPartialConfig(t *testing.T) {
 		Allocator: driverconfig.AllocatorExternal, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
 		ExposePCIeRoots: true, CheckpointDir: "/earlier/checkpoints",
 		ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimEnabled,
+		FeatureGates: map[string]bool{
+			driverconfig.DRAListTypeAttributes:       true,
+			driverconfig.DRANodeAllocatableResources: false,
+		},
 	}
 	cleared := driverconfig.Config{
 		BindAddress: ":9090", KubeletRootDir: "/custom/kubelet", ExposePCIeRoots: true,
 		CPUDeviceMode: driverconfig.CPUDeviceModeGrouped, CPUGroupMode: driverconfig.CPUGroupModeSocket, Allocator: driverconfig.AllocatorExternal,
 		ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimEnabled,
+		FeatureGates: map[string]bool{
+			driverconfig.DRAListTypeAttributes:       false,
+			driverconfig.DRANodeAllocatableResources: false,
+		},
+	}
+	bothGatesDisabled := baseline
+	bothGatesDisabled.FeatureGates = map[string]bool{
+		driverconfig.DRAListTypeAttributes:       false,
+		driverconfig.DRANodeAllocatableResources: false,
+	}
+	bothGatesEnabled := baseline
+	bothGatesEnabled.FeatureGates = map[string]bool{
+		driverconfig.DRAListTypeAttributes:       true,
+		driverconfig.DRANodeAllocatableResources: true,
 	}
 	partial := baseline
 	partial.ReservedCPUs = "4-7"
@@ -71,14 +90,15 @@ func TestConvertPartialConfig(t *testing.T) {
 			data: `{"kubeconfig":null,"hostnameOverride":null,"reservedCPUs":null,"sharedOnlyCPUs":null,
 				"cpuDeviceMode":null,"groupBy":null,"sysfsOverlay":null,
 				"publishNodeAllocatableResourceMapping":null,"allocator":null,
-				"checkpointDir":null,"forceImmediateSharedCPUReclaim":null}`,
+				"checkpointDir":null,"forceImmediateSharedCPUReclaim":null,"featureGates":null}`,
 			want: baseline,
 		},
 		{
 			name: "explicit empty and false override earlier settings",
 			data: `{"kubeconfig":"","hostnameOverride":"","reservedCPUs":"","sharedOnlyCPUs":"",
 				"sysfsOverlay":"","checkpointDir":"",
-				"publishNodeAllocatableResourceMapping":false}`,
+				"publishNodeAllocatableResourceMapping":false,
+				"featureGates":{"DRAListTypeAttributes":false,"DRANodeAllocatableResources":false}}`,
 			want: cleared,
 		},
 		{
@@ -95,21 +115,41 @@ func TestConvertPartialConfig(t *testing.T) {
 			name: "all supplied fields are converted",
 			data: `{"kubeconfig":"/new/kubeconfig","hostnameOverride":"new-node","reservedCPUs":"8-11","sharedOnlyCPUs":"12-13",
 				"cpuDeviceMode":"individual","groupBy":"numanode","sysfsOverlay":"/new/sysfs",
-				"publishNodeAllocatableResourceMapping":false,"allocator":"cpumanager",
-				"checkpointDir":"/new/checkpoints","forceImmediateSharedCPUReclaim":"disabled"}`,
+				"publishNodeAllocatableResourceMapping":false,"allocator":"cpumanager","checkpointDir":"/new/checkpoints","forceImmediateSharedCPUReclaim":"disabled",
+				"featureGates":{"DRAListTypeAttributes":false,"DRANodeAllocatableResources":true}}`,
 			want: driverconfig.Config{
 				Kubeconfig: "/new/kubeconfig", HostnameOverride: "new-node", ReservedCPUs: "8-11", SharedOnlyCPUs: "12-13",
 				CPUDeviceMode: driverconfig.CPUDeviceModeIndividual, CPUGroupMode: driverconfig.CPUGroupModeNUMANode, SysFSOverlay: "/new/sysfs",
 				Allocator: driverconfig.AllocatorCPUManager, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
 				ExposePCIeRoots: true, CheckpointDir: "/new/checkpoints",
 				ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimDisabled,
+				FeatureGates: map[string]bool{
+					driverconfig.DRAListTypeAttributes:       false,
+					driverconfig.DRANodeAllocatableResources: true,
+				},
 			},
+		},
+		{
+			name: "empty featureGates preserves earlier gates",
+			data: `{"featureGates":{}}`,
+			want: baseline,
+		},
+		{
+			name: "explicit false overrides true without clobbering sibling",
+			data: `{"featureGates":{"DRAListTypeAttributes":false}}`,
+			want: bothGatesDisabled,
+		},
+		{
+			name: "explicit true overrides false without clobbering sibling",
+			data: `{"featureGates":{"DRANodeAllocatableResources":true}}`,
+			want: bothGatesEnabled,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var in *v1alpha1.Config
 			require.NoError(t, json.Unmarshal([]byte(tc.data), &in))
 			got := baseline
+			got.FeatureGates = maps.Clone(baseline.FeatureGates)
 			require.NoError(t, driverconfig.Convert_v1alpha1_Config_To_driverconfig_Config(in, &got))
 			require.Equal(t, tc.want, got)
 		})
@@ -135,8 +175,8 @@ func TestConfigJSONPresence(t *testing.T) {
 		data string
 	}{
 		{name: "omitted", data: `{}`},
-		{name: "explicit zero", data: `{"reservedCPUs":"","publishNodeAllocatableResourceMapping":false}`},
-		{name: "explicit values", data: `{"reservedCPUs":"4-7","publishNodeAllocatableResourceMapping":true}`},
+		{name: "explicit zero", data: `{"reservedCPUs":"","featureGates":{"DRANodeAllocatableResources":false}}`},
+		{name: "explicit values", data: `{"reservedCPUs":"4-7","featureGates":{"DRANodeAllocatableResources":true}}`},
 		{name: "enum values", data: `{"cpuDeviceMode":"grouped","groupBy":"machine","allocator":"external"}`},
 		{name: "unknown enum values survive unmarshaling for conversion validation", data: `{"cpuDeviceMode":"unknown","groupBy":"unknown","allocator":"unknown"}`},
 	} {
@@ -169,6 +209,7 @@ func TestSchemaWireTypes(t *testing.T) {
 	}
 	require.Equal(t, "boolean", schema.Properties["publishNodeAllocatableResourceMapping"].Type)
 	require.Equal(t, "string", schema.Properties["forceImmediateSharedCPUReclaim"].Type)
+	require.Equal(t, "object", schema.Properties["featureGates"].Type)
 	require.Empty(t, schema.Required)
 	for key, want := range map[string][]string{
 		"cpuDeviceMode":                  {"grouped", "individual"},
@@ -251,11 +292,16 @@ func TestConvertInvalidConfig(t *testing.T) {
 		CPUGroupMode:                   driverconfig.CPUGroupModeSocket,
 		Allocator:                      driverconfig.AllocatorExternal,
 		ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimEnabled,
+		FeatureGates: map[string]bool{
+			driverconfig.DRAListTypeAttributes:       true,
+			driverconfig.DRANodeAllocatableResources: false,
+		},
 	}
 	for _, tc := range []struct {
-		name  string
-		data  string
-		field string
+		name      string
+		data      string
+		field     string
+		wantErrIs error
 	}{
 		{name: "unknown device mode", data: `{"cpuDeviceMode":"unknown"}`, field: "cpuDeviceMode"},
 		{name: "empty device mode", data: `{"cpuDeviceMode":""}`, field: "cpuDeviceMode"},
@@ -266,15 +312,20 @@ func TestConvertInvalidConfig(t *testing.T) {
 		{name: "empty allocator", data: `{"allocator":""}`, field: "allocator"},
 		{name: "unknown reclaim policy", data: `{"forceImmediateSharedCPUReclaim":"unknown"}`, field: "forceImmediateSharedCPUReclaim"},
 		{name: "empty reclaim policy", data: `{"forceImmediateSharedCPUReclaim":""}`, field: "forceImmediateSharedCPUReclaim"},
+		{name: "valid and unknown feature gates", data: `{"featureGates":{"DRANodeAllocatableResources":true,"UnknownGate":true}}`, field: `feature gate "UnknownGate"`, wantErrIs: v1alpha1.ErrUnknownFeatureGate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var in v1alpha1.Config
 			require.NoError(t, json.Unmarshal([]byte(tc.data), &in))
 			in.Kubeconfig = new("/new/kubeconfig")
 			got := baseline
+			got.FeatureGates = maps.Clone(baseline.FeatureGates)
 			err := driverconfig.Convert_v1alpha1_Config_To_driverconfig_Config(&in, &got)
 			require.ErrorContains(t, err, "validate v1alpha1 configuration")
 			require.ErrorContains(t, err, tc.field)
+			if tc.wantErrIs != nil {
+				require.ErrorIs(t, err, tc.wantErrIs)
+			}
 			require.Equal(t, baseline, got, "invalid input must not partially modify the output")
 		})
 	}
