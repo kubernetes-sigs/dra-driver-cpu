@@ -208,6 +208,7 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		CheckpointDir:                         cfg.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
 		Allocator:                             string(cfg.Allocator),
+		FeatureGates:                          cfg.FeatureGates,
 	}
 }
 
