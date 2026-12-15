@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -242,6 +243,7 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		CheckpointDir:                         cfg.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
 		Allocator:                             string(cfg.Allocator),
+		FeatureGates:                          maps.Clone(cfg.FeatureGates),
 	}
 }
 
