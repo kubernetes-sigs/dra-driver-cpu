@@ -30,9 +30,8 @@ func TestConvertPartialConfig(t *testing.T) {
 	baseline := driverconfig.Config{
 		Kubeconfig: "/earlier/kubeconfig", HostnameOverride: "earlier-node",
 		ReservedCPUs: "0-3", SharedOnlyCPUs: "2-3", CPUDeviceMode: driverconfig.CPUDeviceModeGrouped, CPUGroupMode: driverconfig.CPUGroupModeSocket,
-		SysFSOverlay: "/earlier/sysfs",
-		Allocator:    driverconfig.AllocatorExternal, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
-		ExposePCIeRoots: true, CheckpointDir: "/earlier/checkpoints",
+		SysFSOverlay: "/earlier/sysfs", CheckpointDir: "/earlier/checkpoints",
+		Allocator: driverconfig.AllocatorExternal, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
 		ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimEnabled,
 		FeatureGates: map[string]bool{
 			driverconfig.DRAListTypeAttributes:       true,
@@ -40,7 +39,7 @@ func TestConvertPartialConfig(t *testing.T) {
 		},
 	}
 	cleared := driverconfig.Config{
-		BindAddress: ":9090", KubeletRootDir: "/custom/kubelet", ExposePCIeRoots: true,
+		BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
 		CPUDeviceMode: driverconfig.CPUDeviceModeGrouped, CPUGroupMode: driverconfig.CPUGroupModeSocket, Allocator: driverconfig.AllocatorExternal,
 		ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimEnabled,
 		FeatureGates: map[string]bool{
@@ -120,7 +119,7 @@ func TestConvertPartialConfig(t *testing.T) {
 				Kubeconfig: "/new/kubeconfig", HostnameOverride: "new-node", ReservedCPUs: "8-11", SharedOnlyCPUs: "12-13",
 				CPUDeviceMode: driverconfig.CPUDeviceModeIndividual, CPUGroupMode: driverconfig.CPUGroupModeNUMANode, SysFSOverlay: "/new/sysfs",
 				Allocator: driverconfig.AllocatorCPUManager, BindAddress: ":9090", KubeletRootDir: "/custom/kubelet",
-				ExposePCIeRoots: true, CheckpointDir: "/new/checkpoints",
+				CheckpointDir:                  "/new/checkpoints",
 				ForceImmediateSharedCPUReclaim: driverconfig.SharedCPUReclaimDisabled,
 				FeatureGates: map[string]bool{
 					driverconfig.DRAListTypeAttributes:       false,

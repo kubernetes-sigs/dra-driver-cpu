@@ -202,7 +202,7 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		SharedOnlyCPUs:                        cfg.SharedOnlyCPUs,
 		CPUDeviceMode:                         string(cfg.CPUDeviceMode),
 		GroupBy:                               string(cfg.CPUGroupMode),
-		ExposePCIeRoots:                       cfg.ExposePCIeRoots,
+		ExposePCIeRoots:                       cfg.FeatureGates[driverconfig.DRAListTypeAttributes],
 		SysFSOverlay:                          cfg.SysFSOverlay,
 		KubeletRootDir:                        cfg.KubeletRootDir,
 		CheckpointDir:                         cfg.CheckpointDir,

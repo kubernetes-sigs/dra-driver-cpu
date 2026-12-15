@@ -217,19 +217,9 @@ func TestRunReadsConfigFile(t *testing.T) {
 			args: []string{"--config=" + configPath},
 		},
 		{
-			name:                "valueless bool flag before config flag",
-			args:                []string{"--expose-pcie-roots", "--config", configPath},
-			wantExposePCIeRoots: true,
-		},
-		{
-			name:                "valueless bool flag with unknown and spaced flags",
-			args:                []string{"--expose-pcie-roots", "--v", "4", "--kubelet-root-dir", "/var/lib/custom-kubelet", "--config", configPath},
-			wantExposePCIeRoots: true,
-			wantKubeletRootDir:  "/var/lib/custom-kubelet",
-		},
-		{
-			name: "explicit bool false overrides valueless flag",
-			args: []string{"--expose-pcie-roots", "--expose-pcie-roots=false", "--config", configPath},
+			name:               "unknown and spaced flags",
+			args:               []string{"--v", "4", "--kubelet-root-dir", "/var/lib/custom-kubelet", "--config", configPath},
+			wantKubeletRootDir: "/var/lib/custom-kubelet",
 		},
 		{
 			name:                       "DRANodeAllocatableResources enabled",
@@ -241,9 +231,10 @@ func TestRunReadsConfigFile(t *testing.T) {
 			},
 		},
 		{
-			name:        "DRAListTypeAttributes enabled",
-			extraConfig: "featureGates:\n  DRAListTypeAttributes: true\n",
-			args:        []string{"--config=" + configPath},
+			name:                "DRAListTypeAttributes enabled",
+			extraConfig:         "featureGates:\n  DRAListTypeAttributes: true\n",
+			args:                []string{"--config=" + configPath},
+			wantExposePCIeRoots: true,
 			wantFeatureGates: map[string]bool{
 				driverconfigv1alpha1.DRAListTypeAttributes: true,
 			},
