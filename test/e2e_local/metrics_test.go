@@ -19,7 +19,9 @@ package e2e_local
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/metrics"
@@ -90,6 +92,23 @@ var _ = ginkgo.DescribeTable("[Local] dracpu command flag isolation",
 	ginkgo.Entry("rejects the removed show-metrics flag",
 		[]string{"--show-metrics"},
 		"flag provided but not defined: -show-metrics"),
+)
+
+var _ = ginkgo.DescribeTable("[Local] dracpu config file rejection",
+	func(configYAML string, expectedSubstrings ...string) {
+		cfgPath := filepath.Join(ginkgo.GinkgoT().TempDir(), "config.yaml")
+		gomega.Expect(os.WriteFile(cfgPath, []byte(configYAML), 0600)).To(gomega.Succeed())
+
+		// #nosec G204 -- binPath is built by the suite and cfgPath is in a test temp dir.
+		out, err := exec.Command(binPath, "--config="+cfgPath).CombinedOutput()
+		gomega.Expect(err).To(gomega.HaveOccurred())
+		for _, want := range expectedSubstrings {
+			gomega.Expect(string(out)).To(gomega.ContainSubstring(want))
+		}
+	},
+	ginkgo.Entry("rejects unknown feature gate in v1alpha1 config",
+		"apiVersion: v1alpha1\nfeatureGates:\n  UnknownGate: true\n",
+		"UnknownGate", "unknown feature gate"),
 )
 
 func findDescriptorByName(descriptors []metrics.Descriptor, name string) *metrics.Descriptor {

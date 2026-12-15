@@ -18,6 +18,7 @@ package driverconfig
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 )
@@ -65,6 +66,10 @@ func Convert_v1alpha1_Config_To_driverconfig_Config(in *v1alpha1.Config, out *Co
 	if in.PublishNodeAllocatableResourceMapping != nil {
 		out.PublishNodeAllocatableResourceMapping = *in.PublishNodeAllocatableResourceMapping
 	}
+	if len(in.FeatureGates) > 0 && out.FeatureGates == nil {
+		out.FeatureGates = make(map[string]bool, len(in.FeatureGates))
+	}
+	maps.Copy(out.FeatureGates, in.FeatureGates)
 	if in.Allocator != nil {
 		switch *in.Allocator {
 		case v1alpha1.AllocatorCPUManager:
