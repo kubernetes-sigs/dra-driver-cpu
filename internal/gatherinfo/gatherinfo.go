@@ -105,8 +105,16 @@ func findDriverCmdlinePath(procRoot, processName string) (string, error) {
 		return "", err
 	}
 
+	// "dracpu gatherinfo" runs the driver binary, so this process has the
+	// driver's comm too. Read our PID through procRoot/self: procRoot can be
+	// the host procfs, where os.Getpid() does not apply.
+	self, err := os.Readlink(filepath.Join(procRoot, "self"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("read the PID of this process from %s/self: %w", procRoot, err)
+	}
+
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || entry.Name() == self {
 			continue
 		}
 		if _, err := strconv.Atoi(entry.Name()); err != nil {

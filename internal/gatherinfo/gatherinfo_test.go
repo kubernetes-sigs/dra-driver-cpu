@@ -197,6 +197,52 @@ func TestRunFailsWhenDriverProcessIsMissing(t *testing.T) {
 	}
 }
 
+// addSelfProcess adds the gatherinfo process itself to the fake procfs. It
+// runs the driver binary, so its comm is "dracpu" too.
+func addSelfProcess(t *testing.T, pid string) {
+	t.Helper()
+
+	procRoot := filepath.Join(os.Getenv("HOST_ROOT"), "proc")
+	writeTestFile(t, filepath.Join(procRoot, pid, "comm"), []byte("dracpu\n"))
+	writeTestFile(t, filepath.Join(procRoot, pid, "cmdline"), []byte("/dracpu\x00gatherinfo\x00--stdout\x00"))
+	if err := os.Symlink(pid, filepath.Join(procRoot, "self")); err != nil {
+		t.Fatalf("create self link: %v", err)
+	}
+}
+
+func TestRunFailsWhenOnlyItselfIsRunning(t *testing.T) {
+	setupFakeHost(t, nil)
+	addSelfProcess(t, "7")
+
+	_, err := captureStdout(t, func() error {
+		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
+	})
+	if err == nil {
+		t.Fatal("Run succeeded, want error")
+	}
+	if !strings.Contains(err.Error(), `failed to find running "dracpu" process`) {
+		t.Fatalf("error = %v, want missing dracpu process error", err)
+	}
+}
+
+func TestRunSkipsItselfWhenListedBeforeDriver(t *testing.T) {
+	setupFakeHostWithConfig(t, "groupBy: socket\n")
+	// /proc entries are read in name order, so "1234567" comes before "42".
+	addSelfProcess(t, "1234567")
+
+	stdout, err := captureStdout(t, func() error {
+		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
+	})
+	if err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+
+	report := readReport(t, []byte(stdout))
+	if report.DriverConfig.GroupBy != string(driverconfigv1alpha1.CPUGroupModeSocket) {
+		t.Fatalf("groupBy = %q, want %q from the driver config", report.DriverConfig.GroupBy, string(driverconfigv1alpha1.CPUGroupModeSocket))
+	}
+}
+
 // TestRunReadsConfigFile: config-file values and CLI flags appear in the report when --config is used.
 func TestRunReadsConfigFile(t *testing.T) {
 	driverRoot := t.TempDir()
