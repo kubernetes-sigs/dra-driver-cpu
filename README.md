@@ -61,8 +61,8 @@ node, a second selector on `resource.kubernetes.io/numaNode` can be used alongsi
 
 To keep scheduler accounting correct, either:
 
-- enable the driver's `publishNodeAllocatableResourceMapping` option (Kubernetes 1.37+ with the
-  `DRANodeAllocatableResources` feature gate), or
+- enable the driver's `DRANodeAllocatableResources` feature gate (Kubernetes 1.37+ with the
+  matching cluster feature gate), or
 - mirror the claim's CPU count in the container's `cpu` requests and limits, as shown above.
 
 See [Workload Configuration Requirements](docs/user/workload-requirements.md) for details.
