@@ -125,8 +125,8 @@ GINKGO_LABEL_FILTER_ARG :=
 ifneq ($(strip $(DRACPU_E2E_LABEL_FILTER)),)
 GINKGO_LABEL_FILTER_ARG := --ginkgo.label-filter="$(DRACPU_E2E_LABEL_FILTER)"
 endif
-# Set to "true" to have ci-kind-setup deploy the driver with the
-# publishNodeAllocatableResourceMapping driverConfig option.
+# Set to "true" to have ci-kind-setup enable the
+# DRANodeAllocatableResources driver feature gate.
 # Also requires a cluster (KIND_K8S_VERSION node image) with the
 # DRANodeAllocatableResources feature gate enabled.
 DRACPU_E2E_NODE_ALLOCATABLE_MAPPING ?= false
@@ -267,8 +267,8 @@ endif
 		--set args.cpuDeviceMode=${DRACPU_E2E_CPU_DEVICE_MODE} \
 		--set args.groupBy=${DRACPU_E2E_CPU_GROUP_BY} \
 		--set-string args.reservedCPUs=${DRACPU_E2E_RESERVED_CPUS} \
-		--set args.exposePCIeRoots=true \
-		--set driverConfig.publishNodeAllocatableResourceMapping=$(DRACPU_E2E_NODE_ALLOCATABLE_MAPPING) \
+		--set driverConfig.featureGates.DRAListTypeAttributes=true \
+		--set driverConfig.featureGates.DRANodeAllocatableResources=$(DRACPU_E2E_NODE_ALLOCATABLE_MAPPING) \
 		--set driverConfig.allocator=$(DRACPU_E2E_ALLOCATOR) \
 		--set driverConfig.forceImmediateSharedCPUReclaim=$(DRACPU_E2E_FORCE_IMMEDIATE_SHARED_CPU_RECLAIM) \
 		--set-string driverConfig.sharedOnlyCPUs=$(DRACPU_E2E_SHARED_ONLY_CPUS)

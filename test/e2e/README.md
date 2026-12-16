@@ -127,8 +127,8 @@ honor these settings, where applicable.
 
 - `DRACPU_E2E_NODE_ALLOCATABLE_MAPPING`: (optional, default `false`): when `true`, *the Makefile*
   `ci-kind-setup` target deploys the driver with the
-  `driverConfig.publishNodeAllocatableResourceMapping: true` option; any other value
-  deploys without it. The cluster must have the `DRANodeAllocatableResources` feature
+  `driverConfig.featureGates.DRANodeAllocatableResources: true` option.
+  The cluster must have the `DRANodeAllocatableResources` feature
   gate; the stock kind configs enable it (they require a 1.37+ node image, which is the
   Makefile default).
 

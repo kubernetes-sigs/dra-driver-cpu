@@ -5,8 +5,8 @@
 #   cpuDeviceMode: "grouped" (default).
 #
 # Note: Mirror each container's claim CPU count in resources.requests.cpu and
-# resources.limits.cpu when publishNodeAllocatableResourceMapping is disabled.
-# Omit container CPU requests/limits when publishNodeAllocatableResourceMapping
+# resources.limits.cpu when featureGates.DRANodeAllocatableResources is disabled.
+# Omit container CPU requests/limits when featureGates.DRANodeAllocatableResources
 # is enabled (see pod_with_resource_claim_node_allocatable.yaml).
 #
 apiVersion: resource.k8s.io/v1
