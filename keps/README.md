@@ -19,7 +19,14 @@ The main artifact would still be the KEP's README.md.
 KEP originally stand for "Kubernetes Enhancement Proposal"
 We reuse the name despite is not really about Kubernetes core anymore to avoid
 introducing a new name for basically the same flow and artifacts.
-Strictly speaking, "EP" (Ehnancement Proposal) would be more fitting and correct.
+Strictly speaking, "EP" (Enhancement Proposal) would be more fitting and correct.
+
+Note our process doesn't use separate metadata for KEP categorization (e.g. kep.yaml
+or PRR metadata). A subset of metadata is incorporated in our version of the
+KEP template.
+
+In general, though, we strive to keep our KEP template as close as possible to
+upstream core Kubernetes, updating periodically as needed.
 
 ## Issue, KEP, or implementation PR?
 
@@ -89,8 +96,10 @@ we expect this pattern to be followed for all the KEP work:
 
 1. Open or reuse an issue describing the problem. Use its number for the KEP.
 1. Copy [NNNN-template](NNNN-template/) to `keps/<issue-number>-<short-name>/`.
-   Fill in `README.md` and `kep.yaml`. Keep the metadata status `provisional`
-   while the design is being discussed.
+   Fill in the metadata section and content in `README.md`. Keep the status
+   `provisional` while the design is being discussed. Use one of
+   `provisional`, `implementable`, `implemented`, `deferred`, `rejected`,
+   `withdrawn`, or `replaced`.
 1. Open a design PR linked to the issue. Start with the problem, scope, and main
    choices; mark unresolved questions rather than make guesses.
    A draft does not need to settle every implementation detail, this is what review
