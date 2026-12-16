@@ -243,6 +243,65 @@ func TestRunSkipsItselfWhenListedBeforeDriver(t *testing.T) {
 	}
 }
 
+// addOtherSubcommandProcess adds another dracpu subcommand run (not this
+// process) to the fake procfs. It shares the driver's comm.
+func addOtherSubcommandProcess(t *testing.T, pid string, args ...string) {
+	t.Helper()
+
+	procRoot := filepath.Join(os.Getenv("HOST_ROOT"), "proc")
+	writeTestFile(t, filepath.Join(procRoot, pid, "comm"), []byte("dracpu\n"))
+	cmdline := "/dracpu\x00" + strings.Join(args, "\x00") + "\x00"
+	writeTestFile(t, filepath.Join(procRoot, pid, "cmdline"), []byte(cmdline))
+}
+
+func TestRunSkipsOtherSubcommandProcessesListedBeforeDriver(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "gatherinfo", args: []string{"gatherinfo", "--stdout"}},
+		{name: "introspect", args: []string{"introspect", "metrics"}},
+		{name: "subcommand after --", args: []string{"--", "gatherinfo"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, "groupBy: socket\n")
+			addSelfProcess(t, "7")
+			// Read in name order, "1234567" comes before the driver's "42".
+			addOtherSubcommandProcess(t, "1234567", tc.args...)
+
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
+			})
+			if err != nil {
+				t.Fatalf("Run failed: %v", err)
+			}
+
+			report := readReport(t, []byte(stdout))
+			if report.DriverConfig.GroupBy != string(driverconfigv1alpha1.CPUGroupModeSocket) {
+				t.Fatalf("groupBy = %q, want %q from the driver config", report.DriverConfig.GroupBy, string(driverconfigv1alpha1.CPUGroupModeSocket))
+			}
+		})
+	}
+}
+
+func TestRunFailsWhenOnlySubcommandProcessesAreRunning(t *testing.T) {
+	setupFakeHost(t, nil)
+	addSelfProcess(t, "7")
+	addOtherSubcommandProcess(t, "8", "introspect", "metrics")
+
+	_, err := captureStdout(t, func() error {
+		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
+	})
+	if err == nil {
+		t.Fatal("Run succeeded, want error")
+	}
+	if !strings.Contains(err.Error(), `failed to find running "dracpu" process`) {
+		t.Fatalf("error = %v, want missing dracpu process error", err)
+	}
+}
+
 // TestRunReadsConfigFile: config-file values and CLI flags appear in the report when --config is used.
 func TestRunReadsConfigFile(t *testing.T) {
 	driverRoot := t.TempDir()
