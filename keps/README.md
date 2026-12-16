@@ -19,7 +19,14 @@ The main artifact would still be the KEP's README.md.
 KEP originally stand for "Kubernetes Enhancement Proposal"
 We reuse the name despite is not really about Kubernetes core anymore to avoid
 introducing a new name for basically the same flow and artifacts.
-Strictly speaking, "EP" (Ehnancement Proposal) would be more fitting and correct.
+Strictly speaking, "EP" (Enhancement Proposal) would be more fitting and correct.
+
+Note our process doesn't use separate metadata for KEP categorization (e.g. kep.yaml
+or PRR metadata). A subset of metadata is incorporated in our version of the
+KEP template.
+
+In general, though, we strive to keep our KEP template as close as possible to
+upstream core Kubernetes, updating periodically as needed.
 
 ## Issue, KEP, or implementation PR?
 
@@ -89,8 +96,10 @@ we expect this pattern to be followed for all the KEP work:
 
 1. Open or reuse an issue describing the problem. Use its number for the KEP.
 1. Copy [NNNN-template](NNNN-template/) to `keps/<issue-number>-<short-name>/`.
-   Fill in `README.md` and `kep.yaml`. Keep the metadata status `provisional`
-   while the design is being discussed.
+   Fill in the metadata section and content in `README.md`. Keep the status
+   `provisional` while the design is being discussed. Use one of
+   `provisional`, `implementable`, `implemented`, `deferred`, `rejected`,
+   `withdrawn`, or `replaced`.
 1. Open a design PR linked to the issue. Start with the problem, scope, and main
    choices; mark unresolved questions rather than make guesses.
    A draft does not need to settle every implementation detail, this is what review
@@ -104,9 +113,18 @@ we expect this pattern to be followed for all the KEP work:
    agreed scope is delivered, and link the relevant PRs in its history. Use
    `withdrawn` if the proposal will not proceed, recording why.
 
-Existing reviewers and maintainers will take care of KEP review; IOW, there's no
-no separate review committee. Likewise, there's no, release signoff, or graduation
-checklist, because DRA CPU driver doesn't need them yet.
+The following metadata fields are optional: `latest milestone`, `see also`, `replaces`.
+`see also` and `replaces` should be self-explanatory. If `latest milestone` is used,
+it records the most recent milestone with work toward delivery, but it is not a promise
+to deliver in that milestone.
+
+Use relative Markdown links for `See also` and `Replaces`, or `—`
+when there are none. Link implementation PRs in the KEP's Implementation History,
+where their context can be recorded.
+
+Existing reviewers and maintainers will take care of KEP review; there's no
+separate review committee. Likewise, there's no release signoff or graduation
+checklist, because the DRA CPU driver doesn't need them yet.
 
 Make sure the KEP text is accurate, because it will be treated as source of truth.
 KEPs must be self sufficient: don't depend on github comments or git log messages.
