@@ -6,6 +6,17 @@ title can help communicate what the KEP is and should be considered as part of
 any review.
 -->
 
+## Metadata
+
+| Field            | Value                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| Authors          | `@jane.doe`                                                                                             |
+| Status           | `provisional` (also `implementable`, `implemented`, `deferred`, `rejected`, `withdrawn`, or `replaced`) |
+| Created          | `yyyy-mm-dd`                                                                                            |
+| See also         | [KEP-1234](../1234-we-heard-you-like-keps/), [KEP-2345](../2345-everyone-gets-a-kep/)                   |
+| Replaces         | [KEP-3456](../3456-replaced-kep/)                                                                       |
+| Latest milestone | `v0.2`                                                                                                  |
+
 <!--
 A table of contents is helpful for quickly jumping to sections of a KEP and for
 highlighting any additional information provided beyond the standard KEP
@@ -16,6 +27,7 @@ Keep the TOC in sync with the headings below.
 
 <!-- toc -->
 
+- [Metadata](#metadata)
 - [Summary](#summary)
 - [Motivation](#motivation)
   - [Goals](#goals)
