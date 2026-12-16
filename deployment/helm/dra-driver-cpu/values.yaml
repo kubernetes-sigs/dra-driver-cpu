@@ -90,7 +90,7 @@ args:
   reservedCPUs: ""
   # -- **Deprecated:** refused by the chart, as is `driverConfig.hostnameOverride`.
   hostnameOverride: ""
-  # -- Discover and expose PCIe roots as device attributes. Requires the `DRAListTypeAttributes=true` feature gate in the cluster. Not configurable via `driverConfig`; use this flag instead
+  # -- **Deprecated:** refused when true; remove it and set `driverConfig.featureGates.DRAListTypeAttributes=true` instead.
   exposePCIeRoots: false # @schema type:boolean
 
 # -- Port the HTTP server binds to; used for the container port and probes
@@ -110,7 +110,9 @@ kubeletRootDir: /var/lib/kubelet # @schema type:string;minLength:1;pattern:^/
 #   cpuDeviceMode: grouped
 #   groupBy: socket
 #   reservedCPUs: "0-3"
-#   publishNodeAllocatableResourceMapping: true # requires the DRANodeAllocatableResources feature gate
+#   featureGates:
+#     DRAListTypeAttributes: true # requires the DRAListTypeAttributes cluster feature gate
+#     DRANodeAllocatableResources: true # requires the DRANodeAllocatableResources cluster feature gate
 #
 # -- Driver config file contents. When non-empty, or when a deprecated
 # `args.*` field below is set, a ConfigMap is created and mounted into the

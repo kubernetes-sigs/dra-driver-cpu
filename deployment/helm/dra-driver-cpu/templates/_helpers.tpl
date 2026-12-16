@@ -140,10 +140,15 @@ part of the driver's default behavior.
 Effective driverConfig: folds deprecated args.* fields (cpuDeviceMode,
 groupBy, reservedCPUs) into driverConfig, args.* wins on conflicts.
 hostnameOverride is refused: one value would name every node the same.
+args.exposePCIeRoots is refused when true (the flag is gone); false stays
+accepted so `helm upgrade --reuse-values` from 0.3.x still renders.
 */}}
 {{- define "dra-driver-cpu.effectiveDriverConfig" -}}
 {{- if or .Values.args.hostnameOverride (get (.Values.driverConfig | default dict) "hostnameOverride") }}
 {{- fail "hostnameOverride is not supported by the chart; remove it" -}}
+{{- end }}
+{{- if .Values.args.exposePCIeRoots }}
+{{- fail "args.exposePCIeRoots is no longer supported; remove it and set driverConfig.featureGates.DRAListTypeAttributes=true instead" -}}
 {{- end }}
 {{- $cfg := deepCopy (.Values.driverConfig | default dict) -}}
 {{- if .Values.args.cpuDeviceMode }}
