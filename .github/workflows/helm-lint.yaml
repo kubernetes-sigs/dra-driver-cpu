@@ -4,6 +4,7 @@ on:
     branches: [ main ]
     paths:
       - 'deployment/helm/**'
+      - 'api/driverconfig/**'
       - 'internal/driverconfig/**'
       - 'tools/gen-driverconfig-schema/**'
       - 'test/render/**'
