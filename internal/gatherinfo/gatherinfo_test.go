@@ -166,7 +166,7 @@ func TestRunAppliesDriverSysFSOverlayFromParentRelativePath(t *testing.T) {
 
 // setupFakeHostWithConfig fakes a driver whose config file holds config and
 // whose command line carries extraArgs.
-func setupFakeHostWithConfig(t *testing.T, config string, extraArgs ...string) {
+func setupFakeHostWithConfig(t *testing.T, config string, extraArgs ...string) string {
 	t.Helper()
 
 	driverRoot := t.TempDir()
@@ -181,6 +181,7 @@ func setupFakeHostWithConfig(t *testing.T, config string, extraArgs ...string) {
 	if err := os.Symlink(driverRoot, filepath.Join(hostRoot, "proc", "42", "root")); err != nil {
 		t.Fatalf("create driver root link: %v", err)
 	}
+	return hostRoot
 }
 
 func TestRunFailsWhenDriverProcessIsMissing(t *testing.T) {
@@ -199,10 +200,10 @@ func TestRunFailsWhenDriverProcessIsMissing(t *testing.T) {
 
 // addSelfProcess adds the gatherinfo process itself to the fake procfs. It
 // runs the driver binary, so its comm is "dracpu" too.
-func addSelfProcess(t *testing.T, pid string) {
+func addSelfProcess(t *testing.T, hostRoot, pid string) {
 	t.Helper()
 
-	procRoot := filepath.Join(os.Getenv("HOST_ROOT"), "proc")
+	procRoot := filepath.Join(hostRoot, "proc")
 	writeTestFile(t, filepath.Join(procRoot, pid, "comm"), []byte("dracpu\n"))
 	writeTestFile(t, filepath.Join(procRoot, pid, "cmdline"), []byte("/dracpu\x00gatherinfo\x00--stdout\x00"))
 	if err := os.Symlink(pid, filepath.Join(procRoot, "self")); err != nil {
@@ -211,8 +212,8 @@ func addSelfProcess(t *testing.T, pid string) {
 }
 
 func TestRunFailsWhenOnlyItselfIsRunning(t *testing.T) {
-	setupFakeHost(t, nil)
-	addSelfProcess(t, "7")
+	hostRoot := setupFakeHost(t, nil)
+	addSelfProcess(t, hostRoot, "7")
 
 	_, err := captureStdout(t, func() error {
 		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
@@ -226,9 +227,9 @@ func TestRunFailsWhenOnlyItselfIsRunning(t *testing.T) {
 }
 
 func TestRunSkipsItselfWhenListedBeforeDriver(t *testing.T) {
-	setupFakeHostWithConfig(t, "groupBy: socket\n")
+	hostRoot := setupFakeHostWithConfig(t, "groupBy: socket\n")
 	// /proc entries are read in name order, so "1234567" comes before "42".
-	addSelfProcess(t, "1234567")
+	addSelfProcess(t, hostRoot, "1234567")
 
 	stdout, err := captureStdout(t, func() error {
 		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
@@ -245,10 +246,10 @@ func TestRunSkipsItselfWhenListedBeforeDriver(t *testing.T) {
 
 // addOtherSubcommandProcess adds another dracpu subcommand run (not this
 // process) to the fake procfs. It shares the driver's comm.
-func addOtherSubcommandProcess(t *testing.T, pid string, args ...string) {
+func addOtherSubcommandProcess(t *testing.T, hostRoot, pid string, args ...string) {
 	t.Helper()
 
-	procRoot := filepath.Join(os.Getenv("HOST_ROOT"), "proc")
+	procRoot := filepath.Join(hostRoot, "proc")
 	writeTestFile(t, filepath.Join(procRoot, pid, "comm"), []byte("dracpu\n"))
 	cmdline := "/dracpu\x00" + strings.Join(args, "\x00") + "\x00"
 	writeTestFile(t, filepath.Join(procRoot, pid, "cmdline"), []byte(cmdline))
@@ -266,10 +267,10 @@ func TestRunSkipsOtherSubcommandProcessesListedBeforeDriver(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			setupFakeHostWithConfig(t, "groupBy: socket\n")
-			addSelfProcess(t, "7")
+			hostRoot := setupFakeHostWithConfig(t, "groupBy: socket\n")
+			addSelfProcess(t, hostRoot, "7")
 			// Read in name order, "1234567" comes before the driver's "42".
-			addOtherSubcommandProcess(t, "1234567", tc.args...)
+			addOtherSubcommandProcess(t, hostRoot, "1234567", tc.args...)
 
 			stdout, err := captureStdout(t, func() error {
 				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
@@ -287,9 +288,9 @@ func TestRunSkipsOtherSubcommandProcessesListedBeforeDriver(t *testing.T) {
 }
 
 func TestRunFailsWhenOnlySubcommandProcessesAreRunning(t *testing.T) {
-	setupFakeHost(t, nil)
-	addSelfProcess(t, "7")
-	addOtherSubcommandProcess(t, "8", "introspect", "metrics")
+	hostRoot := setupFakeHost(t, nil)
+	addSelfProcess(t, hostRoot, "7")
+	addOtherSubcommandProcess(t, hostRoot, "8", "introspect", "metrics")
 
 	_, err := captureStdout(t, func() error {
 		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
