@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -52,8 +53,16 @@ import (
 )
 
 const (
-	// maxAttempts indicates the number of times the driver will try to recover itself before failing
+	// maxAttempts is the number of consecutive NRI Run failures before the driver gives up.
 	maxAttempts = 5
+	// nriRetryInitialBackoff and nriRetryMaxBackoff bound the exponential delay between
+	// consecutive NRI reconnect attempts so a container runtime restart (typically 1-5s)
+	// does not exhaust the retry budget immediately.
+	nriRetryInitialBackoff = 1 * time.Second
+	nriRetryMaxBackoff     = 16 * time.Second
+	// nriRetryResetAfter is how long plugin.Run must stay connected before a later
+	// disconnect resets the consecutive retry counter and backoff.
+	nriRetryResetAfter = 30 * time.Second
 	// registrationPollInterval and registrationTimeout bound the wait for kubelet to
 	// acknowledge the plugin at startup
 	registrationPollInterval = 1 * time.Second
@@ -479,9 +488,10 @@ func (cp *CPUDriver) Start(ctx context.Context) (<-chan error, error) {
 		cp.reconcile.containerUpdater = stub
 	}
 
+	retryPolicy := defaultNRIRetryPolicy()
 	go func() {
-		if err := runNRIPluginWithRetry(ctx, cp.nriPlugin, maxAttempts); err != nil && ctx.Err() == nil {
-			logger.Error(err, "NRI plugin failed to be restarted", "maxAttempts", maxAttempts)
+		if err := runNRIPluginWithRetry(ctx, cp.nriPlugin, retryPolicy); err != nil && ctx.Err() == nil {
+			logger.Error(err, "NRI plugin failed to be restarted", "maxAttempts", retryPolicy.maxAttempts)
 			asyncErr <- err
 		}
 	}()
@@ -561,19 +571,123 @@ type nriRunner interface {
 	Run(context.Context) error
 }
 
-func runNRIPluginWithRetry(ctx context.Context, plugin nriRunner, maxAttempts int) error {
+type nriRetryPolicy struct {
+	maxAttempts int
+	backoff     wait.Backoff
+	resetAfter  time.Duration
+	now         func() time.Time
+	sleep       func(context.Context, time.Duration) error
+}
+
+func defaultNRIRetryPolicy() nriRetryPolicy {
+	return nriRetryPolicy{
+		maxAttempts: maxAttempts,
+		backoff: wait.Backoff{
+			Duration: nriRetryInitialBackoff,
+			Factor:   2,
+			Cap:      nriRetryMaxBackoff,
+			Steps:    math.MaxInt32,
+		},
+		resetAfter: nriRetryResetAfter,
+		now:        time.Now,
+		sleep:      sleepWithContext,
+	}
+}
+
+func (p nriRetryPolicy) validate() error {
+	if p.maxAttempts <= 0 {
+		return fmt.Errorf("invalid NRI retry maxAttempts %d: must be positive", p.maxAttempts)
+	}
+	if p.backoff.Duration < 0 {
+		return fmt.Errorf("invalid NRI retry backoff duration %v: must be non-negative", p.backoff.Duration)
+	}
+	if p.backoff.Cap < 0 {
+		return fmt.Errorf("invalid NRI retry backoff cap %v: must be non-negative", p.backoff.Cap)
+	}
+	if p.backoff.Cap > 0 && p.backoff.Duration > p.backoff.Cap {
+		return fmt.Errorf("invalid NRI retry backoff duration %v: must not exceed cap %v", p.backoff.Duration, p.backoff.Cap)
+	}
+	if p.backoff.Factor < 0 {
+		return fmt.Errorf("invalid NRI retry backoff factor %v: must be non-negative", p.backoff.Factor)
+	}
+	if p.now == nil {
+		return fmt.Errorf("invalid NRI retry policy: now function must be set")
+	}
+	if p.sleep == nil {
+		return fmt.Errorf("invalid NRI retry policy: sleep function must be set")
+	}
+	return nil
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func runNRIPluginWithRetry(ctx context.Context, plugin nriRunner, policy nriRetryPolicy) error {
 	logger := ctxlog.FromContext(ctx)
-	for i := range maxAttempts {
+	if err := policy.validate(); err != nil {
+		return err
+	}
+
+	backoff := policy.backoff
+	var lastErr error
+	for attempts := 0; ; {
+		startedAt := policy.now()
 		err := plugin.Run(ctx)
 		if ctx.Err() != nil {
 			logger.Info("NRI plugin stopped", "reason", "context cancelled")
 			return ctx.Err()
 		}
+		lastErr = err
+
+		// A session that stayed up long enough proves the connection was healthy,
+		// so a later runtime restart starts from a fresh retry budget.
+		if policy.resetAfter > 0 && policy.now().Sub(startedAt) >= policy.resetAfter {
+			attempts = 0
+			backoff = policy.backoff
+			if err != nil {
+				logger.Info("NRI plugin disconnected, restarting", "err", err)
+			} else {
+				logger.Info("NRI plugin disconnected, restarting")
+			}
+			continue
+		}
+
+		attempts++
+		if attempts >= policy.maxAttempts {
+			break
+		}
+
+		delay := backoff.Step()
 		if err != nil {
-			logger.Error(err, "NRI plugin failed, restarting", "attempt", i+1, "maxAttempts", maxAttempts)
+			logger.Info("NRI plugin failed, restarting", "attempt", attempts, "maxAttempts", policy.maxAttempts, "backoff", delay, "err", err)
+		} else {
+			logger.Info("NRI plugin exited unexpectedly, restarting", "attempt", attempts, "maxAttempts", policy.maxAttempts, "backoff", delay)
+		}
+
+		if err := policy.sleep(ctx, delay); err != nil {
+			if ctx.Err() != nil {
+				logger.Info("NRI plugin stopped", "reason", "context cancelled")
+				return ctx.Err()
+			}
+			return err
 		}
 	}
-	return fmt.Errorf("NRI plugin failed for %d times to be restarted", maxAttempts)
+
+	if lastErr != nil {
+		return fmt.Errorf("NRI plugin failed after %d consecutive attempts: %w", policy.maxAttempts, lastErr)
+	}
+	return fmt.Errorf("NRI plugin exited unexpectedly after %d consecutive attempts", policy.maxAttempts)
 }
 
 // generateShortID generates a non-crypto safe unique ID in cases on which a full UUID would be a overkill.
