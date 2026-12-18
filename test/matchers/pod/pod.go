@@ -65,40 +65,47 @@ func findWaitingContainerStatus(statuses []v1.ContainerStatus) *v1.ContainerStat
 	return nil
 }
 
-// HaveNodeAllocatableClaimStatus checks if the pod reports node allocatable resource claim status
-// with information about the container and claim.
-func HaveNodeAllocatableClaimStatus(containerNames []string, wantCPUs int64) types.GomegaMatcher {
+func isExactCPU(list v1.ResourceList, wantCPUs int64) bool {
+	if len(list) != 1 {
+		return false
+	}
+	q, ok := list[v1.ResourceCPU]
+	return ok && q.MilliValue() == wantCPUs*1000
+}
+
+// HaveExtraNodeAllocatableCPUs checks if the pod reports the expected CPU entries
+// in status.extraNodeAllocatableResources: a pod entry with requests and limits of
+// wantPodCPUs, and one container entry per container in containerNames with limits
+// of wantContainerCPUs.
+func HaveExtraNodeAllocatableCPUs(containerNames []string, wantPodCPUs, wantContainerCPUs int64) types.GomegaMatcher {
 	return gcustom.MakeMatcher(func(actual *v1.Pod) (bool, error) {
 		if actual == nil {
 			return false, errors.New("nil Pod")
 		}
-		statuses := actual.Status.NodeAllocatableResourceClaimStatuses
-		if len(statuses) != 1 {
+		entries := actual.Status.ExtraNodeAllocatableResources
+		if len(entries) != 1+len(containerNames) {
 			return false, nil
 		}
-		claimStatus := statuses[0]
-		if len(claimStatus.Containers) != len(containerNames) {
-			return false, nil
-		}
-		for _, name := range containerNames {
-			if !slices.Contains(claimStatus.Containers, name) {
+		var seenPod bool
+		seenContainers := make(map[string]bool, len(containerNames))
+		for _, entry := range entries {
+			if entry.ContainerName == "" {
+				if seenPod || !isExactCPU(entry.Requests, wantPodCPUs) || !isExactCPU(entry.Limits, wantPodCPUs) {
+					return false, nil
+				}
+				seenPod = true
+				continue
+			}
+			if !slices.Contains(containerNames, entry.ContainerName) || seenContainers[entry.ContainerName] {
 				return false, nil
 			}
+			if len(entry.Requests) != 0 || !isExactCPU(entry.Limits, wantContainerCPUs) {
+				return false, nil
+			}
+			seenContainers[entry.ContainerName] = true
 		}
-		if len(claimStatus.Mapping) != 1 {
-			return false, nil
-		}
-		mapping := claimStatus.Mapping[0]
-		if mapping.Name != v1.ResourceCPU || mapping.Quantity == nil || mapping.Quantity.Value() != wantCPUs {
-			return false, nil
-		}
-		if len(actual.Status.ResourceClaimStatuses) == 1 &&
-			actual.Status.ResourceClaimStatuses[0].ResourceClaimName != nil &&
-			claimStatus.ResourceClaimName != *actual.Status.ResourceClaimStatuses[0].ResourceClaimName {
-			return false, nil
-		}
-		return true, nil
+		return seenPod && len(seenContainers) == len(containerNames), nil
 	}).WithTemplate(fmt.Sprintf(
-		"Expected pod {{.Actual.Namespace}}/{{.Actual.Name}} {{.To}} have a single node allocatable claim status for containers %v with %d cpus, got: {{.Actual.Status.NodeAllocatableResourceClaimStatuses}}",
-		containerNames, wantCPUs))
+		"Expected pod {{.Actual.Namespace}}/{{.Actual.Name}} {{.To}} have extraNodeAllocatableResources for pod (%d cpus) and containers %v (%d cpus each), got: {{.Actual.Status.ExtraNodeAllocatableResources}}",
+		wantPodCPUs, containerNames, wantContainerCPUs))
 }

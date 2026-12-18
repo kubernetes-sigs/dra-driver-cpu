@@ -130,22 +130,22 @@ func EventuallyFailedToCreate(ctx context.Context, fxt *fixture.Fixture, pod *v1
 	}).WithTimeout(time.Minute).WithPolling(2 * time.Second).Should(podmatchers.BeFailedToCreate(fxt.Log))
 }
 
-// expectNodeAllocatableClaimStatus verifies the scheduler-populated node allocatable claim status
+// expectExtraNodeAllocatableCPUs verifies the scheduler-populated extraNodeAllocatableResources
 // on a pod using one CPU claim: with the node allocatable mapping enabled it must report the
-// claim's CPUs, otherwise the field must be absent. The scheduler writes the status at
-// PreBind, so it is final by the time the pod runs; polling is defensive.
-func expectNodeAllocatableClaimStatus(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, wantCPUs int64, nodeAllocatableMapping bool) {
+// pod and per-container CPU entries, otherwise the field must be absent. The scheduler writes
+// the status at PreBind, so it is final by the time the pod runs; polling is defensive.
+func expectExtraNodeAllocatableCPUs(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, wantPodCPUs, wantContainerCPUs int64, nodeAllocatableMapping bool) {
 	ginkgo.GinkgoHelper()
 
 	if !nodeAllocatableMapping {
 		current, err := cs.CoreV1().Pods(pod.Namespace).Get(ctx, pod.Name, metav1.GetOptions{})
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
-		gomega.Expect(current.Status.NodeAllocatableResourceClaimStatuses).To(gomega.BeEmpty(),
-			"nodeAllocatableResourceClaimStatuses must be absent when the node allocatable mapping is disabled")
+		gomega.Expect(current.Status.ExtraNodeAllocatableResources).To(gomega.BeEmpty(),
+			"extraNodeAllocatableResources must be absent when the node allocatable mapping is disabled")
 		return
 	}
 
-	// The claim status must cover exactly the containers that reference a claim.
+	// Container entries must cover exactly the containers that reference a claim.
 	var claimContainers []string
 	for _, cnt := range pod.Spec.Containers {
 		if len(cnt.Resources.Claims) > 0 {
@@ -158,7 +158,7 @@ func expectNodeAllocatableClaimStatus(ctx context.Context, cs kubernetes.Interfa
 	gomega.Eventually(func(ctx context.Context) (*v1.Pod, error) {
 		return cs.CoreV1().Pods(pod.Namespace).Get(ctx, pod.Name, metav1.GetOptions{})
 	}).WithContext(ctx).WithTimeout(time.Minute).WithPolling(2 * time.Second).
-		Should(podmatchers.HaveNodeAllocatableClaimStatus(claimContainers, wantCPUs))
+		Should(podmatchers.HaveExtraNodeAllocatableCPUs(claimContainers, wantPodCPUs, wantContainerCPUs))
 }
 
 // getDriverConfig fetches the dracpu DaemonSet and returns the deployed driver's

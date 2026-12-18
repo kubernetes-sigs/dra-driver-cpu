@@ -2,7 +2,7 @@
 # in your cluster to extract test data for this driver
 
 # setup cross-compile env
-FROM --platform=$BUILDPLATFORM golang:1.26 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27 AS builder
 ARG TARGETARCH
 ARG GOARCH=${TARGETARCH} CGO_ENABLED=0
 ARG LDFLAGS=-s -w

@@ -78,7 +78,7 @@ func RunToCompletion(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod) 
 }
 
 func WaitToBeRunning(ctx context.Context, cs kubernetes.Interface, podNamespace, podName string) error {
-	podPhase := v1.PodUnknown
+	var podPhase v1.PodPhase
 	var notRunning []string
 	err := wait.PollUntilContextTimeout(ctx, PollInterval, PollTimeout, true, func(ctx2 context.Context) (bool, error) {
 		pod, err := cs.CoreV1().Pods(podNamespace).Get(ctx2, podName, metav1.GetOptions{})
@@ -139,7 +139,7 @@ func WaitToBeDeleted(ctx context.Context, cs kubernetes.Interface, podNamespace,
 
 func WaitForPhase(ctx context.Context, cs kubernetes.Interface, podNamespace, podName string, desiredPhase v1.PodPhase) (v1.PodPhase, error) {
 	immediate := true
-	podPhase := v1.PodUnknown
+	var podPhase v1.PodPhase
 	err := wait.PollUntilContextTimeout(ctx, PollInterval, PollTimeout, immediate, func(ctx2 context.Context) (done bool, err error) {
 		pod, err := cs.CoreV1().Pods(podNamespace).Get(ctx2, podName, metav1.GetOptions{})
 		if err != nil {

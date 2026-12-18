@@ -214,7 +214,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Expect(allocation.CPUAssigned).To(cpusetmatchers.HaveSize(claimSize), "the DRA pod should consume its requested CPU pool")
 				gomega.Expect(allocation.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "the DRA pod should consume only driver-managed CPUs")
 				gomega.Expect(allocation.CPUAssigned).To(cpusetmatchers.HaveNoOverlapWith(alreadyAllocated), "DRA pod allocations must not overlap")
-				expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, createdExclusivePod, int64(claimSize), publishNodeAllocatableMapping)
+				expectExtraNodeAllocatableCPUs(ctx, fxt.K8SClientset, createdExclusivePod, int64(claimSize), int64(claimSize), publishNodeAllocatableMapping)
 				return createdExclusivePod, allocation.CPUAssigned
 			}
 
@@ -266,7 +266,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 					// The scheduler reports the claim's CPUs in the pod status when the
 					// driver publishes node allocatable mappings; the field must be absent
 					// otherwise.
-					expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, pod, int64(cpusPerClaim), publishNodeAllocatableMapping)
+					expectExtraNodeAllocatableCPUs(ctx, fxt.K8SClientset, pod, int64(cpusPerClaim), int64(cpusPerClaim), publishNodeAllocatableMapping)
 				}
 				gomega.Expect(allAllocatedCPUs).To(cpusetmatchers.HaveSize(numPods * cpusPerClaim))
 				expectedSharedCPUs := expectedSharedPool(sharedOnlyCPUs, availableCPUs, allAllocatedCPUs)
@@ -332,7 +332,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Consistently(func() v1.PodPhase {
 					pod, getErr := fxt.K8SClientset.CoreV1().Pods(blockedPod.Namespace).Get(ctx, blockedPod.Name, metav1.GetOptions{})
 					if getErr != nil {
-						return v1.PodUnknown
+						return ""
 					}
 					return pod.Status.Phase
 				}).WithTimeout(45*time.Second).WithPolling(2*time.Second).ShouldNot(gomega.Equal(v1.PodRunning), "a claim which would exhaust the shared pool must stay blocked")
@@ -481,7 +481,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
 				gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultFor(expectedAllocResults...))
 
-				expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, createdPod, int64(len(podRequests)), publishNodeAllocatableMapping)
+				expectExtraNodeAllocatableCPUs(ctx, fxt.K8SClientset, createdPod, int64(len(podRequests)), 1, publishNodeAllocatableMapping)
 
 				allocated := cpuset.New()
 				for _, cnt := range createdPod.Spec.Containers {

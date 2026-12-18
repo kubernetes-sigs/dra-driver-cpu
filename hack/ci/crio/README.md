@@ -25,9 +25,9 @@ driver, and CRI-O journal logs into `ARTIFACTS` on exit when `ARTIFACTS` is set.
 
 ## Versions
 
-Set once in the `Makefile`: `KIND_K8S_VERSION`, `CRIO_BASE_NODE_IMAGE`,
-`CRIO_MINOR` (derived from `KIND_K8S_VERSION`), and `CRIO_PACKAGE_VERSION`.
-Bump `KIND_K8S_VERSION`, the node image digest, and the CRI-O package version
+Set once in the `Makefile`: `CRIO_K8S_VERSION`, `CRIO_BASE_NODE_IMAGE`,
+`CRIO_MINOR` (derived from `CRIO_K8S_VERSION`), and `CRIO_PACKAGE_VERSION`.
+Bump `CRIO_K8S_VERSION`, the node image digest, and the CRI-O package version
 together. This lane does not establish compatibility with the oldest CRI-O
 version mentioned in the user documentation.
 
