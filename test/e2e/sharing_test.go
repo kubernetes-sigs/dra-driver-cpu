@@ -235,8 +235,8 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 			expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, createdPod, 1, publishNodeAllocatableMapping)
 
-			alloc0 := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, createdPod.Spec.Containers[0].Name)
-			alloc1 := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, createdPod.Spec.Containers[1].Name)
+			alloc0 := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
+			alloc1 := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[1].Name)
 			fxt.Log.Info("shared claim allocations",
 				createdPod.Spec.Containers[0].Name, alloc0.CPUAssigned.String(),
 				createdPod.Spec.Containers[1].Name, alloc1.CPUAssigned.String(),

@@ -62,7 +62,7 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 					return slices.ContainsFunc(current.Status.Conditions, func(condition v1.PodCondition) bool {
 						return condition.Type == v1.PodReady && condition.Status == v1.ConditionTrue
 					}), nil
-				}).WithContext(ctx).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).
+				}).WithContext(ctx).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).
 					Should(gomega.BeTrue(), "driver pod %s/%s did not become Ready before port-forwarding", pod.Namespace, pod.Name)
 
 				ginkgo.By(fmt.Sprintf("GET /healthz via port-forward for pod %s/%s on node %s", pod.Namespace, pod.Name, pod.Spec.NodeName))
@@ -71,7 +71,7 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 						// /healthz reports readiness with the HTTP status and sends no body.
 						_, err := portforward.GetHTTPEndpoint(ctx, baseURL+healthzPath)
 						return err
-					}).WithContext(ctx).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+					}).WithContext(ctx).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 				})
 				gomega.Expect(err).NotTo(gomega.HaveOccurred())
 			}
@@ -102,7 +102,7 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 					g.Expect(anyReady).To(gomega.BeTrue(),
 						"no container in pod %q (node %q) is Ready; statuses: %+v",
 						pod.Name, pod.Spec.NodeName, current.Status.ContainerStatuses)
-				}, driverPodPollTimeout, driverPodPollInterval).Should(gomega.Succeed(),
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(),
 					"timed out waiting for a Ready container in pod %q", pod.Name)
 			}
 		})

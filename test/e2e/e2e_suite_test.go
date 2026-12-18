@@ -62,8 +62,9 @@ const (
 	argAllocator              = "--allocator="
 	defaultDaemonSetNamespace = "kube-system"
 	daemonSetLabel            = "app=dracpu"
-	driverPodPollInterval     = 2 * time.Second
-	driverPodPollTimeout      = 2 * time.Minute
+	driverDaemonSetName       = "dracpu"
+	suitePollInterval         = 2 * time.Second
+	suitePollTimeout          = 2 * time.Minute
 )
 
 var daemonSetNamespace = getEnvDaemonSetNamespace()
@@ -112,7 +113,7 @@ func waitForRunningDriverPods(ctx context.Context, client kubernetes.Interface) 
 				"pod %q on node %q is not Running (phase=%s)",
 				pod.Name, pod.Spec.NodeName, pod.Status.Phase)
 		}
-	}, driverPodPollTimeout, driverPodPollInterval).Should(gomega.Succeed(),
+	}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(),
 		"timed out waiting for dra-driver-cpu pods to reach Running phase")
 
 	return pods
@@ -202,23 +203,23 @@ func unmarshalLatestReport(data string, v any) error {
 	return fmt.Errorf("no JSON line found in %d log lines: %w", len(lines), lastErr)
 }
 
-func getTesterPodCPUAllocation(cs kubernetes.Interface, ctx context.Context, pod *v1.Pod) CPUAllocation {
-	ginkgo.GinkgoHelper()
-	return getTesterContainerCPUAllocation(cs, ctx, pod, pod.Spec.Containers[0].Name)
-}
-
-func getTesterContainerCPUAllocation(cs kubernetes.Interface, ctx context.Context, pod *v1.Pod, containerName string) CPUAllocation {
+// getTesterCPUAllocation returns the CPU allocation reported by the named
+// tester container. It is the fail-fast wrapper around readTesterCPUAllocation
+// for callers that are not polling.
+func getTesterCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, containerName string) CPUAllocation {
 	ginkgo.GinkgoHelper()
 
-	alloc, err := readTesterContainerCPUAllocation(ctx, cs, pod, containerName)
+	alloc, err := readTesterCPUAllocation(ctx, cs, pod, containerName)
 	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read the CPU allocation of %s/%s/%s", pod.Namespace, pod.Name, containerName)
 	return alloc
 }
 
-// readTesterContainerCPUAllocation reads the CPU allocation a tester container
-// reports. It returns errors instead of failing the spec, so callers can poll it
-// from an Eventually block.
-func readTesterContainerCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, containerName string) (CPUAllocation, error) {
+// readTesterCPUAllocation reads the CPU allocation the named tester container
+// reports. The tester re-reads its cgroup cpuset periodically, so the reported
+// allocation reflects the container state at the time of its last report.
+// It returns errors instead of failing the spec, so callers can poll it from an
+// Eventually block.
+func readTesterCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, containerName string) (CPUAllocation, error) {
 	data, err := e2epod.GetLogsForContainer(ctx, cs, pod.Namespace, pod.Name, containerName)
 	if err != nil {
 		return CPUAllocation{}, fmt.Errorf("get logs for %s/%s/%s: %w", pod.Namespace, pod.Name, containerName, err)
@@ -245,19 +246,107 @@ func readTesterContainerCPUAllocation(ctx context.Context, cs kubernetes.Interfa
 	return ret, nil
 }
 
-// readTesterPodCPUAllocation reads the CPU allocation reported by the first
-// container of the tester pod.
-func readTesterPodCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod) (CPUAllocation, error) {
-	return readTesterContainerCPUAllocation(ctx, cs, pod, pod.Spec.Containers[0].Name)
-}
-
 func observeAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod) func() cpuset.CPUSet {
 	return func() cpuset.CPUSet {
 		ginkgo.GinkgoHelper()
-		alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, pod)
+		alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
 		fxt.Log.Info("checking shared allocation", "pod", e2epod.Identify(pod), "cpuAllocated", alloc.CPUAssigned.String(), "cpuAffinity", alloc.CPUAffinity.String())
 		return alloc.CPUAssigned
 	}
+}
+
+func excludeNodeFromDriverDaemonSet(ctx context.Context, cs kubernetes.Interface, nodeName string) {
+	ginkgo.GinkgoHelper()
+
+	gomega.Eventually(func(g gomega.Gomega) {
+		ds, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, driverDaemonSetName, metav1.GetOptions{})
+		g.Expect(err).ToNot(gomega.HaveOccurred())
+
+		req := v1.NodeSelectorRequirement{
+			Key:      "kubernetes.io/hostname",
+			Operator: v1.NodeSelectorOpNotIn,
+			Values:   []string{nodeName},
+		}
+		if ds.Spec.Template.Spec.Affinity == nil {
+			ds.Spec.Template.Spec.Affinity = &v1.Affinity{}
+		}
+		if ds.Spec.Template.Spec.Affinity.NodeAffinity == nil {
+			ds.Spec.Template.Spec.Affinity.NodeAffinity = &v1.NodeAffinity{}
+		}
+		if ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
+			ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &v1.NodeSelector{}
+		}
+		terms := ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
+		if len(terms) == 0 {
+			ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms = []v1.NodeSelectorTerm{{
+				MatchExpressions: []v1.NodeSelectorRequirement{req},
+			}}
+		} else {
+			for i := range terms {
+				terms[i].MatchExpressions = append(terms[i].MatchExpressions, req)
+			}
+		}
+
+		_, err = cs.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
+		g.Expect(err).ToNot(gomega.HaveOccurred())
+	}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(), "failed to update DaemonSet affinity")
+}
+
+func restoreDriverDaemonSet(ctx context.Context, cs kubernetes.Interface, orgDaemonSet *appsv1.DaemonSet) {
+	ginkgo.GinkgoHelper()
+
+	gomega.Eventually(func(g gomega.Gomega) {
+		ds, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, driverDaemonSetName, metav1.GetOptions{})
+		g.Expect(err).ToNot(gomega.HaveOccurred())
+
+		ds.Spec = orgDaemonSet.Spec
+		_, err = cs.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
+		g.Expect(err).ToNot(gomega.HaveOccurred())
+	}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
+}
+
+func waitForDriverPodTerminationOnNode(ctx context.Context, cs kubernetes.Interface, nodeName string) {
+	ginkgo.GinkgoHelper()
+
+	gomega.Eventually(func(g gomega.Gomega) {
+		pods, err := listDriverPods(ctx, cs)
+		g.Expect(err).ToNot(gomega.HaveOccurred())
+
+		terminated := true
+		for _, pod := range pods {
+			if pod.Spec.NodeName == nodeName && pod.Status.Phase != v1.PodFailed && pod.Status.Phase != v1.PodSucceeded {
+				terminated = false
+				break
+			}
+		}
+		g.Expect(terminated).To(gomega.BeTrue(), "driver pod on node %q is still running", nodeName)
+	}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(), "timed out waiting for pod to terminate")
+}
+
+func waitForDriverPodReadyOnNode(ctx context.Context, cs kubernetes.Interface, nodeName string) {
+	ginkgo.GinkgoHelper()
+
+	gomega.Eventually(func(g gomega.Gomega) {
+		pods, err := listDriverPods(ctx, cs)
+		g.Expect(err).ToNot(gomega.HaveOccurred())
+
+		ready := false
+		for _, pod := range pods {
+			if pod.Spec.NodeName != nodeName {
+				continue
+			}
+			for _, containerStatus := range pod.Status.ContainerStatuses {
+				if containerStatus.Ready {
+					ready = true
+					break
+				}
+			}
+			if ready {
+				break
+			}
+		}
+		g.Expect(ready).To(gomega.BeTrue(), "driver pod on node %q is not ready", nodeName)
+	}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(), "timed out waiting for pod to become ready")
 }
 
 // claimContainerResources returns the standard resources for a container using a CPU claim
