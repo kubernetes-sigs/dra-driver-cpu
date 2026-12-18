@@ -332,7 +332,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Consistently(func() v1.PodPhase {
 					pod, getErr := fxt.K8SClientset.CoreV1().Pods(blockedPod.Namespace).Get(ctx, blockedPod.Name, metav1.GetOptions{})
 					if getErr != nil {
-						return v1.PodUnknown
+						return ""
 					}
 					return pod.Status.Phase
 				}).WithTimeout(45*time.Second).WithPolling(2*time.Second).ShouldNot(gomega.Equal(v1.PodRunning), "a claim which would exhaust the shared pool must stay blocked")

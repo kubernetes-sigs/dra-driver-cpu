@@ -22,8 +22,7 @@ ARCH=$(shell go env GOARCH)
 # dependencies
 ## versions
 YQ_VERSION ?= 4.47.1
-# matches golang 1.26.z
-GOLANGCI_LINT_VERSION ?= 2.12.2
+GOLANGCI_LINT_VERSION ?= 2.16.0
 HELM_DOCS_VERSION ?= 1.14.2
 HELM_SCHEMA_VERSION ?= 2.3.1
 # Must be 1.37+: the kind cluster configs enable the DRANodeAllocatableResources
