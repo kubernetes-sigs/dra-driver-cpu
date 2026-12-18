@@ -15,3 +15,12 @@ limitations under the License.
 */
 
 package checkpoint
+
+const (
+	MagicSize   = 16
+	MagicPrefix = "DRACPU"
+	// '5A' makes for a bit pattern like 01011010
+	MagicSuffix = "\x05\x0A"
+	// Fill with zeros to reach MagicSize
+	Magic = MagicPrefix + "\x00\x00\x00\x00\x00\x00\x00\x00" + MagicSuffix
+)

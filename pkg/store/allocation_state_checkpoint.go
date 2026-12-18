@@ -31,10 +31,7 @@ import (
 	"k8s.io/utils/cpuset"
 )
 
-const (
-	allocationStateCheckpointVersion = 1
-	allocationCheckpointName         = "allocation_state"
-)
+const allocationStateCheckpointVersion = 1
 
 var (
 	ErrNilCheckpointManager = errors.New("checkpoint manager is nil")
@@ -78,8 +75,9 @@ type allocationStateCheckpointData struct {
 }
 
 type AllocationStateCheckpoint struct {
-	Data         []byte              `cbor:"data"`
-	DataChecksum checkpoint.Checksum `cbor:"dataChecksum"`
+	Data []byte `cbor:"data"`
+	// Reserved for future use; saves always write an empty string.
+	DataChecksum string `cbor:"dataChecksum"`
 
 	checkpointData allocationStateCheckpointData `cbor:"-"`
 }
@@ -115,7 +113,7 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 	}
 
 	cp := newAllocationStateCheckpoint()
-	if err := checkpointMgr.GetCheckpoint(allocationCheckpointName, cp); err != nil {
+	if err := checkpointMgr.Load(cp); err != nil {
 		if errors.Is(err, checkpoint.ErrCheckpointNotFound) {
 			return false, nil
 		}
@@ -127,8 +125,6 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 		return false, nil
 	}
 
-	// GetCheckpoint validated the checkpoint transport integrity. Now we need to validate
-	// the checkpoint semantic validity
 	if cp.checkpointData.Meta.TopologyFingerprint != s.topologyFingerprint {
 		return false, ErrTopologyChanged
 	}
@@ -246,7 +242,7 @@ func (s *AllocationState) storeStateLocked(logger logr.Logger, checkpointMgr che
 	if bootID == "" {
 		return ErrBootIDUnavailable
 	}
-	if err := checkpointMgr.CreateCheckpoint(allocationCheckpointName, s.checkpointLocked(bootID)); err != nil {
+	if err := checkpointMgr.Save(s.checkpointLocked(bootID)); err != nil {
 		return fmt.Errorf("failed to write allocation state checkpoint: %w", err)
 	}
 	logger.V(6).Info("checkpoint created")
@@ -305,8 +301,7 @@ func (cp *AllocationStateCheckpoint) MarshalCheckpoint() ([]byte, error) {
 		return nil, fmt.Errorf("failed to serialize allocation state checkpoint data: %w", err)
 	}
 	cp.Data = data
-	// make sure to checksum the serialized payload for extensibility
-	cp.DataChecksum = checkpoint.NewChecksum(cp.Data)
+	cp.DataChecksum = ""
 	return cbor.Marshal(*cp)
 }
 
@@ -322,9 +317,4 @@ func (cp *AllocationStateCheckpoint) UnmarshalCheckpoint(blob []byte) error {
 		return fmt.Errorf("unsupported allocation state checkpoint version %d", cp.checkpointData.Meta.Version)
 	}
 	return nil
-}
-
-// VerifyChecksum verifies the authoritative V4-style payload checksum.
-func (cp *AllocationStateCheckpoint) VerifyChecksum() error {
-	return cp.DataChecksum.Verify(cp.Data)
 }
