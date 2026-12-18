@@ -210,7 +210,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				exclusivePod := makeTesterPodWithExclusiveCPUClaimWithoutCPURequest(fxt.Namespace.Name, dracpuTesterImage, claimTemplateName, targetNode.Name)
 				createdExclusivePod, err := e2epod.CreateSync(ctx, fxt.K8SClientset, exclusivePod)
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
-				allocation := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdExclusivePod)
+				allocation := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdExclusivePod, createdExclusivePod.Spec.Containers[0].Name)
 				gomega.Expect(allocation.CPUAssigned).To(cpusetmatchers.HaveSize(claimSize), "the DRA pod should consume its requested CPU pool")
 				gomega.Expect(allocation.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "the DRA pod should consume only driver-managed CPUs")
 				gomega.Expect(allocation.CPUAssigned).To(cpusetmatchers.HaveNoOverlapWith(alreadyAllocated), "DRA pod allocations must not overlap")
@@ -226,7 +226,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				shrPod1 := mustCreateBestEffortPod(ctx, fxt, targetNode.Name, dracpuTesterImage)
 
 				stepf("checking the best-effort reference pod %s has access to all the non-reserved node CPUs through the shared pool", e2epod.Identify(shrPod1))
-				sharedAllocPre := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, shrPod1)
+				sharedAllocPre := getTesterCPUAllocation(ctx, fxt.K8SClientset, shrPod1, shrPod1.Spec.Containers[0].Name)
 				fxt.Log.Info("checking shared allocation", "pod", e2epod.Identify(shrPod1), "cpuAllocated", sharedAllocPre.CPUAssigned.String(), "cpuAffinity", sharedAllocPre.CPUAffinity.String())
 
 				numCPUs := availableCPUs.Size()
@@ -257,7 +257,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				stepf("Verifying CPU allocations for each exclusive pod")
 				for i, pod := range exclPods {
-					alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, pod)
+					alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
 					fxt.Log.Info("Checking exclusive CPU allocation", "pod", e2epod.Identify(pod), "cpuAllocated", alloc.CPUAssigned.String())
 					gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(cpusPerClaim), "Pod %d did not get %d CPUs", i, cpusPerClaim)
 					gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "Pod %d got CPUs outside available set", i)
@@ -452,7 +452,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Expect(allocatedClaim).To(resourceclaimmatchers.HaveAllocationResultsAllConsuming("cpu", 1))
 
 				stepf("verifying the pod got 2 distinct CPUs with no overlap")
-				alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod)
+				alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
 				fxt.Log.Info("multi-request claim allocation", "cpuAssigned", alloc.CPUAssigned.String())
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(desiredTotalCPUs), "expected 2 distinct CPUs allocated")
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "allocated CPUs must be within available set")
@@ -485,7 +485,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				allocated := cpuset.New()
 				for _, cnt := range createdPod.Spec.Containers {
-					alloc := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, cnt.Name)
+					alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, cnt.Name)
 					fxt.Log.Info("per-request claim allocation", "container", cnt.Name, "cpus", alloc.CPUAssigned.String())
 					gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(1))
 					gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs))
@@ -601,7 +601,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				}
 
 				stepf("verifying the pod got 2 distinct CPUs with no overlap")
-				alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod)
+				alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
 				fxt.Log.Info("multi-request claim allocation", "cpuAssigned", alloc.CPUAssigned.String())
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(desiredTotalCPUs), "expected 2 distinct CPUs allocated")
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "allocated CPUs must be within available set")
@@ -666,7 +666,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
 				stepf("verifying the pod got 2 distinct CPUs with no overlap")
-				alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod)
+				alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
 				fxt.Log.Info("multi-request claim allocation", "cpuAssigned", alloc.CPUAssigned.String())
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(desiredTotalCPUs), "expected 2 distinct CPUs allocated")
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "allocated CPUs must be within available set")
@@ -747,7 +747,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Expect(allocatedClaim).To(resourceclaimmatchers.ReuseSameDeviceForRequest("request-same-device", desiredTotalCPUs))
 
 				stepf("verifying the pod got 2 distinct CPUs from the selected grouped device")
-				alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod)
+				alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
 				fxt.Log.Info("same-device multi-count allocation", "cpuAssigned", alloc.CPUAssigned.String(), "selectorValue", selectorValue)
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(desiredTotalCPUs), "expected 2 distinct CPUs allocated")
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(eligibleCPUs), "allocated CPUs must come from the selected grouped device")
@@ -820,7 +820,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
 				stepf("verifying the pod got 2 distinct CPUs with no overlap")
-				alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod)
+				alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
 				fxt.Log.Info("multi-request claim allocation", "cpuAssigned", alloc.CPUAssigned.String())
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.HaveSize(desiredTotalCPUs), "expected 2 distinct CPUs allocated")
 				gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.BeSubsetOf(availableCPUs), "allocated CPUs must be within available set")
@@ -878,7 +878,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				stepf("verifying CPU assignments for each pod match their custom cpuset overrides")
 				for i, pod := range exclPods {
-					alloc := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, pod)
+					alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
 					expectedSet := claimsAndCPUSets[i].cpuset
 					fxt.Log.Info("pod allocation verification", "pod", pod.Name, "assigned", alloc.CPUAssigned.String(), "expected", expectedSet.String())
 					gomega.Expect(alloc.CPUAssigned).To(cpusetmatchers.Equal(expectedSet))

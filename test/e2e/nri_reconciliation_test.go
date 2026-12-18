@@ -37,11 +37,6 @@ import (
 	"k8s.io/utils/ptr"
 )
 
-const (
-	pollIntervalRule = 2 * time.Second
-	pollTimeoutRule  = 2 * time.Minute
-)
-
 // Labeled runtime-conformance: the CRI-O lane runs only this spec, since it covers
 // CDI injection, cgroup and affinity enforcement, shared-pool exclusion and NRI recovery.
 var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.Ordered, ginkgo.ContinueOnFailure, ginkgo.Label("runtime-conformance"), func() {
@@ -128,7 +123,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
 		ginkgo.By("Verifying Pod 1 has correct exclusive CPU mask")
-		alloc1 := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod1)
+		alloc1 := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod1, createdPod1.Spec.Containers[0].Name)
 		fxt.Log.Info("Pod 1 CPU allocation", "cpuAssigned", alloc1.CPUAssigned.String())
 		gomega.Expect(alloc1.CPUAssigned).To(cpusetmatchers.HaveSize(2), "Pod 1 did not get exclusive CPUs")
 		exclusiveCPUs := alloc1.CPUAssigned
@@ -140,69 +135,16 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 		// Defer restoration of DaemonSet
 		ginkgo.DeferCleanup(func(ctx context.Context) {
 			ginkgo.By("Restoring NRI plugin DaemonSet")
-			gomega.Eventually(func(g gomega.Gomega) {
-				ds, err := rootFxt.K8SClientset.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, "dracpu", metav1.GetOptions{})
-				if err != nil {
-					return
-				}
-				ds.Spec = orgDaemonSet.Spec
-				_, err = rootFxt.K8SClientset.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
-				g.Expect(err).ToNot(gomega.HaveOccurred())
-			}, pollTimeoutRule, pollIntervalRule).Should(gomega.Succeed())
+			restoreDriverDaemonSet(ctx, rootFxt.K8SClientset, orgDaemonSet)
 		})
 
-		gomega.Eventually(func(g gomega.Gomega) {
-			// Modify DaemonSet to exclude target node
-			ds, err := rootFxt.K8SClientset.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, "dracpu", metav1.GetOptions{})
-			g.Expect(err).ToNot(gomega.HaveOccurred())
-
-			req := v1.NodeSelectorRequirement{
-				Key:      "kubernetes.io/hostname",
-				Operator: v1.NodeSelectorOpNotIn,
-				Values:   []string{targetNode.Name},
-			}
-			if ds.Spec.Template.Spec.Affinity == nil {
-				ds.Spec.Template.Spec.Affinity = &v1.Affinity{}
-			}
-			if ds.Spec.Template.Spec.Affinity.NodeAffinity == nil {
-				ds.Spec.Template.Spec.Affinity.NodeAffinity = &v1.NodeAffinity{}
-			}
-			if ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-				ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &v1.NodeSelector{}
-			}
-			terms := ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-			if len(terms) == 0 {
-				ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms = []v1.NodeSelectorTerm{
-					{
-						MatchExpressions: []v1.NodeSelectorRequirement{req},
-					},
-				}
-			} else {
-				for i := range terms {
-					terms[i].MatchExpressions = append(terms[i].MatchExpressions, req)
-				}
-			}
-			_, err = rootFxt.K8SClientset.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
-			g.Expect(err).ToNot(gomega.HaveOccurred())
-		}, pollTimeoutRule, pollIntervalRule).Should(gomega.Succeed(), "failed to update DaemonSet affinity")
+		excludeNodeFromDriverDaemonSet(ctx, rootFxt.K8SClientset, targetNode.Name)
 
 		ginkgo.By("Waiting for cpu dra driver pod to terminate on target node")
-		gomega.Eventually(func(g gomega.Gomega) {
-			pods, err := listDriverPods(ctx, rootFxt.K8SClientset)
-			g.Expect(err).NotTo(gomega.HaveOccurred())
-
-			terminated := true
-			for _, p := range pods {
-				if p.Spec.NodeName == targetNode.Name && p.Status.Phase != v1.PodFailed && p.Status.Phase != v1.PodSucceeded {
-					terminated = false
-					break
-				}
-			}
-			g.Expect(terminated).To(gomega.BeTrue(), "Pod on target node is still running")
-		}, pollTimeoutRule, pollIntervalRule).Should(gomega.Succeed(), "timed out waiting for pod to terminate")
+		waitForDriverPodTerminationOnNode(ctx, rootFxt.K8SClientset, targetNode.Name)
 
 		ginkgo.By("Verifying Pod 1 still has correct exclusive CPU mask while NRI is down")
-		alloc1Down := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod1)
+		alloc1Down := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod1, createdPod1.Spec.Containers[0].Name)
 		gomega.Expect(alloc1Down.CPUAssigned).To(cpusetmatchers.Equal(exclusiveCPUs), "Pod 1 CPU mask changed after NRI stopped")
 
 		ginkgo.By("Creating Pod 2 (Best Effort) on target node")
@@ -212,52 +154,26 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 		gomega.Expect(err).ToNot(gomega.HaveOccurred())
 
 		ginkgo.By("Verifying Pod 2 CPU mask is NOT restricted to shared pool (should be default/all)")
-		alloc2 := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod2)
+		alloc2 := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod2, createdPod2.Spec.Containers[0].Name)
 		fxt.Log.Info("Pod 2 CPU allocation (without NRI)", "cpuAssigned", alloc2.CPUAssigned.String())
 		// Since NRI is down, pod2 is not restricted to shared pool CPUs and gets all online CPUs.
 		gomega.Expect(alloc2.CPUAffinity).To(cpusetmatchers.Equal(allocatableCPUs), "Pod 2 CPU mask not equal to all CPUs")
 
 		ginkgo.By("Bringing up the cpu dra driver on target node")
-		gomega.Eventually(func(g gomega.Gomega) {
-			ds, err := rootFxt.K8SClientset.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, "dracpu", metav1.GetOptions{})
-			g.Expect(err).ToNot(gomega.HaveOccurred())
-			ds.Spec = orgDaemonSet.Spec
-			_, err = rootFxt.K8SClientset.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
-			g.Expect(err).ToNot(gomega.HaveOccurred())
-		}, pollTimeoutRule, pollIntervalRule).Should(gomega.Succeed(), "failed to restore DaemonSet spec")
-
-		ginkgo.By("Waiting for NRI plugin pod to become ready on target node")
-		gomega.Eventually(func(g gomega.Gomega) {
-			pods, err := listDriverPods(ctx, rootFxt.K8SClientset)
-			g.Expect(err).NotTo(gomega.HaveOccurred())
-
-			ready := false
-			for _, p := range pods {
-				if p.Spec.NodeName == targetNode.Name {
-					for _, cs := range p.Status.ContainerStatuses {
-						if cs.Ready {
-							ready = true
-							break
-						}
-					}
-					if ready {
-						break
-					}
-				}
-			}
-			g.Expect(ready).To(gomega.BeTrue(), "Pod on target node is not ready")
-		}, pollTimeoutRule, pollIntervalRule).Should(gomega.Succeed(), "timed out waiting for pod to become ready")
+		restoreDriverDaemonSet(ctx, rootFxt.K8SClientset, orgDaemonSet)
+		waitForDriverPodReadyOnNode(ctx, rootFxt.K8SClientset, targetNode.Name)
 
 		ginkgo.By("Verifying Pod 1 still has correct exclusive CPU mask after NRI restart")
-		alloc1Up := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod1)
+		alloc1Up := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod1, createdPod1.Spec.Containers[0].Name)
 		gomega.Expect(alloc1Up.CPUAssigned).To(cpusetmatchers.Equal(exclusiveCPUs), "Pod 1 CPU mask changed after NRI restarted")
 
 		ginkgo.By("Verifying Pod 2 CPU mask IS restricted to shared pool (excludes Pod 1 CPUs)")
 		gomega.Eventually(func(g gomega.Gomega) {
-			alloc2Updated := getTesterPodCPUAllocation(fxt.K8SClientset, ctx, createdPod2)
+			alloc2Updated, err := readTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod2, createdPod2.Spec.Containers[0].Name)
+			g.Expect(err).ToNot(gomega.HaveOccurred())
 			fxt.Log.Info("Pod 2 CPU allocation (after NRI recovery)", "cpuAssigned", alloc2Updated.CPUAssigned.String())
 			// pod2 must NOT contain the exclusive CPUs now
 			g.Expect(alloc2Updated.CPUAssigned).To(cpusetmatchers.HaveNoOverlapWith(exclusiveCPUs), "Pod 2 still has access to exclusive CPUs")
-		}, pollTimeoutRule, pollIntervalRule).Should(gomega.Succeed(), "timed out waiting for Pod 2 CPU mask update")
+		}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(), "timed out waiting for Pod 2 CPU mask update")
 	})
 })

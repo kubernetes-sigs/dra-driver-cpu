@@ -43,15 +43,13 @@ import (
 	v1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/utils/cpuset"
 	"k8s.io/utils/ptr"
 )
 
 const (
-	driverDaemonSetName = "dracpu"
-	metricsPath         = "/metrics"
+	metricsPath = "/metrics"
 
 	allocatedCPUsMetric        = "dra_cpu_allocated_cpus"
 	availableCPUsMetric        = "dra_cpu_available_cpus"
@@ -188,7 +186,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 					g.Expect(snapshot.AvailableCPUs).To(gomega.Equal(allocBaseline.AvailableCPUs - 1))
 					g.Expect(snapshot.ReservedCPUs).To(gomega.Equal(allocBaseline.ReservedCPUs))
 					g.Expect(snapshot.ActiveResourceClaims).To(gomega.Equal(allocBaseline.ActiveResourceClaims + 1))
-				}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 			})
 
 			ginkgo.DeferCleanup(func(ctx context.Context) {
@@ -215,7 +213,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 					g.Expect(snapshot.AvailableCPUs).To(gomega.Equal(allocBaseline.AvailableCPUs - 1))
 					g.Expect(snapshot.ReservedCPUs).To(gomega.Equal(allocBaseline.ReservedCPUs))
 					g.Expect(snapshot.ActiveResourceClaims).To(gomega.Equal(allocBaseline.ActiveResourceClaims + 1))
-				}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 
 				ginkgo.By("deleting the workload and verifying allocation metrics return to baseline")
 				gomega.Expect(e2epod.DeleteSync(ctx, metricsFxt.K8SClientset, createdPod)).To(gomega.Succeed(), "cannot delete tester pod %s", e2epod.Identify(createdPod))
@@ -226,7 +224,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 					g.Expect(err).ToNot(gomega.HaveOccurred(), "cannot parse baseline allocation metrics")
 					expectBasicMetricProperties(g, snapshot)
 					g.Expect(snapshot).To(gomega.Equal(allocBaseline))
-				}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 			})
 		})
 	})
@@ -270,7 +268,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 						}
 						expectNRIChange(g, baseline, snapshot, delta, key)
 					}
-				}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 			})
 
 			ginkgo.DeferCleanup(func(ctx context.Context) {
@@ -309,7 +307,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 						g.Expect(ok).To(gomega.BeTrue(), "missing metric for %s synchronize", result)
 						g.Expect(syncHist.Count).To(gomega.Equal(expectedCount), "unexpected synchronize %s count %d", result, syncHist.Count)
 					}
-				}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 
 				ginkgo.By("deleting the workload and verifying NRI metrics update accordingly")
 				gomega.Expect(e2epod.DeleteSync(ctx, metricsFxt.K8SClientset, createdPod)).To(gomega.Succeed(), "cannot delete tester pod %s", e2epod.Identify(createdPod))
@@ -336,7 +334,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 						delta := uint64(0)
 						expectNRIChange(g, baselineRestarted, snapshot, delta, key)
 					}
-				}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
+				}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
 			})
 		})
 	})
@@ -439,100 +437,6 @@ func expectBasicMetricPropertiesNow(snapshot allocationMetricSnapshot) {
 	gomega.Expect(snapshot.ReservedCPUs).To(gomega.BeNumerically(">=", 0), "reserved CPUs must be non-negative")
 	gomega.Expect(snapshot.ActiveResourceClaims).To(gomega.BeNumerically(">=", 0), "active resource claims must be non-negative")
 	gomega.Expect(snapshot.TotalCPUs()).To(gomega.BeNumerically(">", 0), "total CPUs derived from metrics must be positive")
-}
-
-func excludeNodeFromDriverDaemonSet(ctx context.Context, cs kubernetes.Interface, nodeName string) {
-	ginkgo.GinkgoHelper()
-
-	gomega.Eventually(func(g gomega.Gomega) {
-		ds, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, driverDaemonSetName, metav1.GetOptions{})
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-
-		req := v1.NodeSelectorRequirement{
-			Key:      "kubernetes.io/hostname",
-			Operator: v1.NodeSelectorOpNotIn,
-			Values:   []string{nodeName},
-		}
-		if ds.Spec.Template.Spec.Affinity == nil {
-			ds.Spec.Template.Spec.Affinity = &v1.Affinity{}
-		}
-		if ds.Spec.Template.Spec.Affinity.NodeAffinity == nil {
-			ds.Spec.Template.Spec.Affinity.NodeAffinity = &v1.NodeAffinity{}
-		}
-		if ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-			ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution = &v1.NodeSelector{}
-		}
-		terms := ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms
-		if len(terms) == 0 {
-			ds.Spec.Template.Spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms = []v1.NodeSelectorTerm{{
-				MatchExpressions: []v1.NodeSelectorRequirement{req},
-			}}
-		} else {
-			for i := range terms {
-				terms[i].MatchExpressions = append(terms[i].MatchExpressions, req)
-			}
-		}
-
-		_, err = cs.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-	}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed(), "failed to update DaemonSet affinity")
-}
-
-func restoreDriverDaemonSet(ctx context.Context, cs kubernetes.Interface, orgDaemonSet *appsv1.DaemonSet) {
-	ginkgo.GinkgoHelper()
-
-	gomega.Eventually(func(g gomega.Gomega) {
-		ds, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, driverDaemonSetName, metav1.GetOptions{})
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-
-		ds.Spec = orgDaemonSet.Spec
-		_, err = cs.AppsV1().DaemonSets(daemonSetNamespace).Update(ctx, ds, metav1.UpdateOptions{})
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-	}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed())
-}
-
-func waitForDriverPodTerminationOnNode(ctx context.Context, cs kubernetes.Interface, nodeName string) {
-	ginkgo.GinkgoHelper()
-
-	gomega.Eventually(func(g gomega.Gomega) {
-		pods, err := listDriverPods(ctx, cs)
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-
-		terminated := true
-		for _, pod := range pods {
-			if pod.Spec.NodeName == nodeName && pod.Status.Phase != v1.PodFailed && pod.Status.Phase != v1.PodSucceeded {
-				terminated = false
-				break
-			}
-		}
-		g.Expect(terminated).To(gomega.BeTrue(), "driver pod on node %q is still running", nodeName)
-	}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed(), "timed out waiting for pod to terminate")
-}
-
-func waitForDriverPodReadyOnNode(ctx context.Context, cs kubernetes.Interface, nodeName string) {
-	ginkgo.GinkgoHelper()
-
-	gomega.Eventually(func(g gomega.Gomega) {
-		pods, err := listDriverPods(ctx, cs)
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-
-		ready := false
-		for _, pod := range pods {
-			if pod.Spec.NodeName != nodeName {
-				continue
-			}
-			for _, containerStatus := range pod.Status.ContainerStatuses {
-				if containerStatus.Ready {
-					ready = true
-					break
-				}
-			}
-			if ready {
-				break
-			}
-		}
-		g.Expect(ready).To(gomega.BeTrue(), "driver pod on node %q is not ready", nodeName)
-	}).WithTimeout(driverPodPollTimeout).WithPolling(driverPodPollInterval).Should(gomega.Succeed(), "timed out waiting for pod to become ready")
 }
 
 type nriMetricKey struct {
