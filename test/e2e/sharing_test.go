@@ -233,7 +233,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 			gomega.Expect(createdPod.Spec.Containers).To(gomega.HaveLen(2))
 
-			expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, createdPod, 1, publishNodeAllocatableMapping)
+			expectExtraNodeAllocatableCPUs(ctx, fxt.K8SClientset, createdPod, 1, 1, publishNodeAllocatableMapping)
 
 			alloc0 := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, createdPod.Spec.Containers[0].Name)
 			alloc1 := getTesterContainerCPUAllocation(fxt.K8SClientset, ctx, createdPod, createdPod.Spec.Containers[1].Name)
