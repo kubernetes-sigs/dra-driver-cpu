@@ -88,19 +88,24 @@ type AllocationState struct {
 
 // Metrics owns all custom Prometheus collectors for the CPU driver.
 type Metrics struct {
-	allocatedCPUs              prometheus.Gauge
-	availableCPUs              prometheus.Gauge
-	reservedCPUs               prometheus.Gauge
-	activeResourceClaims       prometheus.Gauge
-	prepareClaims              *prometheus.CounterVec
-	unprepareClaims            *prometheus.CounterVec
-	prepareClaimDuration       prometheus.Histogram
-	unprepareClaimDuration     prometheus.Histogram
-	claimAllocatedCPUs         prometheus.Histogram
-	nriSynchronizeDuration     *prometheus.HistogramVec
-	nriCreateContainerDuration *prometheus.HistogramVec
-	nriStopContainerDuration   *prometheus.HistogramVec
-	nriRemoveContainerDuration *prometheus.HistogramVec
+	allocatedCPUs               prometheus.Gauge
+	availableCPUs               prometheus.Gauge
+	reservedCPUs                prometheus.Gauge
+	activeResourceClaims        prometheus.Gauge
+	prepareClaims               *prometheus.CounterVec
+	unprepareClaims             *prometheus.CounterVec
+	prepareClaimDuration        prometheus.Histogram
+	unprepareClaimDuration      prometheus.Histogram
+	claimAllocatedCPUs          prometheus.Histogram
+	nriSynchronizeDuration      *prometheus.HistogramVec
+	nriCreateContainerDuration  *prometheus.HistogramVec
+	nriStopContainerDuration    *prometheus.HistogramVec
+	nriRemoveContainerDuration  *prometheus.HistogramVec
+	checkpointWriteDuration     *prometheus.HistogramVec
+	checkpointSerializeDuration *prometheus.HistogramVec
+	checkpointStoreDuration     *prometheus.HistogramVec
+	checkpointLoads             *prometheus.CounterVec
+	checkpointLoadDuration      prometheus.Gauge
 }
 
 type metricKind string
@@ -126,6 +131,13 @@ type metricSpec struct {
 // - 1s, 1.5s, 2s: coarser and coarser before the hard deadline, precursor of hard disconnect which we hit if we cross the hard deadline.
 // - 5s: overflow bucket for pathological cases. Tracks "how bad it was".
 var nriBuckets = []float64{0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 5}
+
+// checkpointBuckets are the histogram buckets for the checkpoint persistence durations.
+// The checkpoint write runs inside the NRI callbacks, so these buckets follow the NRI
+// deadline: the expected steady state is the 100us-1ms range on tmpfs and the 2.5ms-10ms
+// range on an SSD, the coarser buckets around 1-2s track the approach to the NRI request
+// deadline, and 5s and beyond only put pathological cases on the map.
+var checkpointBuckets = []float64{0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 5, 10, 30}
 
 var (
 	allocatedCPUsSpec = metricSpec{
@@ -206,6 +218,38 @@ var (
 		labels:  []string{"result", "cpu_allocation_mode"},
 		buckets: nriBuckets,
 	}
+	checkpointWriteDurationSpec = metricSpec{
+		name:    "dra_cpu_checkpoint_write_duration_seconds",
+		kind:    metricHistogram,
+		help:    "Duration of the allocation state checkpoint writes in seconds, including the serialization and the file write.",
+		labels:  []string{"result"},
+		buckets: checkpointBuckets,
+	}
+	checkpointSerializeDurationSpec = metricSpec{
+		name:    "dra_cpu_checkpoint_serialize_duration_seconds",
+		kind:    metricHistogram,
+		help:    "Duration of the allocation state checkpoint serialization in seconds, the encoding part of a checkpoint write.",
+		labels:  []string{"result"},
+		buckets: checkpointBuckets,
+	}
+	checkpointStoreDurationSpec = metricSpec{
+		name:    "dra_cpu_checkpoint_store_duration_seconds",
+		kind:    metricHistogram,
+		help:    "Duration of the allocation state store operations in seconds, from the boot ID check to the completed checkpoint write.",
+		labels:  []string{"result"},
+		buckets: checkpointBuckets,
+	}
+	checkpointLoadsSpec = metricSpec{
+		name:   "dra_cpu_checkpoint_loads_total",
+		kind:   metricCounter,
+		help:   "Total number of allocation state checkpoint loads, by result. A missing checkpoint and a checkpoint from a previous boot are not counted.",
+		labels: []string{"result"},
+	}
+	checkpointLoadDurationSpec = metricSpec{
+		name: "dra_cpu_checkpoint_load_duration_seconds",
+		kind: metricGauge,
+		help: "Duration of the last allocation state checkpoint load in seconds.",
+	}
 )
 
 var metricSpecs = []metricSpec{
@@ -222,6 +266,11 @@ var metricSpecs = []metricSpec{
 	nriCreateContainerDurationSpec,
 	nriStopContainerDurationSpec,
 	nriRemoveContainerDurationSpec,
+	checkpointWriteDurationSpec,
+	checkpointSerializeDurationSpec,
+	checkpointStoreDurationSpec,
+	checkpointLoadsSpec,
+	checkpointLoadDurationSpec,
 }
 
 // Descriptors returns metadata for custom CPU driver metrics.
@@ -253,19 +302,24 @@ func New(reg prometheus.Registerer) *Metrics {
 	}
 
 	m := &Metrics{
-		allocatedCPUs:              newGauge(allocatedCPUsSpec),
-		availableCPUs:              newGauge(availableCPUsSpec),
-		reservedCPUs:               newGauge(reservedCPUsSpec),
-		activeResourceClaims:       newGauge(activeResourceClaimsSpec),
-		prepareClaims:              newCounterVec(prepareClaimsSpec),
-		unprepareClaims:            newCounterVec(unprepareClaimsSpec),
-		prepareClaimDuration:       newHistogram(prepareClaimDurationSpec),
-		unprepareClaimDuration:     newHistogram(unprepareClaimDurationSpec),
-		claimAllocatedCPUs:         newHistogram(claimAllocatedCPUsSpec),
-		nriSynchronizeDuration:     newHistogramVec(nriSynchronizeDurationSpec),
-		nriCreateContainerDuration: newHistogramVec(nriCreateContainerDurationSpec),
-		nriStopContainerDuration:   newHistogramVec(nriStopContainerDurationSpec),
-		nriRemoveContainerDuration: newHistogramVec(nriRemoveContainerDurationSpec),
+		allocatedCPUs:               newGauge(allocatedCPUsSpec),
+		availableCPUs:               newGauge(availableCPUsSpec),
+		reservedCPUs:                newGauge(reservedCPUsSpec),
+		activeResourceClaims:        newGauge(activeResourceClaimsSpec),
+		prepareClaims:               newCounterVec(prepareClaimsSpec),
+		unprepareClaims:             newCounterVec(unprepareClaimsSpec),
+		prepareClaimDuration:        newHistogram(prepareClaimDurationSpec),
+		unprepareClaimDuration:      newHistogram(unprepareClaimDurationSpec),
+		claimAllocatedCPUs:          newHistogram(claimAllocatedCPUsSpec),
+		nriSynchronizeDuration:      newHistogramVec(nriSynchronizeDurationSpec),
+		nriCreateContainerDuration:  newHistogramVec(nriCreateContainerDurationSpec),
+		nriStopContainerDuration:    newHistogramVec(nriStopContainerDurationSpec),
+		nriRemoveContainerDuration:  newHistogramVec(nriRemoveContainerDurationSpec),
+		checkpointWriteDuration:     newHistogramVec(checkpointWriteDurationSpec),
+		checkpointSerializeDuration: newHistogramVec(checkpointSerializeDurationSpec),
+		checkpointStoreDuration:     newHistogramVec(checkpointStoreDurationSpec),
+		checkpointLoads:             newCounterVec(checkpointLoadsSpec),
+		checkpointLoadDuration:      newGauge(checkpointLoadDurationSpec),
 	}
 
 	reg.MustRegister(
@@ -282,11 +336,20 @@ func New(reg prometheus.Registerer) *Metrics {
 		m.nriCreateContainerDuration,
 		m.nriStopContainerDuration,
 		m.nriRemoveContainerDuration,
+		m.checkpointWriteDuration,
+		m.checkpointSerializeDuration,
+		m.checkpointStoreDuration,
+		m.checkpointLoads,
+		m.checkpointLoadDuration,
 	)
 	for _, result := range []Result{ResultSuccess, ResultError, ResultUnknown} {
 		m.prepareClaims.WithLabelValues(result.String())
 		m.unprepareClaims.WithLabelValues(result.String())
 		m.nriSynchronizeDuration.WithLabelValues(result.String())
+		m.checkpointWriteDuration.WithLabelValues(result.String())
+		m.checkpointSerializeDuration.WithLabelValues(result.String())
+		m.checkpointStoreDuration.WithLabelValues(result.String())
+		m.checkpointLoads.WithLabelValues(result.String())
 	}
 	for _, result := range []Result{ResultSuccess, ResultError, ResultUnknown} {
 		for _, alloc := range []CPUAllocation{CPUAllocationShared, CPUAllocationExclusive} {
@@ -372,6 +435,30 @@ func (m *Metrics) RecordNRIRemoveContainer(err error, claimCount int, elapsed ti
 	m.nriRemoveContainerDuration.WithLabelValues(res.String(), alloc.String()).Observe(elapsed.Seconds())
 }
 
+// RecordCheckpointWrite records one allocation state checkpoint write.
+func (m *Metrics) RecordCheckpointWrite(err error, elapsed time.Duration) {
+	m.checkpointWriteDuration.WithLabelValues(determineResult(err).String()).Observe(elapsed.Seconds())
+}
+
+// RecordCheckpointSerialize records the serialization part of one checkpoint write.
+func (m *Metrics) RecordCheckpointSerialize(err error, elapsed time.Duration) {
+	m.checkpointSerializeDuration.WithLabelValues(determineResult(err).String()).Observe(elapsed.Seconds())
+}
+
+// RecordCheckpointStore records one allocation state store operation.
+func (m *Metrics) RecordCheckpointStore(err error, elapsed time.Duration) {
+	m.checkpointStoreDuration.WithLabelValues(determineResult(err).String()).Observe(elapsed.Seconds())
+}
+
+// RecordCheckpointLoad records one allocation state checkpoint load attempt.
+// The outcome is a counter and the duration is the last observed load: the
+// driver loads at most once per process, so a histogram would carry a single
+// sample and reset on restart.
+func (m *Metrics) RecordCheckpointLoad(err error, elapsed time.Duration) {
+	m.checkpointLoads.WithLabelValues(determineResult(err).String()).Inc()
+	m.checkpointLoadDuration.Set(elapsed.Seconds())
+}
+
 func determineResult(err error) Result {
 	if err != nil {
 		return ResultError
@@ -404,3 +491,7 @@ func (noopRecorder) RecordNRISynchronize(error, time.Duration)          {}
 func (noopRecorder) RecordNRICreateContainer(error, int, time.Duration) {}
 func (noopRecorder) RecordNRIStopContainer(error, int, time.Duration)   {}
 func (noopRecorder) RecordNRIRemoveContainer(error, int, time.Duration) {}
+func (noopRecorder) RecordCheckpointWrite(error, time.Duration)         {}
+func (noopRecorder) RecordCheckpointSerialize(error, time.Duration)     {}
+func (noopRecorder) RecordCheckpointStore(error, time.Duration)         {}
+func (noopRecorder) RecordCheckpointLoad(error, time.Duration)          {}
