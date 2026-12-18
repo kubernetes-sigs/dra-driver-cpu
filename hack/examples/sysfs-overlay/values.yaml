@@ -1,7 +1,6 @@
-args:
-  exposePCIeRoots: true
-
 driverConfig:
+  featureGates:
+    DRAListTypeAttributes: true
   sysfsOverlay: /etc/dra-driver-cpu/sysfs-overlay.yaml
 
 extraVolumeMounts:

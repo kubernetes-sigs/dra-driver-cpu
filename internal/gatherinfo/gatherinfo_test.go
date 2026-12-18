@@ -19,6 +19,7 @@ package gatherinfo_test
 import (
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -197,41 +198,54 @@ func TestRunFailsWhenDriverProcessIsMissing(t *testing.T) {
 	}
 }
 
-// TestRunReadsConfigFile: config-file values and CLI flags appear in the report when --config is used.
+// TestRunReadsConfigFile: config-file values, feature gates, and CLI flags appear in the report when --config is used.
 func TestRunReadsConfigFile(t *testing.T) {
-	driverRoot := t.TempDir()
 	configPath := "/etc/dra-driver-cpu/driver-config.yaml"
-	writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(configPath, "/")), []byte("reservedCPUs: \"2-3\"\ncheckpointDir: /custom/checkpoints\n"))
+	baseConfig := "reservedCPUs: \"2-3\"\ncheckpointDir: /custom/checkpoints\n"
 
 	cases := []struct {
-		name                string
-		args                []string
-		wantExposePCIeRoots bool
-		wantKubeletRootDir  string
+		name                       string
+		extraConfig                string
+		args                       []string
+		wantExposePCIeRoots        bool
+		wantNodeAllocatableMapping bool
+		wantFeatureGates           map[string]bool
+		wantKubeletRootDir         string
 	}{
 		{
 			name: "equals config flag",
 			args: []string{"--config=" + configPath},
 		},
 		{
-			name:                "valueless bool flag before config flag",
-			args:                []string{"--expose-pcie-roots", "--config", configPath},
-			wantExposePCIeRoots: true,
+			name:               "unknown and spaced flags",
+			args:               []string{"--v", "4", "--kubelet-root-dir", "/var/lib/custom-kubelet", "--config", configPath},
+			wantKubeletRootDir: "/var/lib/custom-kubelet",
 		},
 		{
-			name:                "valueless bool flag with unknown and spaced flags",
-			args:                []string{"--expose-pcie-roots", "--v", "4", "--kubelet-root-dir", "/var/lib/custom-kubelet", "--config", configPath},
-			wantExposePCIeRoots: true,
-			wantKubeletRootDir:  "/var/lib/custom-kubelet",
+			name:                       "DRANodeAllocatableResources enabled",
+			extraConfig:                "featureGates:\n  DRANodeAllocatableResources: true\n",
+			args:                       []string{"--config=" + configPath},
+			wantNodeAllocatableMapping: true,
+			wantFeatureGates: map[string]bool{
+				driverconfigv1alpha1.DRANodeAllocatableResources: true,
+			},
 		},
 		{
-			name: "explicit bool false overrides valueless flag",
-			args: []string{"--expose-pcie-roots", "--expose-pcie-roots=false", "--config", configPath},
+			name:                "DRAListTypeAttributes enabled",
+			extraConfig:         "featureGates:\n  DRAListTypeAttributes: true\n",
+			args:                []string{"--config=" + configPath},
+			wantExposePCIeRoots: true,
+			wantFeatureGates: map[string]bool{
+				driverconfigv1alpha1.DRAListTypeAttributes: true,
+			},
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			driverRoot := t.TempDir()
+			writeTestFile(t, filepath.Join(driverRoot, strings.TrimPrefix(configPath, "/")), []byte(baseConfig+tc.extraConfig))
+
 			cmdline := "/dracpu\x00" + strings.Join(tc.args, "\x00") + "\x00"
 			hostRoot := setupFakeHost(t, []byte(cmdline))
 			if err := os.Symlink(driverRoot, filepath.Join(hostRoot, "proc", "42", "root")); err != nil {
@@ -254,6 +268,12 @@ func TestRunReadsConfigFile(t *testing.T) {
 			}
 			if report.DriverConfig.ExposePCIeRoots != tc.wantExposePCIeRoots {
 				t.Errorf("exposePCIeRoots = %v, want %v", report.DriverConfig.ExposePCIeRoots, tc.wantExposePCIeRoots)
+			}
+			if report.DriverConfig.PublishNodeAllocatableResourceMapping != tc.wantNodeAllocatableMapping {
+				t.Errorf("publishNodeAllocatableResourceMapping = %v, want %v", report.DriverConfig.PublishNodeAllocatableResourceMapping, tc.wantNodeAllocatableMapping)
+			}
+			if !maps.Equal(report.DriverConfig.FeatureGates, tc.wantFeatureGates) {
+				t.Errorf("featureGates = %v, want %v", report.DriverConfig.FeatureGates, tc.wantFeatureGates)
 			}
 			if tc.wantKubeletRootDir != "" && report.DriverConfig.KubeletRootDir != tc.wantKubeletRootDir {
 				t.Errorf("kubeletRootDir = %q, want %q", report.DriverConfig.KubeletRootDir, tc.wantKubeletRootDir)

@@ -79,7 +79,7 @@ which defaults to the chart's application version.
 
 #### driverConfig sub-fields
 
-The config file is a flat YAML map - there are no nested groups. All fields are optional
+Top-level settings are flat, except the `featureGates` map. All fields are optional
 except where noted. Unknown fields are rejected at startup to catch typos early.
 
 These fields only affect the driver's own behavior (CPU allocation, hostname, sysfs path,
@@ -142,7 +142,7 @@ on - is configured through other Helm values, not through this file.
 - Changing `sharedOnlyCPUs` is recommended on a drained node. The driver refuses to start
   when a claim it restores holds a CPU that became shared-only.
 - The driver does not check `Node.Status.Allocatable`. With
-  `publishNodeAllocatableResourceMapping: true`, the scheduler counts claimed CPUs against
+  `featureGates.DRANodeAllocatableResources: true`, the scheduler counts claimed CPUs against
   node allocatable `cpu`; without it, size claims so that claimed CPUs plus the requests of
   the other containers fit the node.
 
@@ -162,17 +162,22 @@ on - is configured through other Helm values, not through this file.
   [sysfs overlay example](../../hack/examples/sysfs-overlay/README.md) for the file format
   and mounts.
 
-`publishNodeAllocatableResourceMapping` (bool, default: `false`)
+`featureGates` (map)
 
-- Publish `nodeAllocatableResources` mappings in ResourceSlice devices, so the scheduler
-  and kubelet account claimed CPUs as node allocatable `cpu`.
-- Requires the `DRANodeAllocatableResources` feature gate (alpha, 1.37+). See
-  [Workload Configuration Requirements](workload-requirements.md).
-- Also allows multiple containers in the same pod to share a CPU `ResourceClaim` or request
-  (cross-pod sharing remains rejected). If you later disable this option (`true` to `false`),
-  containers already bound to a shared claim keep running and can restart, while new containers
-  trying to join an already-bound request are rejected. See
-  [Sharing resource claims](feature-support.md#sharing-resource-claims).
+Enables optional driver features (`true` or `false`). Each gate requires the matching Kubernetes
+feature gate in the cluster. The driver cannot detect cluster gates, so both the cluster gate and
+the driver gate must be enabled. All gates default to `false`.
+
+Supported options are:
+
+1. `DRAListTypeAttributes` (default: `false`): exposes `resource.kubernetes.io/pcieRoot` on CPU
+   devices (KEP-5491; requires Kubernetes 1.36+ with the gate enabled on `kube-apiserver` and
+   `kube-scheduler`). See [Exposing PCIe roots](feature-support.md#exposing-pcie-roots).
+1. `DRANodeAllocatableResources` (default: `false`): publishes `nodeAllocatableResources` on CPU
+   devices so the scheduler and kubelet count claimed CPUs against node allocatable `cpu`, and
+   allows containers in the same pod to share a CPU `ResourceClaim` or request (KEP-5517). See
+   [Workload Configuration Requirements](workload-requirements.md) and
+   [Sharing resource claims](feature-support.md#sharing-resource-claims).
 
 `forceImmediateSharedCPUReclaim` (string, default: `auto`)
 
@@ -234,10 +239,10 @@ driverConfig:
 See the [backward compatibility policy](upgrade.md#backward-compatibility-policy)
 for the project-wide promise.
 
-The schema is versioned via the optional `apiVersion` field (currently `v1alpha1`). The layout
-is intentionally flat for now. If a nested hierarchy is introduced in the future, the
-`apiVersion` field will be bumped so that older config files continue to be accepted or produce
-an error.
+The schema is versioned via the optional `apiVersion` field (currently `v1alpha1`). Top-level
+settings are flat except the `featureGates` map; if the other settings move into nested groups in
+the future, the `apiVersion` field will be bumped so that older config files continue to be
+accepted or produce an error.
 
 ### Helm: deprecated args values vs driverConfig
 
@@ -248,6 +253,9 @@ hand exposes individual fields as explicit Helm values.
 - `args.cpuDeviceMode`, `args.groupBy`, and `args.reservedCPUs` are deprecated: instead of
   being emitted as CLI flags, they are now folded into the generated `driverConfig` ConfigMap.
 - `args.hostnameOverride` and `driverConfig.hostnameOverride` are refused.
+- `args.exposePCIeRoots: true` is refused; remove it and set
+  `driverConfig.featureGates.DRAListTypeAttributes: true` instead (`args.exposePCIeRoots: false`
+  stays accepted for `helm upgrade --reuse-values`).
 - Both reach the same driver settings; `args.*` takes priority when both are set for the same
   field.
 - The intent is to eventually deprecate `args.*` entirely in favour of `driverConfig` as the
@@ -274,9 +282,10 @@ never chart values, so they are rejected rather than ignored.
 **NOTE:** Command-line flags are kept mainly for backward compatibility. Prefer the
 [configuration file](#configuration-file) above for new deployments.
 
-`--cpu-device-mode`, `--group-by`, `--reserved-cpus`, `--hostname-override` and
-`--sysfs-overlay` were removed in v0.4.0
-([issue #281](https://github.com/kubernetes-sigs/dra-driver-cpu/issues/281)); the driver
+`--cpu-device-mode`, `--group-by`, `--reserved-cpus`, `--hostname-override`, `--sysfs-overlay`,
+and `--expose-pcie-roots` were removed in v0.4.0
+([issue #281](https://github.com/kubernetes-sigs/dra-driver-cpu/issues/281),
+[issue #302](https://github.com/kubernetes-sigs/dra-driver-cpu/issues/302)); the driver
 now rejects them as unknown flags. Set the config file equivalents instead:
 
 - `--cpu-device-mode` → `cpuDeviceMode`
@@ -284,24 +293,17 @@ now rejects them as unknown flags. Set the config file equivalents instead:
 - `--reserved-cpus` → `reservedCPUs`
 - `--hostname-override` → `NODE_NAME` (set by the Helm chart)
 - `--sysfs-overlay` → `sysfsOverlay`
+- `--expose-pcie-roots` → `featureGates.DRAListTypeAttributes`
 
 The remaining flags are still supported:
 
 - `--config`: path to the config file described above.
 - `--kubeconfig`: path to a kubeconfig file, for out-of-cluster use. Also settable via the `kubeconfig` config field.
 - `--bind-address`: address the metrics server listens on.
-- `--expose-pcie-roots`: adds the `resource.kubernetes.io/pcieRoot` standard value to CPU
-  devices, reporting the PCIe roots close to each device. Since it always reports values
-  as a list, this option requires the cluster feature gate `DRAListTypeAttributes` (see
-  KEP 5491) to be enabled. The driver cannot introspect the cluster feature gate, so
-  enable the feature gate first and this option second. Unlike the flags above, it is not
-  deprecated and has no config file equivalent — it is intentionally excluded from the
-  config file (see [driverConfig sub-fields](#driverconfig-sub-fields) above) and stays a
-  standalone flag (or Helm `args.exposePCIeRoots`).
 - `--kubelet-root-dir`: the kubelet's own root directory (default `/var/lib/kubelet`).
   Running the binary directly, or writing the manifests by hand, the flag is the way to set
   the root, together with matching `<root>/plugins` and `<root>/plugins_registry` mounts.
-  Like `--expose-pcie-roots`, it is not deprecated and has no config file equivalent: the
+  It is not deprecated and has no config file equivalent: the
   chart owns this value, not `driverConfig`.
 
 ## Kubelet configuration prerequisites

@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	strictjson "sigs.k8s.io/json"
@@ -36,6 +38,9 @@ func Decode(data []byte) (*Config, error) {
 	var wire struct {
 		Config
 		APIVersion json.RawMessage `json:"apiVersion"`
+		// Shadow Config.FeatureGates with *bool values so YAML/JSON null entries
+		// are caught instead of silently decoding to false.
+		FeatureGates map[string]*bool `json:"featureGates"`
 	}
 	strictErrors, err := strictjson.UnmarshalStrict(jsonData, &wire)
 	if err != nil {
@@ -53,6 +58,24 @@ func Decode(data []byte) (*Config, error) {
 		if version != APIVersion {
 			return nil, fmt.Errorf("unsupported apiVersion %s: use %q with this decoder", wire.APIVersion, APIVersion)
 		}
+	}
+	// Reject null gate values instead of decoding them as false, matching the
+	// JSON schema while keeping top-level null omitted and Config.FeatureGates plain.
+	if wire.FeatureGates != nil {
+		var errs []error
+		gates := make(map[string]bool, len(wire.FeatureGates))
+		for _, feature := range slices.Sorted(maps.Keys(wire.FeatureGates)) {
+			val := wire.FeatureGates[feature]
+			if val == nil {
+				errs = append(errs, fmt.Errorf("featureGates.%s must be a boolean (true or false), not null", feature))
+				continue
+			}
+			gates[feature] = *val
+		}
+		if len(errs) > 0 {
+			return nil, errors.Join(errs...)
+		}
+		wire.Config.FeatureGates = gates
 	}
 	return &wire.Config, nil
 }
@@ -80,7 +103,8 @@ func handleStrictErrors(strictErrors []error) error {
 }
 
 var excludedFields = map[string]string{
-	"bindAddress":     "use helm chart's healthzPort instead",
-	"exposePCIeRoots": "use args.exposePCIeRoots instead",
-	"kubeletRootDir":  "use the chart's top-level kubeletRootDir value, or --kubelet-root-dir when running the binary directly",
+	"bindAddress":                           "use helm chart's healthzPort instead",
+	"exposePCIeRoots":                       "use featureGates.DRAListTypeAttributes instead",
+	"kubeletRootDir":                        "use the chart's top-level kubeletRootDir value, or --kubelet-root-dir when running the binary directly",
+	"publishNodeAllocatableResourceMapping": "use featureGates.DRANodeAllocatableResources instead",
 }

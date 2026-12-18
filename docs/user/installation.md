@@ -18,8 +18,8 @@ Kubernetes requirements:
 Recommended Kubernetes setup
 
 - prefer uniform environments with no version skew between the control plane and the kubelet
-- cluster (Kubernetes') feature gate enablement state for non-GA features should be reflected in
-  the driver configuration. The driver cannot autodetect these, so this is a cluster admin responsibility.
+- the driver cannot detect Kubernetes feature gates. Use `driverConfig.featureGates` to opt into
+  the matching driver features below.
 
 Other requirements:
 
@@ -29,9 +29,10 @@ Other requirements:
 | Container runtime     | containerd **2.0** or CRI-O **1.30** (NRI and CDI enabled by default)                                                     |
 | Kubelet configuration | CPUManager disabled: `cpuManagerPolicy: none` — see [Configuration](configuration.md#kubelet-configuration-prerequisites) |
 
-Optional features need additional cluster feature gates.
-All the driver options which depends on the availability of a Kubernetes feature controlled by a Feature Gate require a double opt-in mechanism.
-First, the driver must be made aware of Kubernetes feature gate status (see above). Then, driver features can be enabled or disabled.
+Optional features tied to a Kubernetes feature gate are opt-in. Enable both the Kubernetes feature
+gate in the cluster and the matching entry under `driverConfig.featureGates`. A driver gate left
+`false` keeps the feature off, even when the cluster gate is on. See
+[Configuration](configuration.md#driverconfig-sub-fields).
 
 | Feature                           | Kubernetes feature gate       |
 | --------------------------------- | ----------------------------- |

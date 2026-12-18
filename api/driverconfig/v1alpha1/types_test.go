@@ -77,3 +77,21 @@ func TestSharedCPUReclaimPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestConfigDump_FeatureGates(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		gates map[string]bool
+		want  any
+	}{
+		{name: "nil"},
+		{name: "DRAListTypeAttributes enabled", gates: map[string]bool{DRAListTypeAttributes: true}, want: map[string]any{DRAListTypeAttributes: true}},
+		{name: "DRANodeAllocatableResources enabled", gates: map[string]bool{DRANodeAllocatableResources: true}, want: map[string]any{DRANodeAllocatableResources: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var dump map[string]any
+			require.NoError(t, yaml.UnmarshalStrict([]byte(Config{FeatureGates: tc.gates}.Dump()), &dump))
+			require.Equal(t, tc.want, dump["featureGates"])
+		})
+	}
+}

@@ -82,8 +82,9 @@ help your decision making process:
 
 - does the behavior need to be configured at all? Can we just change the defaults?
 - is the option more like a feature flag or feature gate or something users may genuinely
-  decide to flip depending on their setup?
-  should you need a feature flag/gate, please get in touch to discuss the best approach.
+  decide to flip depending on their setup? Capabilities gated by a Kubernetes cluster feature
+  gate belong in `api/driverconfig/<version>` and `driverConfig.featureGates`. Keep a gate's default
+  `false` until the minimum supported Kubernetes version enables it by default.
 - some tunables are needed because of the nature of the driver, which wants to run
   as containerized process as main delivery vehicle. If your option fits in this category,
   you may need no driver option at all, but a new helm chart value or a manifest change.
@@ -182,6 +183,10 @@ fields where presence affects semantics. Versionless files always mean legacy
 `v1alpha1`, never the latest schema. New formats require an explicit `apiVersion`.
 Note the assumption about missing schemas is only limited to `v1alpha1` and will
 be dropped once `v1alpha1` support is phased out.
+
+For `featureGates`, unknown or miscased gate names and `null` gate values are rejected. A top-level
+`featureGates: null` is treated as omitted in config files (rejected by the Helm schema), and
+entries merge per key across overlays.
 
 ### Version skew
 
