@@ -27,19 +27,22 @@ GOLANGCI_LINT_VERSION ?= 2.16.0
 HELM_DOCS_VERSION ?= 1.14.2
 HELM_SCHEMA_VERSION ?= 2.3.1
 # Must be 1.37+: the kind cluster configs enable the DRANodeAllocatableResources
-# feature gate, which older releases do not recognize. The latest stable 1.37
+# feature gate, which older releases do not recognize. The latest stable 1.38
 # release is published in the official version marker:
-# https://dl.k8s.io/release/stable-1.37.txt
-KIND_K8S_VERSION ?= v1.37.0
+# https://dl.k8s.io/release/stable-1.38.txt
+KIND_K8S_VERSION ?= v1.38.0
 # Container runtime of the CI kind nodes: containerd (default) or crio.
 KIND_NODE_RUNTIME ?= containerd
 # CRI-O node image: the official kind node image, pinned by digest, with CRI-O
-# layered on top by hack/ci/crio/build-node.sh. Bump KIND_K8S_VERSION, the
-# base image digest, and CRIO_PACKAGE_VERSION together.
-CRIO_BASE_NODE_IMAGE ?= kindest/node:$(KIND_K8S_VERSION)@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
-CRIO_MINOR ?= $(basename $(KIND_K8S_VERSION))
+# layered on top by hack/ci/crio/build-node.sh.
+# TODO: Drop CRIO_K8S_VERSION and switch back to KIND_K8S_VERSION (with updated
+# base image digest and CRIO_PACKAGE_VERSION) once kindest/node:v1.38.0 and
+# CRI-O 1.38 packages are published.
+CRIO_K8S_VERSION ?= v1.37.0
+CRIO_BASE_NODE_IMAGE ?= kindest/node:$(CRIO_K8S_VERSION)@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+CRIO_MINOR ?= $(basename $(CRIO_K8S_VERSION))
 CRIO_PACKAGE_VERSION ?= 1.37.2-1.1
-CRIO_NODE_IMAGE ?= dra-ci/crio-node:$(KIND_K8S_VERSION)-crio-$(CRIO_PACKAGE_VERSION)
+CRIO_NODE_IMAGE ?= dra-ci/crio-node:$(CRIO_K8S_VERSION)-crio-$(CRIO_PACKAGE_VERSION)
 GOPLS_VERSION ?= v0.22.0
 # paths
 YQ = $(OUT_DIR)/yq
