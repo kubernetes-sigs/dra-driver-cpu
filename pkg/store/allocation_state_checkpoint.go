@@ -25,6 +25,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-logr/logr"
+	"github.com/google/uuid"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -34,6 +35,7 @@ import (
 const allocationStateCheckpointVersion = 1
 
 var (
+	ErrInvalidCheckpoint    = errors.New("invalid allocation state checkpoint")
 	ErrNilCheckpointManager = errors.New("checkpoint manager is nil")
 	ErrBootIDUnavailable    = errors.New("kernel boot ID unavailable; ensure the host procfs boot_id is readable")
 	ErrTopologyChanged      = errors.New("current machine topology differs from checkpointed machine topology")
@@ -291,13 +293,22 @@ func (cp *AllocationStateCheckpoint) MarshalCheckpoint() ([]byte, error) {
 	return data, nil
 }
 
-// UnmarshalCheckpoint deserializes and checks the checkpoint data version.
+// UnmarshalCheckpoint deserializes and validates the checkpoint structure and metadata.
 func (cp *AllocationStateCheckpoint) UnmarshalCheckpoint(blob []byte) error {
-	if err := cbor.Unmarshal(blob, cp); err != nil {
+	// Missing fields must not inherit values from an earlier checkpoint.
+	var decoded AllocationStateCheckpoint
+	if err := cbor.Unmarshal(blob, &decoded); err != nil {
 		return fmt.Errorf("failed to deserialize allocation state checkpoint: %w", err)
 	}
-	if cp.Meta.Version != allocationStateCheckpointVersion {
-		return fmt.Errorf("unsupported allocation state checkpoint version %d", cp.Meta.Version)
+	if decoded.Meta.Version != allocationStateCheckpointVersion {
+		return fmt.Errorf("unsupported allocation state checkpoint version %d", decoded.Meta.Version)
 	}
+	if decoded.Payload.ClaimInfo == nil {
+		return fmt.Errorf("checkpoint payload.claimInfo is missing or null; restore a valid driver checkpoint before restarting: %w", ErrInvalidCheckpoint)
+	}
+	if err := uuid.Validate(decoded.Meta.BootID); err != nil {
+		return fmt.Errorf("%w: meta.bootID %q must be a valid UUID; restore a valid driver checkpoint before restarting: %w", ErrInvalidCheckpoint, decoded.Meta.BootID, err)
+	}
+	*cp = decoded
 	return nil
 }

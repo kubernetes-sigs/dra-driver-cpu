@@ -1641,6 +1641,102 @@ func TestAllocationStateLoadStateDirectCBOR(t *testing.T) {
 	require.Equal(t, before, after)
 }
 
+func TestAllocationStateCheckpointRejectsIncompleteData(t *testing.T) {
+	const bootID = "6eed95c9-b072-49b0-abfe-411c46aa3f1a" // generated locally, no special meaning
+	meta := map[string]any{
+		"version": 1,
+		"bootID":  bootID,
+	}
+	payload := map[string]any{
+		"claimInfo": map[string]any{},
+	}
+	valid, err := cbor.Marshal(map[string]any{"meta": meta, "payload": payload})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name string
+		data map[string]any
+	}{
+		{
+			name: "missing payload",
+			data: map[string]any{
+				"meta": meta,
+			},
+		},
+		{
+			name: "null payload", data: map[string]any{
+				"meta":    meta,
+				"payload": nil,
+			},
+		},
+		{
+			name: "missing claim map",
+			data: map[string]any{
+				"meta":    meta,
+				"payload": map[string]any{},
+			},
+		},
+		{
+			name: "null claim map",
+			data: map[string]any{
+				"meta": meta,
+				"payload": map[string]any{
+					"claimInfo": nil,
+				},
+			},
+		},
+		{
+			name: "missing boot ID",
+			data: map[string]any{
+				"meta": map[string]any{
+					"version": 1,
+				},
+				"payload": payload,
+			},
+		},
+		{
+			name: "null boot ID",
+			data: map[string]any{
+				"meta": map[string]any{
+					"version": 1,
+					"bootID":  nil,
+				},
+				"payload": payload,
+			},
+		},
+		{
+			name: "empty boot ID",
+			data: map[string]any{
+				"meta": map[string]any{
+					"version": 1,
+					"bootID":  "",
+				},
+				"payload": payload,
+			},
+		},
+		{
+			name: "malformed boot ID",
+			data: map[string]any{
+				"meta": map[string]any{
+					"version": 1,
+					"bootID":  "not-a-uuid",
+				},
+				"payload": payload,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var cp AllocationStateCheckpoint
+			require.NoError(t, cp.UnmarshalCheckpoint(valid))
+			before := cp
+			blob, err := cbor.Marshal(tc.data)
+			require.NoError(t, err)
+			require.ErrorIs(t, cp.UnmarshalCheckpoint(blob), ErrInvalidCheckpoint)
+			require.Equal(t, before, cp)
+		})
+	}
+}
+
 func TestAllocationStateCheckpointSavesDirectCBOR(t *testing.T) {
 	logger := testr.New(t)
 	topology := newLoadStateTestTopology()
