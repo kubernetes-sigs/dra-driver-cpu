@@ -414,11 +414,7 @@ func createTesterPod(ctx context.Context, fxt *fixture.Fixture, image, nodeName 
 func expectAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod, want cpuset.CPUSet) {
 	ginkgo.GinkgoHelper()
 
-	gomega.Eventually(func(g gomega.Gomega) {
-		got, err := readTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-		g.Expect(got.CPUAssigned).To(gomega.Equal(want))
-	}).WithTimeout(rebootPollTimeout).WithPolling(rebootPollInterval).Should(gomega.Succeed(), "tester pod %s did not report CPUs %s", e2epod.Identify(pod), want.String())
+	gomega.Eventually(currentCPUSetOf(ctx, fxt.K8SClientset, pod)).WithTimeout(rebootPollTimeout).WithPolling(rebootPollInterval).Should(cpusetmatchers.Equal(want), "tester pod %s did not report CPUs %s", e2epod.Identify(pod), want.String())
 }
 
 // expectAssignedCPUCount waits until the tester pod reports the expected number
@@ -427,11 +423,7 @@ func expectAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod, 
 func expectAssignedCPUCount(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod, want int) {
 	ginkgo.GinkgoHelper()
 
-	gomega.Eventually(func(g gomega.Gomega) {
-		got, err := readTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
-		g.Expect(err).ToNot(gomega.HaveOccurred())
-		g.Expect(got.CPUAssigned.Size()).To(gomega.Equal(want), "tester pod %s reported CPUs %s", e2epod.Identify(pod), got.CPUAssigned.String())
-	}).WithTimeout(rebootPollTimeout).WithPolling(rebootPollInterval).Should(gomega.Succeed(), "tester pod %s did not report %d CPUs", e2epod.Identify(pod), want)
+	gomega.Eventually(currentCPUSetOf(ctx, fxt.K8SClientset, pod)).WithTimeout(rebootPollTimeout).WithPolling(rebootPollInterval).Should(cpusetmatchers.HaveSize(want), "tester pod %s did not report %d CPUs", e2epod.Identify(pod), want)
 }
 
 // waitAssignedCPUs waits until the tester pod reports a non-empty CPU set and
@@ -441,10 +433,10 @@ func waitAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod) cp
 
 	var cpus cpuset.CPUSet
 	gomega.Eventually(func(g gomega.Gomega) {
-		got, err := readTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
+		got, err := readCurrentCPUSet(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
 		g.Expect(err).ToNot(gomega.HaveOccurred())
-		g.Expect(got.CPUAssigned.Size()).To(gomega.BeNumerically(">", 0), "tester pod %s reported no CPUs", e2epod.Identify(pod))
-		cpus = got.CPUAssigned
+		g.Expect(got).ToNot(cpusetmatchers.HaveSize(0), "tester pod %s reported no CPUs", e2epod.Identify(pod))
+		cpus = got
 	}).WithTimeout(rebootPollTimeout).WithPolling(rebootPollInterval).Should(gomega.Succeed())
 	return cpus
 }

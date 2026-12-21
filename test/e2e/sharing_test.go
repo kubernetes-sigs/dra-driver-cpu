@@ -246,7 +246,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			gomega.Expect(alloc1.CPUAssigned).To(cpusetmatchers.Equal(alloc0.CPUAssigned), "containers sharing a claim must receive the same CPUs")
 
 			expectedShared := expectedSharedPool(sharedOnlyCPUs, availableCPUs, alloc0.CPUAssigned)
-			gomega.Eventually(observeAssignedCPUs(ctx, fxt, sharedPod)).WithTimeout(1*time.Minute).WithPolling(5*time.Second).
+			gomega.Eventually(currentCPUSetOf(ctx, fxt.K8SClientset, sharedPod)).WithTimeout(1*time.Minute).WithPolling(5*time.Second).
 				Should(cpusetmatchers.Equal(expectedShared), "shared pod %s does not exclude the shared claim CPU", e2epod.Identify(sharedPod))
 		})
 	})

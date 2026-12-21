@@ -102,14 +102,14 @@ They are essentially shared test code, not building blocks.
 
   ```go
   gomega.Eventually(func(g gomega.Gomega) {
-      alloc, err := readTesterCPUAllocation(ctx, cs, pod, containerName)
+      got, err := readCurrentCPUSet(ctx, cs, pod, containerName)
       g.Expect(err).ToNot(gomega.HaveOccurred())
-      g.Expect(alloc.CPUAssigned).To(cpusetmatchers.Equal(want))
+      g.Expect(got).To(cpusetmatchers.Equal(want))
   }).WithTimeout(timeout).WithPolling(interval).Should(gomega.Succeed(),
       "tester pod %s did not report CPUs %s", e2epod.Identify(pod), want.String())
   ```
 
-  A transient read failure then fails only that attempt, not the spec. Fail-fast helpers like `getTesterCPUAllocation` belong outside polling blocks; use their error-returning counterparts, like `readTesterCPUAllocation`, inside them.
+  A transient read failure then fails only that attempt, not the spec. Fail-fast helpers like `getTesterCPUAllocation` belong outside polling blocks; use their error-returning counterparts, like `readTesterCPUAllocation` and `readCurrentCPUSet`, inside them. `currentCPUSetOf` wraps the latter for the pod's first container and can be passed directly to `Eventually` and `Consistently`.
 - Use the suite timeout and polling constants. Pick a different value only when the scenario needs it, such as a longer window for a node reboot.
 
 #### assert with matchers and clear messages

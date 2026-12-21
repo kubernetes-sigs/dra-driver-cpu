@@ -246,12 +246,24 @@ func readTesterCPUAllocation(ctx context.Context, cs kubernetes.Interface, pod *
 	return ret, nil
 }
 
-func observeAssignedCPUs(ctx context.Context, fxt *fixture.Fixture, pod *v1.Pod) func() cpuset.CPUSet {
-	return func() cpuset.CPUSet {
-		ginkgo.GinkgoHelper()
-		alloc := getTesterCPUAllocation(ctx, fxt.K8SClientset, pod, pod.Spec.Containers[0].Name)
-		fxt.Log.Info("checking shared allocation", "pod", e2epod.Identify(pod), "cpuAllocated", alloc.CPUAssigned.String(), "cpuAffinity", alloc.CPUAffinity.String())
-		return alloc.CPUAssigned
+// readCurrentCPUSet returns the CPU set the named tester container currently
+// reports as assigned. It is the read side of CPU set assertions: a polling
+// block reads the current state and applies a matcher to it.
+func readCurrentCPUSet(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod, containerName string) (cpuset.CPUSet, error) {
+	alloc, err := readTesterCPUAllocation(ctx, cs, pod, containerName)
+	if err != nil {
+		return cpuset.New(), err
+	}
+	return alloc.CPUAssigned, nil
+}
+
+// currentCPUSetOf returns a function that reads the CPU set currently assigned
+// to the pod's first container. The function returns errors instead of failing
+// the spec, so it can be passed directly to Eventually and Consistently, which
+// retry the read; the caller applies the matcher.
+func currentCPUSetOf(ctx context.Context, cs kubernetes.Interface, pod *v1.Pod) func() (cpuset.CPUSet, error) {
+	return func() (cpuset.CPUSet, error) {
+		return readCurrentCPUSet(ctx, cs, pod, pod.Spec.Containers[0].Name)
 	}
 }
 
