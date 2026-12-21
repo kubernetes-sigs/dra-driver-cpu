@@ -216,14 +216,16 @@ func Identify(pod *v1.Pod) string {
 	return pod.Namespace + "/" + pod.Name + "@" + pod.Spec.NodeName
 }
 
+// DRACPUDriverDaemonSetName is the name of the driver DaemonSet the test
+// helpers look up in the configured namespace.
+const DRACPUDriverDaemonSetName = "dracpu"
+
 func GetDRACPUPod(ctx context.Context, cs kubernetes.Interface, nodeName, dracpuNamespace string) (*v1.Pod, error) {
 	if dracpuNamespace == "" {
 		dracpuNamespace = "kube-system"
 	}
-	// TODO: dracpuName should be a common constant or introspected
-	const dracpuName = "dracpu"
 
-	daemonSet, err := cs.AppsV1().DaemonSets(dracpuNamespace).Get(ctx, dracpuName, metav1.GetOptions{})
+	daemonSet, err := cs.AppsV1().DaemonSets(dracpuNamespace).Get(ctx, DRACPUDriverDaemonSetName, metav1.GetOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("cannot get dracpu daemonset: %w", err)
 	}

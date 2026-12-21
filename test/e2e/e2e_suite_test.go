@@ -62,7 +62,7 @@ const (
 	argAllocator              = "--allocator="
 	defaultDaemonSetNamespace = "kube-system"
 	daemonSetLabel            = "app=dracpu"
-	driverDaemonSetName       = "dracpu"
+	driverDaemonSetName       = e2epod.DRACPUDriverDaemonSetName
 	suitePollInterval         = 2 * time.Second
 	suitePollTimeout          = 2 * time.Minute
 )
@@ -166,7 +166,7 @@ func expectExtraNodeAllocatableCPUs(ctx context.Context, cs kubernetes.Interface
 // configuration via getDriverConfigValues, preserving omitted fields.
 func getDriverConfig(ctx context.Context, cs kubernetes.Interface) driverconfigv1alpha1.Config {
 	ginkgo.GinkgoHelper()
-	daemonSet, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, "dracpu", metav1.GetOptions{})
+	daemonSet, err := cs.AppsV1().DaemonSets(daemonSetNamespace).Get(ctx, driverDaemonSetName, metav1.GetOptions{})
 	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot get dracpu daemonset")
 	values, err := getDriverConfigValues(ctx, cs, daemonSetNamespace, daemonSet)
 	gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read dracpu driver config values")
@@ -359,6 +359,38 @@ func waitForDriverPodReadyOnNode(ctx context.Context, cs kubernetes.Interface, n
 		}
 		g.Expect(ready).To(gomega.BeTrue(), "driver pod on node %q is not ready", nodeName)
 	}).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(), "timed out waiting for pod to become ready")
+}
+
+// discoverNodeCPUInfo runs the discovery image on the node and returns the CPU
+// information it reports.
+func discoverNodeCPUInfo(ctx context.Context, fxt *fixture.Fixture, nodeName, image string) (discovery.DRACPUInfo, error) {
+	infoPod := discovery.MakePod(fxt.Namespace.Name, image)
+	infoPod = e2epod.PinToNode(infoPod, nodeName)
+	infoPod, err := e2epod.RunToCompletion(ctx, fxt.K8SClientset, infoPod)
+	if err != nil {
+		return discovery.DRACPUInfo{}, fmt.Errorf("create discovery pod: %w", err)
+	}
+
+	data, err := e2epod.GetLogs(ctx, fxt.K8SClientset, infoPod)
+	if err != nil {
+		return discovery.DRACPUInfo{}, fmt.Errorf("get discovery pod logs: %w", err)
+	}
+
+	var cpuInfo discovery.DRACPUInfo
+	if err := unmarshalLatestReport(data, &cpuInfo); err != nil {
+		return discovery.DRACPUInfo{}, fmt.Errorf("read discovered CPU information: %w", err)
+	}
+	return cpuInfo, nil
+}
+
+// discoverAvailableCPUs returns the CPUs the driver can allocate on the node,
+// excluding the reserved CPUs.
+func discoverAvailableCPUs(ctx context.Context, fxt *fixture.Fixture, nodeName, image string, reservedCPUs cpuset.CPUSet) (cpuset.CPUSet, error) {
+	cpuInfo, err := discoverNodeCPUInfo(ctx, fxt, nodeName, image)
+	if err != nil {
+		return cpuset.New(), err
+	}
+	return makeCPUSetFromDiscoveredCPUInfo(cpuInfo).Difference(reservedCPUs), nil
 }
 
 // claimContainerResources returns the standard resources for a container using a CPU claim

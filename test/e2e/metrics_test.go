@@ -18,7 +18,6 @@ package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"iter"
 	"math"
@@ -29,7 +28,6 @@ import (
 
 	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
-	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/discovery"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
 	e2enode "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/node"
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
@@ -335,28 +333,6 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 		})
 	})
 })
-
-func discoverAvailableCPUs(ctx context.Context, fxt *fixture.Fixture, nodeName, image string, reservedCPUs cpuset.CPUSet) (cpuset.CPUSet, error) {
-	infoPod := discovery.MakePod(fxt.Namespace.Name, image)
-	infoPod = e2epod.PinToNode(infoPod, nodeName)
-	infoPod, err := e2epod.RunToCompletion(ctx, fxt.K8SClientset, infoPod)
-	if err != nil {
-		return cpuset.CPUSet{}, err
-	}
-
-	data, err := e2epod.GetLogs(ctx, fxt.K8SClientset, infoPod)
-	if err != nil {
-		return cpuset.CPUSet{}, err
-	}
-
-	var targetNodeCPUInfo discovery.DRACPUInfo
-	if err := json.Unmarshal([]byte(data), &targetNodeCPUInfo); err != nil {
-		return cpuset.CPUSet{}, err
-	}
-
-	allocatableCPUs := makeCPUSetFromDiscoveredCPUInfo(targetNodeCPUInfo)
-	return allocatableCPUs.Difference(reservedCPUs), nil
-}
 
 func parseAllocationMetricSnapshot(rawMetrics string) (allocationMetricSnapshot, error) {
 	parser := expfmt.NewTextParser(model.UTF8Validation)
