@@ -75,6 +75,61 @@ into `test/pkg`, extract matchers or else.
 Test helpers can, and should, include expectations and declare themselves as `GinkgoHelper()`s.
 They are essentially shared test code, not building blocks.
 
+### writing specs
+
+#### design the spec around a user flow
+
+- Each spec should name and exercise one user-visible behavior. The name describes the outcome, not the internal helper it calls.
+- Prefer adding a spec to an existing suite when it shares the setup and flow. Create a new `Describe` only for a distinct flow.
+- Pin every workload the spec creates to the selected worker node, and check that the node supports the scenario before creating resources.
+- When the outcome depends on the driver configuration (device mode, grouping, allocator, reserved or shared-only CPUs, node allocatable mapping), read the values from the deployed driver and use the effective values, including the defaults the driver applies to the fields the configuration file omits.
+- Do not change the driver configuration inside a spec to make a scenario pass. Choose a deployment that supports the scenario or skip with the reason.
+
+#### keep specs independent and clean up
+
+- Every spec owns the resources it creates: take a fixture from `rootFxt.WithPrefix(...)`, call `Setup`, and register `Teardown` with `DeferCleanup`.
+- Register `DeferCleanup` for anything shared, such as changes to the driver DaemonSet, so a failure still restores it.
+- Do not rely on another spec having run first. `BeforeAll` is for shared discovery and suite-level infrastructure, not for state a single spec owns.
+- Use unique names or `GenerateName` for objects so an interrupted run does not collide with the next one. The fixture labels its resources with `app.kubernetes.io/managed-by=dra-driver-cpu-e2e`.
+- Assert exact CPU placement only when nothing else can change the idle CPU pool, and say in a comment why the pool is unchanged. The e2e suite is `Serial` because CPU allocation is shared node state; keep it that way.
+
+#### wait for state with polling
+
+- Give every `Eventually` and `Consistently` an explicit timeout and polling interval:
+  `Eventually(...).WithTimeout(...).WithPolling(...).Should(...)`.
+- Do not wait with `time.Sleep`. Poll the condition. For a negative check use `Consistently`, and make the window long enough for the unwanted state to show up.
+- Read state inside a polling block with a helper that returns an error, and check that error with the `gomega.Gomega` instance the block receives:
+
+  ```go
+  gomega.Eventually(func(g gomega.Gomega) {
+      alloc, err := readTesterCPUAllocation(ctx, cs, pod, containerName)
+      g.Expect(err).ToNot(gomega.HaveOccurred())
+      g.Expect(alloc.CPUAssigned).To(cpusetmatchers.Equal(want))
+  }).WithTimeout(timeout).WithPolling(interval).Should(gomega.Succeed(),
+      "tester pod %s did not report CPUs %s", e2epod.Identify(pod), want.String())
+  ```
+
+  A transient read failure then fails only that attempt, not the spec. Fail-fast helpers like `getTesterCPUAllocation` belong outside polling blocks; use their error-returning counterparts, like `readTesterCPUAllocation`, inside them.
+- Use the suite timeout and polling constants. Pick a different value only when the scenario needs it, such as a longer window for a node reboot.
+
+#### assert with matchers and clear messages
+
+- Assert from the outside in: read the current value and pass it to a matcher, for example `g.Expect(alloc.CPUAssigned).To(cpusetmatchers.Equal(want))`. Use an existing matcher from `test/matchers`; when the same check repeats, add a custom matcher instead of copying inline comparison logic.
+- Failure messages must identify the object and the state: use `e2epod.Identify(pod)`, the node name, and expected versus actual values. Do not report only that two values differ.
+- When the driver restarts in a spec, its counters reset. Compare metric counters relative to a baseline taken after the restart, and wait for the driver and its metrics endpoint to be ready before making negative assertions.
+- Check both the intended outcome and the absence of unintended effects, for example that no prepare or unprepare errors were recorded when the scenario expects none.
+
+#### make fault injection explicit
+
+- In a fault-injection spec, check that the fault happened before checking the outcome, for example that the kubelet invocation ID changed or that a container ID stayed the same as expected.
+- Destructive specs are opt-in. Gate them behind an explicit environment variable, label them, and document the assumptions they rely on, such as `DRACPU_E2E_NODE_FAULT` requiring a docker-compatible CLI and node images with systemd. When the user opted in but the platform is unsupported, fail with an actionable message instead of skipping.
+- Restore shared state in `DeferCleanup` even when the spec fails.
+
+#### log and document steps
+
+- Use `ginkgo.By` or `stepf` to mark phases so a failure says where it happened. Log setup and observed values with `fxt.Log` (node, pod, configuration, expected set).
+- Keep logs useful on success as well as failure; do not dump large raw payloads unless an environment variable enables it.
+
 ## configure using environment variables
 
 The following environment variable allow to change the behavior of the e2e tests.
