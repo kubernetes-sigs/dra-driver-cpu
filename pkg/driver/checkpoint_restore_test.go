@@ -77,7 +77,7 @@ func TestFirstSynchronizeAfterRestartUsesCheckpoint(t *testing.T) {
 	after, err := newRestartTestDriver(t, dir)
 	require.NoError(t, err)
 	require.True(t, after.checkpointRestored)
-	require.False(t, after.hasSynchronized)
+	require.False(t, after.HasSynchronized())
 	require.Equal(t, "0,2", after.allocationState.GetPreparedCPUs().String())
 
 	// "b" has CDI and env but was unprepared before the restart: the runtime
@@ -90,7 +90,7 @@ func TestFirstSynchronizeAfterRestartUsesCheckpoint(t *testing.T) {
 
 	updates, err := after.Synchronize(t.Context(), []*api.PodSandbox{pod}, []*api.Container{app, stale})
 	require.NoError(t, err)
-	require.True(t, after.hasSynchronized)
+	require.True(t, after.HasSynchronized())
 	require.Equal(t, "0,2", after.allocationState.GetPreparedCPUs().String())
 	_, prepared := after.allocationState.GetResourceClaimAllocation("b")
 	require.False(t, prepared)

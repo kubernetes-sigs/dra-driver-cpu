@@ -102,10 +102,11 @@ jobs:
       - name: Wait for resourceSlices
         run: KUBECONFIG=/tmp/kubeconfig-dra-driver-cpu hack/ci/wait-resourcelices.sh
 
-      # /healthz stays 503 until Start returns, and Start blocks on registering
-      # under <kubeletRootDir>/plugins_registry. A root the kubelet is not
-      # watching publishes no slices, so it fails the wait above first, and
-      # would fail here too.
+      # /readyz stays 503 until Start returns and the initial NRI Synchronize
+      # completes, and Start blocks on registering under
+      # <kubeletRootDir>/plugins_registry. A root the kubelet is not watching
+      # publishes no slices, so it fails the wait above first, and would fail
+      # here too.
       - name: Check daemonSet pods are Running & Ready
         run: |
           kubectl --kubeconfig /tmp/kubeconfig-dra-driver-cpu \

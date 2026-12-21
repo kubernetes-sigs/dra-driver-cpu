@@ -44,7 +44,7 @@ type params struct {
 // driverFlagUsage keeps the binding between flags and driverFlagUsage. Long driverFlagUsage won't fit nicely in struct tags
 var driverFlagUsage map[string]string = map[string]string{
 	"kubeconfig":        "The absolute path to the kubeconfig file",
-	"bind-address":      "The address to bind the HTTP server for /healthz and /metrics endpoints",
+	"bind-address":      "The address to bind the HTTP server for /livez, /readyz, /healthz, and /metrics endpoints",
 	"expose-pcie-roots": "Discover and expose PCIe roots as device attributes. Requires the DRAListTypeAttributes=true Feature Gate in the cluster.",
 	"kubelet-root-dir":  "The kubelet root directory. The plugin registration and plugin data directories are derived from it as <root>/plugins_registry and <root>/plugins/<driver-name>. The Helm chart supplies this together with the matching hostPath mounts; set it only if the kubelet --root-dir is not the default /var/lib/kubelet.",
 }

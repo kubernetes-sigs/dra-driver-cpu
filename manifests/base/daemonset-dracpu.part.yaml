@@ -31,16 +31,20 @@ spec:
         - --v=4
         image: registry.k8s.io/dra-driver-cpu/dra-driver-cpu:v0.2.0
         imagePullPolicy: Always
+        startupProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 2
+          failureThreshold: 30
         livenessProbe:
           httpGet:
-            path: /healthz
+            path: /livez
             port: http
-          initialDelaySeconds: 10
         readinessProbe:
           httpGet:
-            path: /healthz
+            path: /readyz
             port: http
-          initialDelaySeconds: 5
         ports:
           - name: http
             containerPort: 8080

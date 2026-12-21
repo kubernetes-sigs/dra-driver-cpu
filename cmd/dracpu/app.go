@@ -26,7 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -54,11 +54,61 @@ const (
 		"If empty, only CLI flags and built-in defaults are used."
 )
 
-var (
-	configFile string
+var configFile string
 
-	ready atomic.Bool
-)
+type readiness struct {
+	mu       sync.RWMutex
+	started  bool
+	stopping bool
+	ctx      context.Context
+	synced   func() bool
+}
+
+func (r *readiness) setStarted(ctx context.Context, synced func() bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ctx = ctx
+	r.synced = synced
+	r.started = true
+}
+
+func (r *readiness) setStopping() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.stopping = true
+}
+
+func (r *readiness) ready() bool {
+	r.mu.RLock()
+	started, stopping, ctx, synced := r.started, r.stopping, r.ctx, r.synced
+	r.mu.RUnlock()
+	if !started || stopping || synced == nil {
+		return false
+	}
+	if ctx != nil && ctx.Err() != nil {
+		return false
+	}
+	return synced()
+}
+
+func newHTTPMux(isReady func() bool) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/livez", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	readyHandler := func(w http.ResponseWriter, r *http.Request) {
+		if !isReady() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+	mux.HandleFunc("/readyz", readyHandler)
+	// Keep /healthz as a compatibility alias for readiness.
+	mux.HandleFunc("/healthz", readyHandler)
+	mux.Handle("/metrics", promhttp.Handler())
+	return mux
+}
 
 func init() {
 	// --config is kept outside Config to avoid a self-referential loop,
@@ -155,17 +205,10 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		return err
 	}
 
-	mux := http.NewServeMux()
-	// Add healthz handler
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		if !ready.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-		} else {
-			w.WriteHeader(http.StatusOK)
-		}
-	})
-	// Add metrics handler
-	mux.Handle("/metrics", promhttp.Handler())
+	var probes readiness
+	defer probes.setStopping()
+
+	mux := newHTTPMux(probes.ready)
 	server := &http.Server{
 		Handler:           mux,
 		IdleTimeout:       120 * time.Second,
@@ -251,7 +294,7 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		return fmt.Errorf("driver failed to start: %w", err)
 	}
 	defer dracpu.Stop()
-	ready.Store(true)
+	probes.setStarted(ctx, dracpu.HasSynchronized)
 	logger.Info("driver started")
 
 	var fatalErr error
@@ -266,6 +309,7 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		stop()
 		fatalErr = fmt.Errorf("NRI driver error: %w", err)
 	}
+	probes.setStopping()
 
 	// Gracefully shutdown HTTP server
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
