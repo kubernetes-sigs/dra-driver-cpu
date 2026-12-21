@@ -30,7 +30,6 @@ import (
 )
 
 const (
-	cdiSpecVersion  = "0.8.0"
 	cdiClass        = "cpu"
 	cdiEnvVarPrefix = "DRA_CPUSET"
 	cdiSpecDir      = "/var/run/cdi"
@@ -112,10 +111,14 @@ func (c *CdiManager) AddDevice(logger logr.Logger, specKey string, deviceEnvs ma
 	}
 
 	spec := &cdiSpec.Spec{
-		Version: cdiSpecVersion,
 		Kind:    c.cdiKind,
 		Devices: devices,
 	}
+	minVersion, err := cdiSpec.MinimumRequiredVersion(spec)
+	if err != nil {
+		return fmt.Errorf("failed to determine minimum CDI spec version for %q: %w", specName, err)
+	}
+	spec.Version = minVersion
 
 	if err := c.cache.WriteSpec(spec, specName); err != nil {
 		return fmt.Errorf("failed to write CDI spec %q: %w", specName, err)

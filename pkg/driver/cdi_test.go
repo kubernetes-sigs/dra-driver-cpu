@@ -42,12 +42,13 @@ func getSpecFromCache(mgr *CdiManager, targetSpecName string) *cdiSpec.Spec {
 
 func TestAddDevice(t *testing.T) {
 	testcases := []struct {
-		name          string
-		specKey       string
-		deviceEnvs    map[string]string
-		expectedDevs  []cdiSpec.Device
-		simulateErr   bool
-		expectedError string
+		name            string
+		specKey         string
+		deviceEnvs      map[string]string
+		expectedVersion string
+		expectedDevs    []cdiSpec.Device
+		simulateErr     bool
+		expectedError   string
 	}{
 		{
 			name:    "successfully writes a single-device spec to disk",
@@ -55,6 +56,7 @@ func TestAddDevice(t *testing.T) {
 			deviceEnvs: map[string]string{
 				"claim-cpu-add-success": "CPU=2,3",
 			},
+			expectedVersion: "0.3.0",
 			expectedDevs: []cdiSpec.Device{
 				{
 					Name: "claim-cpu-add-success",
@@ -71,6 +73,7 @@ func TestAddDevice(t *testing.T) {
 				"claim-cpu-multi_req-b": "DRA_CPUSET_multi_req-b=2-3",
 				"claim-cpu-multi_req-a": "DRA_CPUSET_multi_req-a=0-1",
 			},
+			expectedVersion: "0.3.0",
 			expectedDevs: []cdiSpec.Device{
 				{
 					Name: "claim-cpu-multi_req-a",
@@ -82,6 +85,22 @@ func TestAddDevice(t *testing.T) {
 					Name: "claim-cpu-multi_req-b",
 					ContainerEdits: cdiSpec.ContainerEdits{
 						Env: []string{"DRA_CPUSET_multi_req-b=2-3"},
+					},
+				},
+			},
+		},
+		{
+			name:    "computes minimum required spec version for digit-prefixed device name",
+			specKey: "0-claim-cpu",
+			deviceEnvs: map[string]string{
+				"0-claim-cpu": "CPU=2,3",
+			},
+			expectedVersion: "0.5.0",
+			expectedDevs: []cdiSpec.Device{
+				{
+					Name: "0-claim-cpu",
+					ContainerEdits: cdiSpec.ContainerEdits{
+						Env: []string{"CPU=2,3"},
 					},
 				},
 			},
@@ -129,7 +148,7 @@ func TestAddDevice(t *testing.T) {
 			require.NoError(t, err, "expected CDI spec file to be created on disk")
 
 			expectedSpec := &cdiSpec.Spec{
-				Version: cdiSpecVersion,
+				Version: tc.expectedVersion,
 				Kind:    testDriverName + "/" + cdiClass,
 				Devices: tc.expectedDevs,
 			}
