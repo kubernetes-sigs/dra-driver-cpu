@@ -69,10 +69,14 @@ const (
 
 // FormatSMTLayout produces a compact string representation of the CPU
 // siblings as learned from the given CPUTopology.
-func FormatSMTLayout(topo *cpuinfo.CPUTopology) string {
+// The v1 smtLayout encoding only supports up to 2-way SMT.
+func FormatSMTLayout(topo *cpuinfo.CPUTopology) (string, error) {
 	strides := make(map[int][]int) // stride -> cpuIDs
 	for _, info := range topo.CPUDetails {
-		stride := cpuSMTStride(info)
+		stride, siblingID, err := cpuSMTStride(info)
+		if err != nil {
+			return "", err
+		}
 		cpus, ok := strides[stride]
 		if !ok {
 			cpus = []int{}
@@ -84,7 +88,7 @@ func FormatSMTLayout(topo *cpuinfo.CPUTopology) string {
 		if stride == 0 {
 			strides[stride] = append(cpus, info.CpuID)
 		} else {
-			strides[stride] = append(cpus, info.CpuID, info.SiblingCPUID)
+			strides[stride] = append(cpus, info.CpuID, siblingID)
 		}
 	}
 	// step 1: strided sets
@@ -109,9 +113,9 @@ func FormatSMTLayout(topo *cpuinfo.CPUTopology) string {
 	// step 3: final validation and encoding
 	smtLayout := sb.String()
 	if len(smtLayout) == 0 {
-		return ""
+		return "", nil
 	}
-	return smtLayout[1:] // strip leading stray AtomSep
+	return smtLayout[1:], nil // strip leading stray AtomSep
 }
 
 // DecodeSMTLayout takes a serialized SMT map as produced by
@@ -175,12 +179,16 @@ func DecodeSMTLayout(data string) (map[int]int, error) {
 	return sibMap, nil
 }
 
-func cpuSMTStride(info cpuinfo.CPUInfo) int {
-	if info.SiblingCPUID == -1 || info.CpuID == -1 {
-		return 0
+func cpuSMTStride(info cpuinfo.CPUInfo) (int, int, error) {
+	if info.CpuID == -1 || info.SiblingCPUs.IsEmpty() {
+		return 0, NoSibling, nil
 	}
-	if info.SiblingCPUID > info.CpuID {
-		return info.SiblingCPUID - info.CpuID
+	if info.SiblingCPUs.Size() > 1 {
+		return 0, NoSibling, fmt.Errorf("unsupported SMT level %d for CPU %d: smtLayout v1 only supports up to 2-way SMT", info.SMTLevel(), info.CpuID)
 	}
-	return info.CpuID - info.SiblingCPUID
+	siblingID := info.SiblingCPUs.UnsortedList()[0]
+	if siblingID > info.CpuID {
+		return siblingID - info.CpuID, siblingID, nil
+	}
+	return info.CpuID - siblingID, siblingID, nil
 }

@@ -197,3 +197,60 @@ func TestAreNUMANodesInSameSocket(t *testing.T) {
 		})
 	}
 }
+
+func TestCPUDetailsSMT(t *testing.T) {
+	tests := []struct {
+		name         string
+		details      CPUDetails
+		wantHasSMT   bool
+		wantMaxLevel int
+	}{
+		{
+			name:         "empty",
+			details:      CPUDetails{},
+			wantHasSMT:   false,
+			wantMaxLevel: 0,
+		},
+		{
+			name: "1-way only",
+			details: CPUDetails{
+				0: {CpuID: 0, CoreID: 0},
+				1: {CpuID: 1, CoreID: 1},
+			},
+			wantHasSMT:   false,
+			wantMaxLevel: 1,
+		},
+		{
+			name: "mixed 2-way and 1-way",
+			details: CPUDetails{
+				0: {CpuID: 0, CoreID: 0, SiblingCPUs: cpuset.New(1)},
+				1: {CpuID: 1, CoreID: 0, SiblingCPUs: cpuset.New(0)},
+				2: {CpuID: 2, CoreID: 1},
+			},
+			wantHasSMT:   true,
+			wantMaxLevel: 2,
+		},
+		{
+			name: "4-way SMT",
+			details: CPUDetails{
+				0: {CpuID: 0, CoreID: 0, SiblingCPUs: cpuset.New(1, 2, 3)},
+				1: {CpuID: 1, CoreID: 0, SiblingCPUs: cpuset.New(0, 2, 3)},
+				2: {CpuID: 2, CoreID: 0, SiblingCPUs: cpuset.New(0, 1, 3)},
+				3: {CpuID: 3, CoreID: 0, SiblingCPUs: cpuset.New(0, 1, 2)},
+			},
+			wantHasSMT:   true,
+			wantMaxLevel: 4,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.details.HasSMT(); got != tt.wantHasSMT {
+				t.Errorf("HasSMT() = %v, want %v", got, tt.wantHasSMT)
+			}
+			if got := tt.details.MaxSMTLevel(); got != tt.wantMaxLevel {
+				t.Errorf("MaxSMTLevel() = %d, want %d", got, tt.wantMaxLevel)
+			}
+		})
+	}
+}

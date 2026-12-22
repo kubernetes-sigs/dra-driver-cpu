@@ -40,7 +40,7 @@ func TestBuildRejectsNegativeNUMANodeAttribute(t *testing.T) {
 	topo := &cpuinfo.CPUTopology{
 		NumCPUs: 1,
 		CPUDetails: cpuinfo.CPUDetails{
-			0: {CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: -1, SiblingCPUID: -1},
+			0: {CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: -1},
 		},
 	}
 

@@ -302,14 +302,18 @@ func cpuDeviceInfos(machine Inventory) []cpuDeviceInfo {
 		if processedCpus[cpu.CpuID] {
 			continue
 		}
-		if cpu.SiblingCPUID == -1 || excludedCPUs[cpu.SiblingCPUID] {
-			coreGroups = append(coreGroups, []cpuinfo.CPUInfo{cpu})
-			processedCpus[cpu.CpuID] = true
-		} else {
-			coreGroups = append(coreGroups, []cpuinfo.CPUInfo{cpu, cpuInfoMap[cpu.SiblingCPUID]})
-			processedCpus[cpu.CpuID] = true
-			processedCpus[cpu.SiblingCPUID] = true
+		group := []cpuinfo.CPUInfo{cpu}
+		processedCpus[cpu.CpuID] = true
+		for _, siblingID := range cpu.SiblingCPUs.List() {
+			if excludedCPUs[siblingID] || processedCpus[siblingID] {
+				continue
+			}
+			if siblingInfo, ok := cpuInfoMap[siblingID]; ok {
+				group = append(group, siblingInfo)
+				processedCpus[siblingID] = true
+			}
 		}
+		coreGroups = append(coreGroups, group)
 	}
 
 	sort.Slice(coreGroups, func(i, j int) bool {
@@ -512,7 +516,10 @@ func addCPUIDsAttribute(attrs map[resourceapi.QualifiedName]resourceapi.DeviceAt
 }
 
 func addSMTLayoutAttribute(attrs map[resourceapi.QualifiedName]resourceapi.DeviceAttribute, topo *cpuinfo.CPUTopology) error {
-	smtLayout := FormatSMTLayout(topo)
+	smtLayout, err := FormatSMTLayout(topo)
+	if err != nil {
+		return err
+	}
 	if len(smtLayout) == 0 {
 		return fmt.Errorf("SMT layout unexpectedly empty")
 	}

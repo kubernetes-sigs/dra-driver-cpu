@@ -186,41 +186,41 @@ func (m *mockCdiMgr) RemoveDevice(_ logr.Logger, specKey string) error {
 var (
 	// Sibling CPUs are non-consecutive: (0,2), (1,3)
 	mockCPUInfos_SingleSocket_4CPUS_HT = []cpuinfo.CPUInfo{
-		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 2},
-		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 3},
-		{CpuID: 2, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 0},
-		{CpuID: 3, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 1},
+		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(2)},
+		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(3)},
+		{CpuID: 2, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(0)},
+		{CpuID: 3, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(1)},
 	}
 	mockCPUInfos_SingleSocket_4CPUs_HT_Off = []cpuinfo.CPUInfo{
-		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: -1},
-		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: -1},
-		{CpuID: 2, CoreID: 2, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: -1},
-		{CpuID: 3, CoreID: 3, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: -1},
+		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance},
+		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance},
+		{CpuID: 2, CoreID: 2, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance},
+		{CpuID: 3, CoreID: 3, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance},
 	}
 	// P-core sibling is non-consecutive: (0,2)
 	mockCPUInfos_SingleSocket_Hybrid_HT = []cpuinfo.CPUInfo{
-		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 2},
-		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypeEfficiency, SiblingCPUID: 3},
-		{CpuID: 2, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 0},
-		{CpuID: 3, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypeEfficiency, SiblingCPUID: 1},
+		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(2)},
+		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypeEfficiency, SiblingCPUs: cpuset.New(3)},
+		{CpuID: 2, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(0)},
+		{CpuID: 3, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypeEfficiency, SiblingCPUs: cpuset.New(1)},
 	}
 	// 2 sockets, 2 cores/socket, HT on. Total 8 logical CPUs.
 	mockCPUInfos_DualSocket_4CPUsPerSocket_HT = []cpuinfo.CPUInfo{
-		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 4},
-		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 5},
-		{CpuID: 2, CoreID: 2, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 6},
-		{CpuID: 3, CoreID: 3, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 7},
-		{CpuID: 4, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 0},
-		{CpuID: 5, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 1},
-		{CpuID: 6, CoreID: 2, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 2},
-		{CpuID: 7, CoreID: 3, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: 3},
+		{CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(4)},
+		{CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(5)},
+		{CpuID: 2, CoreID: 2, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(6)},
+		{CpuID: 3, CoreID: 3, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(7)},
+		{CpuID: 4, CoreID: 0, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(0)},
+		{CpuID: 5, CoreID: 1, SocketID: 0, NUMANodeID: 0, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(1)},
+		{CpuID: 6, CoreID: 2, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(2)},
+		{CpuID: 7, CoreID: 3, SocketID: 1, NUMANodeID: 1, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUs: cpuset.New(3)},
 	}
 	mockCPUInfos_DualSocket_EqualsResourceSliceLimit = func() []cpuinfo.CPUInfo {
 		var infos []cpuinfo.CPUInfo
 		cpusPerNumaNode := resourceapi.ResourceSliceMaxDevices / 2
 		for i := range resourceapi.ResourceSliceMaxDevices {
 			numaNodeID := i / cpusPerNumaNode
-			infos = append(infos, cpuinfo.CPUInfo{CpuID: i, CoreID: i, SocketID: numaNodeID, NUMANodeID: numaNodeID, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: -1})
+			infos = append(infos, cpuinfo.CPUInfo{CpuID: i, CoreID: i, SocketID: numaNodeID, NUMANodeID: numaNodeID, CoreType: cpuinfo.CoreTypePerformance})
 		}
 		return infos
 	}()
@@ -230,7 +230,7 @@ var (
 		cpusPerNumaNode := numCPUS / 2
 		for i := range numCPUS {
 			numaNodeID := i / cpusPerNumaNode
-			infos = append(infos, cpuinfo.CPUInfo{CpuID: i, CoreID: i, SocketID: numaNodeID, NUMANodeID: numaNodeID, CoreType: cpuinfo.CoreTypePerformance, SiblingCPUID: -1})
+			infos = append(infos, cpuinfo.CPUInfo{CpuID: i, CoreID: i, SocketID: numaNodeID, NUMANodeID: numaNodeID, CoreType: cpuinfo.CoreTypePerformance})
 		}
 		return infos
 	}()
@@ -241,22 +241,22 @@ var (
 			for coreID := range numCores / 2 {
 				baseCpuID := socketID * numCores
 				infos = append(infos, cpuinfo.CPUInfo{
-					CpuID:        baseCpuID + coreID*2,
-					CoreID:       coreID,
-					SocketID:     socketID,
-					NUMANodeID:   socketID,
-					CoreType:     cpuinfo.CoreTypePerformance,
-					SiblingCPUID: baseCpuID + coreID*2 + 1,
+					CpuID:       baseCpuID + coreID*2,
+					CoreID:      coreID,
+					SocketID:    socketID,
+					NUMANodeID:  socketID,
+					CoreType:    cpuinfo.CoreTypePerformance,
+					SiblingCPUs: cpuset.New(baseCpuID + coreID*2 + 1),
 				})
 
 				// Create the second logical CPU (thread 1) on the same core
 				infos = append(infos, cpuinfo.CPUInfo{
-					CpuID:        baseCpuID + coreID*2 + 1,
-					CoreID:       coreID,
-					SocketID:     socketID,
-					NUMANodeID:   socketID,
-					CoreType:     cpuinfo.CoreTypePerformance,
-					SiblingCPUID: baseCpuID + coreID*2,
+					CpuID:       baseCpuID + coreID*2 + 1,
+					CoreID:      coreID,
+					SocketID:    socketID,
+					NUMANodeID:  socketID,
+					CoreType:    cpuinfo.CoreTypePerformance,
+					SiblingCPUs: cpuset.New(baseCpuID + coreID*2),
 				})
 			}
 		}
@@ -514,18 +514,22 @@ func TestPublishResources(t *testing.T) {
 			}
 			unpublishedCPUs := tc.reservedCPUs.Union(tc.config.SharedOnlyCPUs)
 			for _, info := range tc.cpuInfos {
-				if info.SiblingCPUID == -1 || info.CpuID > info.SiblingCPUID {
+				if info.SiblingCPUs.Size() != 1 {
+					continue
+				}
+				siblingID := info.SiblingCPUs.UnsortedList()[0]
+				if info.CpuID > siblingID {
 					continue
 				}
 
-				if unpublishedCPUs.Contains(info.CpuID) || unpublishedCPUs.Contains(info.SiblingCPUID) {
+				if unpublishedCPUs.Contains(info.CpuID) || unpublishedCPUs.Contains(siblingID) {
 					continue
 				}
 
 				deviceName1, ok := cpuIDToDeviceName[info.CpuID]
 				require.True(t, ok, "device for cpuID %d not found in slices", info.CpuID)
-				deviceName2, ok := cpuIDToDeviceName[info.SiblingCPUID]
-				require.True(t, ok, "device for sibling cpuID %d not found in slices", info.SiblingCPUID)
+				deviceName2, ok := cpuIDToDeviceName[siblingID]
+				require.True(t, ok, "device for sibling cpuID %d not found in slices", siblingID)
 
 				var devNum1, devNum2 int
 				_, err := fmt.Sscanf(deviceName1, "cpudev%d", &devNum1)
@@ -533,7 +537,7 @@ func TestPublishResources(t *testing.T) {
 				_, err = fmt.Sscanf(deviceName2, "cpudev%d", &devNum2)
 				require.NoError(t, err)
 
-				require.Equal(t, devNum1+1, devNum2, "hyperthread device names are not successive for core %d (cpus %d, %d)", info.CoreID, info.CpuID, info.SiblingCPUID)
+				require.Equal(t, devNum1+1, devNum2, "hyperthread device names are not successive for core %d (cpus %d, %d)", info.CoreID, info.CpuID, siblingID)
 			}
 		})
 	}
@@ -2933,7 +2937,7 @@ func expectedGroupMetadata(groupBy driverconfig.CPUGroupMode, cpuInfos []cpuinfo
 		attrs[string(devattr.AttributeAllocatedNumCPUs)] = resourceapi.DeviceAttribute{IntValue: new(allocatedCPUs)}
 	}
 	if exposeExtAttrs {
-		if smtLayout := devattr.FormatSMTLayout(topo); smtLayout != "" {
+		if smtLayout, err := devattr.FormatSMTLayout(topo); err == nil && smtLayout != "" {
 			attrs[string(devattr.AttributeSMTLayout)] = resourceapi.DeviceAttribute{StringValue: new(smtLayout)}
 		}
 		if len(cpuIDs) > 0 {
