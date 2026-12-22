@@ -305,10 +305,8 @@ func makeTesterPodWithExclusiveCPUClaimResources(ns, image, cpuClaimTemplateName
 	ginkgo.GinkgoHelper()
 
 	podWithClaim := &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "tester-pod-excl-cpu-claim-",
-			Namespace:    ns,
-		},
+		GenerateName: "tester-pod-excl-cpu-claim-",
+		Namespace:    ns,
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{
@@ -340,10 +338,8 @@ func makeTesterPodWithExclusiveCPUClaimResources(ns, image, cpuClaimTemplateName
 
 func makeTesterPodBestEffort(ns, image string) *v1.Pod {
 	return &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "tester-pod-be-",
-			Namespace:    ns,
-		},
+		GenerateName: "tester-pod-be-",
+		Namespace:    ns,
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{
@@ -415,10 +411,8 @@ func makeTesterPodWithNamedClaim(ns, image, nodeName string, nodeAllocatableMapp
 	requests, limits := claimContainerResources(countRequestedCPUs(claims), nodeAllocatableMapping)
 
 	pod := &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "tester-pod-named-claim-",
-			Namespace:    ns,
-		},
+		GenerateName: "tester-pod-named-claim-",
+		Namespace:    ns,
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{
@@ -464,10 +458,8 @@ func makeTesterPodWithRequestsInContainer(ns, image, nodeName string, nodeAlloca
 		}
 	}
 	pod := &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			GenerateName: "tester-pod-per-request-",
-			Namespace:    ns,
-		},
+		GenerateName: "tester-pod-per-request-",
+		Namespace:    ns,
 		Spec: v1.PodSpec{
 			Containers: containers,
 			ResourceClaims: []v1.PodResourceClaim{
@@ -532,12 +524,10 @@ func makeResourceClaimSpecWithOpaqueConfig(cpus int, isConsumable bool, cpusetSt
 		spec.Devices.Config = []resourcev1.DeviceClaimConfiguration{
 			{
 				Requests: []string{spec.Devices.Requests[0].Name},
-				DeviceConfiguration: resourcev1.DeviceConfiguration{
-					Opaque: &resourcev1.OpaqueDeviceConfiguration{
-						Driver: dracpuapi.DriverName,
-						Parameters: runtime.RawExtension{
-							Raw: rawConfig,
-						},
+				Opaque: &resourcev1.OpaqueDeviceConfiguration{
+					Driver: dracpuapi.DriverName,
+					Parameters: runtime.RawExtension{
+						Raw: rawConfig,
 					},
 				},
 			},

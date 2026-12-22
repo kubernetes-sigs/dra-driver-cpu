@@ -25,7 +25,6 @@ import (
 
 	e2epod "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/pod"
 	v1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -38,10 +37,8 @@ const (
 
 func makeWaitTestPod(phase v1.PodPhase, statuses []v1.ContainerStatus) *v1.Pod {
 	return &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: testNamespace,
-			Name:      testPodName,
-		},
+		Namespace: testNamespace,
+		Name:      testPodName,
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{Name: "c0"},

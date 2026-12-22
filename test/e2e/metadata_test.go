@@ -128,11 +128,9 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 			ginkgo.By("creating a resource claim")
 			claimName := "metadata-test-claim"
 			claim := &resourcev1.ResourceClaim{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace: fxt.Namespace.Name,
-					Name:      claimName,
-				},
-				Spec: makeResourceClaimSpec(numCPUs, isConsumable),
+				Namespace: fxt.Namespace.Name,
+				Name:      claimName,
+				Spec:      makeResourceClaimSpec(numCPUs, isConsumable),
 			}
 			createdClaim, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Create(ctx, claim, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
@@ -209,11 +207,9 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 
 			requestNames := []string{"request-a", "request-b"}
 			claim := &resourcev1.ResourceClaim{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace: fxt.Namespace.Name,
-					Name:      "metadata-multi-req-claim",
-				},
-				Spec: makeResourceClaimSpec(1, isConsumable, requestNames...),
+				Namespace: fxt.Namespace.Name,
+				Name:      "metadata-multi-req-claim",
+				Spec:      makeResourceClaimSpec(1, isConsumable, requestNames...),
 			}
 			createdClaim, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Create(ctx, claim, metav1.CreateOptions{})
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())

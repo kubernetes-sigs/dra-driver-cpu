@@ -253,11 +253,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`)},
 							},
 						},
 					},
@@ -292,11 +290,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"2-5"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"2-5"}}`)},
 							},
 						},
 					},
@@ -324,11 +320,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1,2"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1,2"}}`)},
 							},
 						},
 					},
@@ -364,11 +358,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
 							},
 						},
 					},
@@ -404,11 +396,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,9"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,9"}}`)},
 							},
 						},
 					},
@@ -445,11 +435,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 							},
 						},
 					},
@@ -485,11 +473,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 							},
 						},
 					},
@@ -525,21 +511,17 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
 							},
 						},
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"1"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"1"}}`)},
 							},
 						},
 					},
@@ -566,11 +548,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"1,3"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"1,3"}}`)},
 							},
 						},
 					},
@@ -599,11 +579,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0"}}`)},
 							},
 						},
 					},
@@ -639,11 +617,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 							},
 						},
 					},
@@ -679,11 +655,9 @@ func TestExternalGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"req"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver:     dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
-								},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver:     dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,1"}}`)},
 							},
 						},
 					},

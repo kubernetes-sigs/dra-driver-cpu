@@ -161,9 +161,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 	ginkgo.Context("generic", ginkgo.Label("generic"), func() {
 		ginkgo.It("reconciles allocation metrics across driver restart and workload deletion", func(ctx context.Context) {
 			claimTemplate := resourcev1.ResourceClaimTemplate{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "cpu-claim-metrics",
-				},
+				Name: "cpu-claim-metrics",
 				Spec: resourcev1.ResourceClaimTemplateSpec{
 					Spec: claimSpec,
 				},
@@ -238,9 +236,7 @@ var _ = ginkgo.When("checking metrics", ginkgo.Serial, ginkgo.Label("metrics"), 
 			expectBasicNRIMetricPropertiesNow(baseline)
 
 			claimTemplate := resourcev1.ResourceClaimTemplate{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "cpu-claim-metrics",
-				},
+				Name: "cpu-claim-metrics",
 				Spec: resourcev1.ResourceClaimTemplateSpec{
 					Spec: claimSpec,
 				},

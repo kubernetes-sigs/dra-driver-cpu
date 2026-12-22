@@ -31,7 +31,6 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/require"
 	resourceapi "k8s.io/api/resource/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/dynamic-resource-allocation/kubeletplugin"
 	"k8s.io/utils/cpuset"
@@ -124,7 +123,7 @@ func individualMetricsClaim(uid types.UID, devices ...string) *resourceapi.Resou
 		})
 	}
 	return &resourceapi.ResourceClaim{
-		ObjectMeta: metav1.ObjectMeta{UID: uid, Name: string(uid)},
+		UID: uid, Name: string(uid),
 		Status: resourceapi.ResourceClaimStatus{
 			Allocation: &resourceapi.AllocationResult{
 				Devices: resourceapi.DeviceAllocationResult{Results: results},
@@ -182,7 +181,7 @@ func TestMetricsPrepareResults(t *testing.T) {
 	driver.hasSynchronized = true // This workload starts after initial recovery.
 	prepared, err := driver.PrepareResourceClaims(context.Background(), []*resourceapi.ResourceClaim{
 		individualMetricsClaim("claim-success", "cpudev0"),
-		{ObjectMeta: metav1.ObjectMeta{UID: "claim-error", Name: "claim-error"}},
+		{UID: "claim-error", Name: "claim-error"},
 	})
 	require.NoError(t, err)
 	require.NoError(t, prepared["claim-success"].Err)

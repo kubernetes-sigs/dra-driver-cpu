@@ -112,9 +112,7 @@ var _ = ginkgo.Describe("NRI Reconciliation on Restart", ginkgo.Serial, ginkgo.O
 
 		ginkgo.By("Creating Pod 1 with exclusive CPUs")
 		claimTemplate := resourcev1.ResourceClaimTemplate{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "cpu-claim-reconcile-exclusive",
-			},
+			Name: "cpu-claim-reconcile-exclusive",
 			Spec: resourcev1.ResourceClaimTemplateSpec{
 				Spec: makeResourceClaimSpec(2, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
 			},

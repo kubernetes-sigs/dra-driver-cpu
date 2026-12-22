@@ -191,9 +191,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 			mustCreateClaimTemplate := func(ctx context.Context, fxt *fixture.Fixture, name string, claimSize int) string {
 				ginkgo.GinkgoHelper()
 				claimTemplate := resourcev1.ResourceClaimTemplate{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: name,
-					},
+					Name: name,
 					Spec: resourcev1.ResourceClaimTemplateSpec{
 						Spec: makeResourceClaimSpec(claimSize, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
 					},
@@ -239,9 +237,7 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				allAllocatedCPUs := cpuset.New()
 
 				claimTemplate := resourcev1.ResourceClaimTemplate{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: fmt.Sprintf("cpu-request-%d-excl", cpusPerClaim),
-					},
+					Name: fmt.Sprintf("cpu-request-%d-excl", cpusPerClaim),
 					Spec: resourcev1.ResourceClaimTemplateSpec{
 						Spec: makeResourceClaimSpec(cpusPerClaim, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
 					},
@@ -404,10 +400,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				stepf("creating a ResourceClaim with two requests each asking for 1 CPU")
 				cpuClaim := &resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace:    fxt.Namespace.Name,
-						GenerateName: "claim-multi-request-",
-					},
+					Namespace:    fxt.Namespace.Name,
+					GenerateName: "claim-multi-request-",
 					Spec: resourcev1.ResourceClaimSpec{
 						Devices: resourcev1.DeviceClaim{
 							Requests: []resourcev1.DeviceRequest{
@@ -464,11 +458,9 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				sharedPod := mustCreateBestEffortPod(ctx, fxt, targetNode.Name, dracpuTesterImage)
 
 				cpuClaim := &resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace:    fxt.Namespace.Name,
-						GenerateName: "claim-per-request-",
-					},
-					Spec: claimSpec,
+					Namespace:    fxt.Namespace.Name,
+					GenerateName: "claim-per-request-",
+					Spec:         claimSpec,
 				}
 				createdClaim, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Create(ctx, cpuClaim, metav1.CreateOptions{})
 				gomega.Expect(err).ToNot(gomega.HaveOccurred())
@@ -560,10 +552,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 				for range desiredTotalCPUs {
 					stepf("creating a ResourceClaim for each 1 CPU")
 					cpuClaim := &resourcev1.ResourceClaim{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace:    fxt.Namespace.Name,
-							GenerateName: "claim-multi-",
-						},
+						Namespace:    fxt.Namespace.Name,
+						GenerateName: "claim-multi-",
 						Spec: resourcev1.ResourceClaimSpec{
 							Devices: resourcev1.DeviceClaim{
 								Requests: []resourcev1.DeviceRequest{
@@ -634,10 +624,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				stepf("creating a ResourceClaim with a requests asking for 1 CPU with count 2")
 				cpuClaim := &resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace:    fxt.Namespace.Name,
-						GenerateName: "claim-multicount-request-",
-					},
+					Namespace:    fxt.Namespace.Name,
+					GenerateName: "claim-multicount-request-",
 					Spec: resourcev1.ResourceClaimSpec{
 						Devices: resourcev1.DeviceClaim{
 							Requests: []resourcev1.DeviceRequest{
@@ -702,10 +690,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				stepf("creating a ResourceClaim where only one grouped device is eligible")
 				cpuClaim := &resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace:    fxt.Namespace.Name,
-						GenerateName: "claim-same-device-multicount-",
-					},
+					Namespace:    fxt.Namespace.Name,
+					GenerateName: "claim-same-device-multicount-",
 					Spec: resourcev1.ResourceClaimSpec{
 						Devices: resourcev1.DeviceClaim{
 							Requests: []resourcev1.DeviceRequest{
@@ -782,10 +768,8 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 
 				stepf("creating a ResourceClaim with a requests asking for 1 CPU with count 2")
 				cpuClaim := &resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace:    fxt.Namespace.Name,
-						GenerateName: "claim-multicount-request-",
-					},
+					Namespace:    fxt.Namespace.Name,
+					GenerateName: "claim-multicount-request-",
 					Spec: resourcev1.ResourceClaimSpec{
 						Devices: resourcev1.DeviceClaim{
 							Requests: []resourcev1.DeviceRequest{
@@ -860,11 +844,9 @@ var _ = ginkgo.Describe("CPU Allocation", ginkgo.Serial, ginkgo.Ordered, ginkgo.
 					stepf("creating ResourceClaim %s with cpuset %s", tc.name, tc.cpuset.String())
 
 					claim := &resourcev1.ResourceClaim{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: fxt.Namespace.Name,
-							Name:      tc.name,
-						},
-						Spec: makeResourceClaimSpecWithOpaqueConfig(1, true, tc.cpuset.String()),
+						Namespace: fxt.Namespace.Name,
+						Name:      tc.name,
+						Spec:      makeResourceClaimSpecWithOpaqueConfig(1, true, tc.cpuset.String()),
 					}
 					createdClaim, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Create(ctx, claim, metav1.CreateOptions{})
 					gomega.Expect(err).ToNot(gomega.HaveOccurred())
