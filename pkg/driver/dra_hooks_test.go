@@ -41,7 +41,6 @@ import (
 	"github.com/stretchr/testify/require"
 	resourceapi "k8s.io/api/resource/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
@@ -694,7 +693,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: "my-claim"},
+					UID: claimUID, Name: "my-claim",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -723,7 +722,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: "my-claim"},
+					UID: claimUID, Name: "my-claim",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -765,7 +764,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			name:        "claim with no allocation",
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
-				{ObjectMeta: metav1.ObjectMeta{UID: "claim-no-alloc"}},
+				{UID: "claim-no-alloc"},
 			},
 			expectedResultsCount: 1,
 			expectedError:        true,
@@ -775,7 +774,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: "claim-other-driver"},
+					UID: "claim-other-driver",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -795,7 +794,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: "claim-dev-not-found"},
+					UID: "claim-dev-not-found",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -816,7 +815,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			mockCdiAddError: fmt.Errorf("cdi add error"),
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: "claim-cdi-fails"},
+					UID: "claim-cdi-fails",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -836,7 +835,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: "my-claim"},
+					UID: claimUID, Name: "my-claim",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -868,7 +867,7 @@ func TestPrepareResourceClaims(t *testing.T) {
 			},
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: "claim1", Name: "claim1", Namespace: "default"},
+					UID: "claim1", Name: "claim1", Namespace: "default",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -1188,7 +1187,7 @@ func TestPrepareResourceClaimsRejectAdminAccess(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: "my-claim"},
+					UID: claimUID, Name: "my-claim",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -1211,7 +1210,7 @@ func TestPrepareResourceClaimsRejectAdminAccess(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: "my-claim"},
+					UID: claimUID, Name: "my-claim",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -1234,7 +1233,7 @@ func TestPrepareResourceClaimsRejectAdminAccess(t *testing.T) {
 			setupDriver: baseCPUDriver,
 			claims: []*resourceapi.ResourceClaim{
 				{
-					ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: "my-claim"},
+					UID: claimUID, Name: "my-claim",
 					Status: resourceapi.ResourceClaimStatus{
 						Allocation: &resourceapi.AllocationResult{
 							Devices: resourceapi.DeviceAllocationResult{
@@ -2026,7 +2025,7 @@ func TestPrepareResourceClaimsRepeatedCalls(t *testing.T) {
 			makeClaim := func(results []resourceapi.DeviceRequestAllocationResult) []*resourceapi.ResourceClaim {
 				return []*resourceapi.ResourceClaim{
 					{
-						ObjectMeta: metav1.ObjectMeta{UID: claimUID},
+						UID: claimUID,
 						Status: resourceapi.ResourceClaimStatus{
 							Allocation: &resourceapi.AllocationResult{
 								Devices: resourceapi.DeviceAllocationResult{Results: results},
@@ -2350,7 +2349,7 @@ func newDriverWithAllocatedClaim(t *testing.T, logger logr.Logger, claimUID type
 
 func testClaimWithResults(claimUID types.UID, results []resourceapi.DeviceRequestAllocationResult) *resourceapi.ResourceClaim {
 	return &resourceapi.ResourceClaim{
-		ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: string(claimUID)},
+		UID: claimUID, Name: string(claimUID),
 		Status: resourceapi.ResourceClaimStatus{
 			Allocation: &resourceapi.AllocationResult{
 				Devices: resourceapi.DeviceAllocationResult{
@@ -2416,7 +2415,7 @@ func TestPrepareGroupedResourceClaimMachineModeRejectsMultiDeviceRequests(t *tes
 				newMockCdiMgr(),
 			)
 			claim := &resourceapi.ResourceClaim{
-				ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: string(claimUID)},
+				UID: claimUID, Name: string(claimUID),
 				Spec: resourceapi.ResourceClaimSpec{
 					Devices: resourceapi.DeviceClaim{Requests: []resourceapi.DeviceRequest{tc.request}},
 				},
@@ -2453,7 +2452,7 @@ func testClaim(claimUID types.UID, driverName, poolName string, consumedCapacity
 		})
 	}
 	return &resourceapi.ResourceClaim{
-		ObjectMeta: metav1.ObjectMeta{UID: claimUID, Name: string(claimUID)},
+		UID: claimUID, Name: string(claimUID),
 		Status: resourceapi.ResourceClaimStatus{
 			Allocation: &resourceapi.AllocationResult{
 				Devices: resourceapi.DeviceAllocationResult{
@@ -2470,12 +2469,10 @@ func testClaimWithOpaqueConfig(claimUID types.UID, driverName, poolName string, 
 		{
 			Source:   resourceapi.AllocationConfigSourceClaim,
 			Requests: []string{string(claimUID)},
-			DeviceConfiguration: resourceapi.DeviceConfiguration{
-				Opaque: &resourceapi.OpaqueDeviceConfiguration{
-					Driver: driverName,
-					Parameters: runtime.RawExtension{
-						Raw: []byte(fmt.Sprintf(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "%s"}}`, cpusetVal)),
-					},
+			Opaque: &resourceapi.OpaqueDeviceConfiguration{
+				Driver: driverName,
+				Parameters: runtime.RawExtension{
+					Raw: []byte(fmt.Sprintf(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "%s"}}`, cpusetVal)),
 				},
 			},
 		},
@@ -2528,24 +2525,20 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 					claim.Status.Allocation.Devices.Config = []resourceapi.DeviceAllocationConfiguration{
 						{
 							Source: resourceapi.AllocationConfigSourceClaim,
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: "dra.gpu",
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`"gpuId": "gpu-0"}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: "dra.gpu",
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`"gpuId": "gpu-0"}`),
 								},
 							},
 						},
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
 								},
 							},
 						},
@@ -2566,12 +2559,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1beta1", "cpuConfig": {"cpuset": "0,4"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1beta1", "cpuConfig": {"cpuset": "0,4"}}`),
 								},
 							},
 						},
@@ -2592,12 +2583,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClass,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
 								},
 							},
 						},
@@ -2618,12 +2607,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"different-request-name"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
 								},
 							},
 						},
@@ -2644,12 +2631,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
 								},
 							},
 						},
@@ -2670,12 +2655,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1", "req-2"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
 								},
 							},
 						},
@@ -2697,12 +2680,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "2,6"}}`),
 								},
 							},
 						},
@@ -2754,12 +2735,10 @@ func TestOpaqueConfigAllocation(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: testDriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "0,4"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: testDriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion": "v1alpha1", "cpuConfig": {"cpuset": "0,4"}}`),
 								},
 							},
 						},

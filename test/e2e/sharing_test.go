@@ -126,11 +126,9 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 			stepf("creating a cpu ResourceClaim on %q", fxt.Namespace.Name)
 			cpuClaim := resourcev1.ResourceClaim{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace: fxt.Namespace.Name,
-					Name:      "claim-cpu-1",
-				},
-				Spec: makeResourceClaimSpec(1, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
+				Namespace: fxt.Namespace.Name,
+				Name:      "claim-cpu-1",
+				Spec:      makeResourceClaimSpec(1, cpuDeviceMode == driverconfigv1alpha1.CPUDeviceModeGrouped),
 			}
 
 			var err error
@@ -147,10 +145,8 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 
 		ginkgo.It("should fail to run pods which share a claim", func(ctx context.Context) {
 			testPod := v1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace:    fxt.Namespace.Name,
-					GenerateName: "pod-with-cpu-claim-",
-				},
+				Namespace:    fxt.Namespace.Name,
+				GenerateName: "pod-with-cpu-claim-",
 				Spec: v1.PodSpec{
 					RestartPolicy: v1.RestartPolicyNever,
 					Containers: []v1.Container{
@@ -233,7 +229,7 @@ var _ = ginkgo.Describe("Claim sharing", ginkgo.Serial, ginkgo.Ordered, ginkgo.C
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 			gomega.Expect(createdPod.Spec.Containers).To(gomega.HaveLen(2))
 
-			expectNodeAllocatableClaimStatus(ctx, fxt.K8SClientset, createdPod, 1, publishNodeAllocatableMapping)
+			expectExtraNodeAllocatableCPUs(ctx, fxt.K8SClientset, createdPod, 1, 1, publishNodeAllocatableMapping)
 
 			alloc0 := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[0].Name)
 			alloc1 := getTesterCPUAllocation(ctx, fxt.K8SClientset, createdPod, createdPod.Spec.Containers[1].Name)

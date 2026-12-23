@@ -43,7 +43,7 @@ func newClientset(objects ...runtime.Object) *fake.Clientset {
 }
 
 func TestSetupWaitsForDefaultServiceAccount(t *testing.T) {
-	sa := &v1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: "default", Namespace: testNamespace}}
+	sa := &v1.ServiceAccount{Name: "default", Namespace: testNamespace}
 	fxt := &Fixture{K8SClientset: newClientset(sa), Log: logr.Discard()}
 	if err := fxt.Setup(t.Context()); err != nil {
 		t.Fatalf("Setup: %v", err)

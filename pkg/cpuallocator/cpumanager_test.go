@@ -61,12 +61,10 @@ func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"other-request"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
 								},
 							},
 						},
@@ -87,12 +85,10 @@ func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: "other-driver",
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: "other-driver",
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
 								},
 							},
 						},
@@ -113,12 +109,10 @@ func TestCPUManagerGetPreferredCPUs(t *testing.T) {
 						{
 							Source:   resourceapi.AllocationConfigSourceClaim,
 							Requests: []string{"claim-1"},
-							DeviceConfiguration: resourceapi.DeviceConfiguration{
-								Opaque: &resourceapi.OpaqueDeviceConfiguration{
-									Driver: dracpuapi.DriverName,
-									Parameters: runtime.RawExtension{
-										Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
-									},
+							Opaque: &resourceapi.OpaqueDeviceConfiguration{
+								Driver: dracpuapi.DriverName,
+								Parameters: runtime.RawExtension{
+									Raw: []byte(`{"apiVersion":"v1alpha1","cpuConfig":{"cpuset":"0,2"}}`),
 								},
 							},
 						},

@@ -22,7 +22,6 @@ import (
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -47,17 +46,17 @@ func TestDeleteNamespacedObjects(t *testing.T) {
 		{
 			name: "no labeled objects",
 			objects: []runtime.Object{
-				&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "unrelated", Namespace: namespace}},
-				&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "elsewhere", Namespace: "other", Labels: ownedLabels}},
+				&corev1.Pod{Name: "unrelated", Namespace: namespace},
+				&corev1.Pod{Name: "elsewhere", Namespace: "other", Labels: ownedLabels},
 			},
 			wantDone: true,
 		},
 		{
 			name: "delete each labeled object type",
 			objects: []runtime.Object{
-				&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "pod", Namespace: namespace, UID: "pod-uid", Labels: ownedLabels}},
-				&resourcev1.ResourceClaim{ObjectMeta: metav1.ObjectMeta{Name: "claim", Namespace: namespace, UID: "claim-uid", Labels: ownedLabels}},
-				&resourcev1.ResourceClaimTemplate{ObjectMeta: metav1.ObjectMeta{Name: "template", Namespace: namespace, UID: "template-uid", Labels: ownedLabels}},
+				&corev1.Pod{Name: "pod", Namespace: namespace, UID: "pod-uid", Labels: ownedLabels},
+				&resourcev1.ResourceClaim{Name: "claim", Namespace: namespace, UID: "claim-uid", Labels: ownedLabels},
+				&resourcev1.ResourceClaimTemplate{Name: "template", Namespace: namespace, UID: "template-uid", Labels: ownedLabels},
 			},
 			wantDeleteUID: map[schema.GroupVersionResource]map[string]types.UID{
 				podsGVR:      {"pod": "pod-uid"},

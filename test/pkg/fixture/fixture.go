@@ -96,9 +96,7 @@ func (fxt *Fixture) Setup(ctx context.Context) error {
 			generateName += fxt.Prefix + "-"
 		}
 		ns = &v1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				GenerateName: generateName,
-			},
+			GenerateName: generateName,
 		}
 	}
 	nsCreated, err := fxt.K8SClientset.CoreV1().Namespaces().Create(ctx, ns, metav1.CreateOptions{})
@@ -216,7 +214,7 @@ func checkExistingNamespace(ctx context.Context, cs kubernetes.Interface) (*v1.N
 	ns, err := cs.CoreV1().Namespaces().Get(ctx, nsName, metav1.GetOptions{})
 	if err != nil {
 		if apierrors.IsNotFound(err) {
-			return &v1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: nsName}}, false, nil
+			return &v1.Namespace{Name: nsName}, false, nil
 		}
 		return &v1.Namespace{}, false, err
 	}

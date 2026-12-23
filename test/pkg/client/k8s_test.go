@@ -47,7 +47,7 @@ func TestCreateInjectsTestResourceLabel(t *testing.T) {
 			resource: "pods",
 			create: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
 				return cs.CoreV1().Pods(namespace).Create(ctx, &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{Name: "pod"},
+					Name: "pod",
 				}, metav1.CreateOptions{})
 			},
 			read: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
@@ -58,7 +58,7 @@ func TestCreateInjectsTestResourceLabel(t *testing.T) {
 			name: "namespace",
 			create: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
 				return cs.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{
-					ObjectMeta: metav1.ObjectMeta{Name: "namespace"},
+					Name: "namespace",
 				}, metav1.CreateOptions{})
 			},
 			read: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
@@ -70,7 +70,7 @@ func TestCreateInjectsTestResourceLabel(t *testing.T) {
 			resource: "resourceclaims",
 			create: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
 				return cs.ResourceV1().ResourceClaims(namespace).Create(ctx, &resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{Name: "claim"},
+					Name: "claim",
 				}, metav1.CreateOptions{})
 			},
 			read: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
@@ -82,7 +82,7 @@ func TestCreateInjectsTestResourceLabel(t *testing.T) {
 			resource: "resourceclaimtemplates",
 			create: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
 				return cs.ResourceV1().ResourceClaimTemplates(namespace).Create(ctx, &resourcev1.ResourceClaimTemplate{
-					ObjectMeta: metav1.ObjectMeta{Name: "template"},
+					Name: "template",
 				}, metav1.CreateOptions{})
 			},
 			read: func(ctx context.Context, cs kubernetes.Interface) (metav1.Object, error) {
@@ -144,10 +144,8 @@ func TestUpdateDoesNotInjectTestResourceLabel(t *testing.T) {
 	pods := cs.CoreV1().Pods("test")
 
 	created, err := pods.Create(ctx, &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:   "pod",
-			Labels: map[string]string{"app": "test"},
-		},
+		Name:   "pod",
+		Labels: map[string]string{"app": "test"},
 	}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("cannot create pod: %v", err)
@@ -180,7 +178,7 @@ func TestWithoutCreateLabelInjection(t *testing.T) {
 	}
 
 	created, err := cs.CoreV1().Pods("test").Create(ctx, &corev1.Pod{
-		ObjectMeta: metav1.ObjectMeta{Name: "pod"},
+		Name: "pod",
 	}, metav1.CreateOptions{})
 	if err != nil {
 		t.Fatalf("cannot create pod: %v", err)
@@ -229,7 +227,7 @@ func TestResourceClaimTemplateCreateLabels(t *testing.T) {
 				t.Fatalf("create clientset: %v", err)
 			}
 			template := &resourcev1.ResourceClaimTemplate{
-				ObjectMeta: metav1.ObjectMeta{Name: "template", Labels: tc.labels},
+				Name: "template", Labels: tc.labels,
 				Spec: resourcev1.ResourceClaimTemplateSpec{
 					ObjectMeta: metav1.ObjectMeta{Labels: tc.labels},
 				},

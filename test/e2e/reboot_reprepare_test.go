@@ -390,11 +390,9 @@ func createClaim(ctx context.Context, fxt *fixture.Fixture, name string, cpus in
 
 	stepf("creating the ResourceClaim %q asking for %d CPUs", name, cpus)
 	claim := &resourcev1.ResourceClaim{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: fxt.Namespace.Name,
-			Name:      name,
-		},
-		Spec: makeResourceClaimSpec(cpus, grouped),
+		Namespace: fxt.Namespace.Name,
+		Name:      name,
+		Spec:      makeResourceClaimSpec(cpus, grouped),
 	}
 	created, err := fxt.K8SClientset.ResourceV1().ResourceClaims(fxt.Namespace.Name).Create(ctx, claim, metav1.CreateOptions{})
 	gomega.Expect(err).ToNot(gomega.HaveOccurred())

@@ -45,11 +45,9 @@ type resourceRegistration[T runtime.Object, C resourceLister[T]] struct {
 
 func registerResource[T runtime.Object, C resourceLister[T]](gvr schema.GroupVersionResource, client func(kubernetes.Interface, string) C) resourceRegistration[T, C] {
 	return resourceRegistration[T, C]{
-		registeredResource: registeredResource{
-			gvr: gvr,
-			list: func(ctx context.Context, cs kubernetes.Interface, namespace string, opts metav1.ListOptions) (runtime.Object, error) {
-				return client(cs, namespace).List(ctx, opts)
-			},
+		gvr: gvr,
+		list: func(ctx context.Context, cs kubernetes.Interface, namespace string, opts metav1.ListOptions) (runtime.Object, error) {
+			return client(cs, namespace).List(ctx, opts)
 		},
 		client: client,
 	}

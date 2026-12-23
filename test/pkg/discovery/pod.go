@@ -18,15 +18,12 @@ package discovery
 
 import (
 	v1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func MakePod(ns, image string) *v1.Pod {
 	return &v1.Pod{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "discovery-pod",
-			Namespace: ns,
-		},
+		Name:      "discovery-pod",
+		Namespace: ns,
 		Spec: v1.PodSpec{
 			Containers: []v1.Container{
 				{

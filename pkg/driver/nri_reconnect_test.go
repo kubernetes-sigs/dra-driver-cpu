@@ -125,8 +125,11 @@ func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
 		stub.WithOnClose(func() {}),
 	)
 	require.NoError(t, err)
-	runDone := make(chan error, 1)
-	go func() { runDone <- runNRIPluginWithRetry(ctx, plugin, maxAttempts) }()
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		_ = runNRIPluginWithRetry(ctx, plugin, maxAttempts)
+	}()
 	t.Cleanup(func() {
 		cancel()
 		plugin.Stop()

@@ -23,7 +23,6 @@ import (
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	corev1 "k8s.io/api/core/v1"
 	resourcev1 "k8s.io/api/resource/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -103,68 +102,54 @@ func TestListNamespacedObjects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cs := fake.NewClientset(
 				&corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "pod",
-						Namespace: "test",
-						UID:       "pod-uid",
-						Labels: map[string]string{
-							"owner":   "suite",
-							"fixture": "one",
-							"empty":   "",
-						},
+					Name:      "pod",
+					Namespace: "test",
+					UID:       "pod-uid",
+					Labels: map[string]string{
+						"owner":   "suite",
+						"fixture": "one",
+						"empty":   "",
 					},
 				},
 				&resourcev1.ResourceClaim{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "claim",
-						Namespace: "test",
-						UID:       "claim-uid",
-						Labels: map[string]string{
-							"owner":   "suite",
-							"fixture": "two",
-						},
+					Name:      "claim",
+					Namespace: "test",
+					UID:       "claim-uid",
+					Labels: map[string]string{
+						"owner":   "suite",
+						"fixture": "two",
 					},
 				},
 				&resourcev1.ResourceClaimTemplate{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "template",
-						Namespace: "test",
-						UID:       "template-uid",
-						Labels: map[string]string{
-							"owner": "suite",
-						},
+					Name:      "template",
+					Namespace: "test",
+					UID:       "template-uid",
+					Labels: map[string]string{
+						"owner": "suite",
 					},
 				},
 				&corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "unrelated",
-						Namespace: "test",
-					},
+					Name:      "unrelated",
+					Namespace: "test",
 				},
 				&corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "elsewhere",
-						Namespace: "other",
-						Labels: map[string]string{
-							"owner": "suite",
-						},
+					Name:      "elsewhere",
+					Namespace: "other",
+					Labels: map[string]string{
+						"owner": "suite",
 					},
 				},
 				&corev1.Namespace{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-						Labels: map[string]string{
-							"owner": "suite",
-						},
+					Name: "test",
+					Labels: map[string]string{
+						"owner": "suite",
 					},
 				},
 				&corev1.ConfigMap{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "unwrapped",
-						Namespace: "test",
-						Labels: map[string]string{
-							"owner": "suite",
-						},
+					Name:      "unwrapped",
+					Namespace: "test",
+					Labels: map[string]string{
+						"owner": "suite",
 					},
 				},
 			)

@@ -29,7 +29,6 @@ import (
 
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/portforward"
 	v1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	clientportforward "k8s.io/client-go/tools/portforward"
@@ -71,7 +70,7 @@ func TestWithHTTP(t *testing.T) {
 			if tc.cancelBeforeStart {
 				cancel()
 			}
-			pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "driver"}}
+			pod := &v1.Pod{Namespace: "default", Name: "driver"}
 			var addr string
 			err = portforward.WithHTTP(ctx, client, config, pod, 8080, io.Discard, func(baseURL string) {
 				addr = strings.TrimPrefix(baseURL, "http://")
