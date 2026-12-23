@@ -19,6 +19,7 @@ package metrics
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ import (
 
 func TestDescriptors(t *testing.T) {
 	descriptors := Descriptors()
-	require.Len(t, descriptors, 13)
+	require.Len(t, descriptors, 18)
 
 	names := make([]string, 0, len(descriptors))
 	for _, desc := range descriptors {
@@ -54,6 +55,11 @@ func TestDescriptors(t *testing.T) {
 		"dra_cpu_nri_create_container_duration_seconds",
 		"dra_cpu_nri_stop_container_duration_seconds",
 		"dra_cpu_nri_remove_container_duration_seconds",
+		"dra_cpu_checkpoint_write_duration_seconds",
+		"dra_cpu_checkpoint_serialize_duration_seconds",
+		"dra_cpu_checkpoint_store_duration_seconds",
+		"dra_cpu_checkpoint_loads_total",
+		"dra_cpu_checkpoint_load_duration_seconds",
 	}, names)
 	require.Equal(t, []string{"result"}, descriptors[4].Labels)
 	require.Equal(t, []string{"result"}, descriptors[5].Labels)
@@ -85,6 +91,11 @@ func TestNewRegistersExpectedMetricFamilies(t *testing.T) {
 	require.Equal(t, []string{
 		"dra_cpu_allocated_cpus",
 		"dra_cpu_available_cpus",
+		"dra_cpu_checkpoint_load_duration_seconds",
+		"dra_cpu_checkpoint_loads_total",
+		"dra_cpu_checkpoint_serialize_duration_seconds",
+		"dra_cpu_checkpoint_store_duration_seconds",
+		"dra_cpu_checkpoint_write_duration_seconds",
 		"dra_cpu_claim_allocated_cpus",
 		"dra_cpu_nri_create_container_duration_seconds",
 		"dra_cpu_nri_remove_container_duration_seconds",
@@ -113,6 +124,12 @@ func TestMetricsRecordsCollectors(t *testing.T) {
 	m.RecordPrepare(ResultError, 250*time.Millisecond)
 	m.RecordUnprepare(ResultSuccess, 100*time.Millisecond)
 	m.RecordClaimAllocatedCPUs(2)
+	m.RecordCheckpointWrite(nil, 2*time.Millisecond)
+	m.RecordCheckpointWrite(errors.New("write failed"), 3*time.Millisecond)
+	m.RecordCheckpointSerialize(nil, 3*time.Millisecond)
+	m.RecordCheckpointStore(nil, 4*time.Millisecond)
+	m.RecordCheckpointLoad(nil, 5*time.Millisecond)
+	m.RecordCheckpointLoad(errors.New("load failed"), 6*time.Millisecond)
 
 	require.InDelta(t, 2, testutil.ToFloat64(m.allocatedCPUs), 0.01)
 	require.InDelta(t, 6, testutil.ToFloat64(m.availableCPUs), 0.01)
@@ -128,6 +145,17 @@ func TestMetricsRecordsCollectors(t *testing.T) {
 	require.Equal(t, 1, testutil.CollectAndCount(m.prepareClaimDuration))
 	require.Equal(t, 1, testutil.CollectAndCount(m.unprepareClaimDuration))
 	require.Equal(t, 1, testutil.CollectAndCount(m.claimAllocatedCPUs))
+	// The result labels are pre-warmed, so each histogram family has three series.
+	require.Equal(t, 3, testutil.CollectAndCount(m.checkpointWriteDuration))
+	require.Equal(t, 3, testutil.CollectAndCount(m.checkpointSerializeDuration))
+	require.Equal(t, 3, testutil.CollectAndCount(m.checkpointStoreDuration))
+	require.EqualValues(t, 2, histogramSampleCount(t, reg, checkpointWriteDurationSpec.name))
+	require.EqualValues(t, 1, histogramSampleCount(t, reg, checkpointStoreDurationSpec.name))
+	require.EqualValues(t, 1, histogramSampleCount(t, reg, checkpointSerializeDurationSpec.name))
+	require.InDelta(t, 1, testutil.ToFloat64(m.checkpointLoads.WithLabelValues(ResultSuccess.String())), 0.01)
+	require.InDelta(t, 1, testutil.ToFloat64(m.checkpointLoads.WithLabelValues(ResultError.String())), 0.01)
+	// The load duration is a gauge, so it holds the last observed load.
+	require.InDelta(t, (6 * time.Millisecond).Seconds(), testutil.ToFloat64(m.checkpointLoadDuration), 0.0001)
 }
 
 func TestDescriptorsMatchRegisteredCollectors(t *testing.T) {
@@ -167,6 +195,28 @@ func TestMetricsRejectsUnboundedResultLabels(t *testing.T) {
 	requireMetricLabelValueAbsent(t, reg, "dra_cpu_unprepare_claims_total", "result", "permission-denied")
 }
 
+func TestCheckpointMetricsRejectUnboundedLabels(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := New(reg)
+
+	// The checkpoint metrics take an error, so any error message must land in the
+	// bounded `result` domain instead of creating a label value per message.
+	m.RecordCheckpointWrite(errors.New("disk-full"), time.Second)
+	m.RecordCheckpointSerialize(errors.New("disk-full"), time.Second)
+	m.RecordCheckpointStore(errors.New("permission-denied"), time.Second)
+	m.RecordCheckpointLoad(errors.New("corrupt"), time.Second)
+
+	require.EqualValues(t, 1, histogramSampleCount(t, reg, checkpointWriteDurationSpec.name))
+	require.EqualValues(t, 1, histogramSampleCount(t, reg, checkpointStoreDurationSpec.name))
+	require.InDelta(t, 1, testutil.ToFloat64(m.checkpointLoads.WithLabelValues(ResultError.String())), 0.01)
+
+	for _, family := range []string{checkpointWriteDurationSpec.name, checkpointSerializeDurationSpec.name, checkpointStoreDurationSpec.name, checkpointLoadsSpec.name} {
+		for _, value := range []string{"disk-full", "permission-denied", "corrupt"} {
+			requireMetricLabelValueAbsent(t, reg, family, "result", value)
+		}
+	}
+}
+
 func TestNoopRecorder(t *testing.T) {
 	recorder := Noop()
 
@@ -175,6 +225,10 @@ func TestNoopRecorder(t *testing.T) {
 		recorder.RecordPrepare(ResultSuccess, time.Second)
 		recorder.RecordUnprepare(ResultError, time.Second)
 		recorder.RecordClaimAllocatedCPUs(4)
+		recorder.RecordCheckpointWrite(nil, time.Second)
+		recorder.RecordCheckpointSerialize(nil, time.Second)
+		recorder.RecordCheckpointStore(nil, time.Second)
+		recorder.RecordCheckpointLoad(errors.New("load failed"), time.Second)
 	})
 }
 
@@ -193,4 +247,22 @@ func requireMetricLabelValueAbsent(t *testing.T, reg *prometheus.Registry, metri
 			}
 		}
 	}
+}
+
+// histogramSampleCount returns the number of observations recorded for a histogram family.
+func histogramSampleCount(t *testing.T, reg *prometheus.Registry, name string) uint64 {
+	t.Helper()
+	families, err := reg.Gather()
+	require.NoError(t, err)
+	for _, family := range families {
+		if family.GetName() != name {
+			continue
+		}
+		var count uint64
+		for _, metric := range family.Metric {
+			count += metric.GetHistogram().GetSampleCount()
+		}
+		return count
+	}
+	return 0
 }

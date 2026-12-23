@@ -63,6 +63,10 @@ func (m failingCheckpointManager) GetBootID() string {
 	return "67318ffa-61f1-4450-8e1d-2a8e6688c683" // random valid UUIDv4. No special meaning.
 }
 
+func (m failingCheckpointManager) Recorder() checkpoint.Recorder {
+	return checkpoint.NoopRecorder()
+}
+
 type recordingCheckpointManager struct {
 	checkpoint.Manager
 	createAttempts int
