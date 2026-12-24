@@ -105,8 +105,16 @@ func findDriverCmdlinePath(procRoot, processName string) (string, error) {
 		return "", err
 	}
 
+	// "dracpu gatherinfo" runs the driver binary, so this process has the
+	// driver's comm too. Read our PID through procRoot/self: procRoot can be
+	// the host procfs, where os.Getpid() does not apply.
+	self, err := os.Readlink(filepath.Join(procRoot, "self"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("read the PID of this process from %s/self: %w", procRoot, err)
+	}
+
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || entry.Name() == self {
 			continue
 		}
 		if _, err := strconv.Atoi(entry.Name()); err != nil {
@@ -118,12 +126,38 @@ func findDriverCmdlinePath(procRoot, processName string) (string, error) {
 		if err != nil {
 			continue
 		}
-		if strings.TrimSpace(string(comm)) == processName {
-			return filepath.Join(processRoot, "cmdline"), nil
+		if strings.TrimSpace(string(comm)) != processName {
+			continue
 		}
+		cmdlinePath := filepath.Join(processRoot, "cmdline")
+		// Another "dracpu gatherinfo" or "dracpu introspect" run shares the
+		// driver's comm as well. The driver rejects root flags combined with a
+		// subcommand, so a process whose command line names a subcommand is
+		// not the driver.
+		if cmdline, err := readCmdlineFile(cmdlinePath); err == nil && runsSubcommand(cmdline) {
+			continue
+		}
+		return cmdlinePath, nil
 	}
 
 	return "", fmt.Errorf("process %q not found under %s", processName, procRoot)
+}
+
+// runsSubcommand reports whether cmdline starts a dracpu subcommand rather
+// than the driver: like flag.Parse, the first argument that is not a flag (or
+// any argument after "--") is a subcommand.
+func runsSubcommand(cmdline []string) bool {
+	if len(cmdline) < 2 {
+		return false
+	}
+	switch arg := cmdline[1]; {
+	case arg == "--":
+		return len(cmdline) > 2
+	case arg == "-" || !strings.HasPrefix(arg, "-"):
+		return true
+	default:
+		return false
+	}
 }
 
 func createOutputFile(parentDir string, now time.Time, pid int) (*os.File, string, error) {
