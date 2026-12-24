@@ -49,7 +49,6 @@ func fakeTopology() *cpuinfo.CPUTopology {
 			SocketID:       socket,
 			NUMANodeID:     socket,
 			NumaNodeCPUSet: cpuset.New(socket*2, socket*2+1),
-			SiblingCPUID:   -1,
 		}
 	}
 	return &cpuinfo.CPUTopology{
@@ -314,7 +313,7 @@ func TestBuildValidatesDeviceAttributeValueCount(t *testing.T) {
 	topo := &cpuinfo.CPUTopology{
 		NumCPUs: 1,
 		CPUDetails: cpuinfo.CPUDetails{
-			0: {CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, SiblingCPUID: -1},
+			0: {CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0},
 		},
 	}
 	build := func(mapper *store.PCIeRootMapper) (device.BuildResult, error) {
@@ -400,4 +399,55 @@ func TestConsumedCPUCount(t *testing.T) {
 			require.Equal(t, tc.wantCount, got)
 		})
 	}
+}
+
+func TestBuildMultiWaySMT(t *testing.T) {
+	topo := &cpuinfo.CPUTopology{
+		NumCPUs:      8,
+		NumCores:     2,
+		NumSockets:   1,
+		NumNUMANodes: 1,
+		SMTEnabled:   true,
+		CPUDetails: cpuinfo.CPUDetails{
+			0: {CpuID: 0, CoreID: 0, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(2, 4, 6)},
+			1: {CpuID: 1, CoreID: 1, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(3, 5, 7)},
+			2: {CpuID: 2, CoreID: 0, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(0, 4, 6)},
+			3: {CpuID: 3, CoreID: 1, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(1, 5, 7)},
+			4: {CpuID: 4, CoreID: 0, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(0, 2, 6)},
+			5: {CpuID: 5, CoreID: 1, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(1, 3, 7)},
+			6: {CpuID: 6, CoreID: 0, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(0, 2, 4)},
+			7: {CpuID: 7, CoreID: 1, SocketID: 0, NUMANodeID: 0, SiblingCPUs: cpuset.New(1, 3, 5)},
+		},
+	}
+
+	t.Run("individual mode groups all core siblings consecutively", func(t *testing.T) {
+		res, err := device.Build(device.BuildInput{
+			Inventory: device.Inventory{
+				CPUTopology:  topo,
+				ReservedCPUs: cpuset.New(),
+			},
+			Layout:         device.LayoutIndividual,
+			PCIeRootMapper: store.NewPCIeRootMapper(),
+		})
+		require.NoError(t, err)
+		require.Len(t, res.Devices, 8)
+		gotCPUs := make([]int64, 0, len(res.Devices))
+		for _, dev := range res.Devices {
+			gotCPUs = append(gotCPUs, *dev.Attributes[device.AttributeCPUID].IntValue)
+		}
+		require.Equal(t, []int64{0, 2, 4, 6, 1, 3, 5, 7}, gotCPUs)
+	})
+
+	t.Run("grouped mode with ext attrs rejects >2-way smtLayout v1", func(t *testing.T) {
+		_, err := device.Build(device.BuildInput{
+			Inventory: device.Inventory{
+				CPUTopology:  topo,
+				ReservedCPUs: cpuset.New(),
+			},
+			Layout:         device.LayoutNUMANode,
+			PCIeRootMapper: store.NewPCIeRootMapper(),
+			ExposeExtAttrs: true,
+		})
+		require.ErrorContains(t, err, "unsupported SMT level 4")
+	})
 }

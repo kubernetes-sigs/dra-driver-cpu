@@ -235,3 +235,25 @@ func (d CPUDetails) coresInUncoreCache(ids ...int) cpuset.CPUSet {
 	}
 	return cpuset.New(coreIDs...)
 }
+
+// HasSMT reports whether any logical CPU in this set has an SMT sibling.
+func (d CPUDetails) HasSMT() bool {
+	for _, info := range d {
+		if info.HasSMT() {
+			return true
+		}
+	}
+	return false
+}
+
+// MaxSMTLevel returns the highest per-core SMT level across CPUs in this set,
+// or 0 if the set is empty.
+func (d CPUDetails) MaxSMTLevel() int {
+	maxLevel := 0
+	for _, info := range d {
+		if level := info.SMTLevel(); level > maxLevel {
+			maxLevel = level
+		}
+	}
+	return maxLevel
+}

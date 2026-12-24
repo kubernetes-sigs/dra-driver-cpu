@@ -35,57 +35,72 @@ func TestPopulateCpuSiblings(t *testing.T) {
 	testCases := []struct {
 		name             string
 		input            []CPUInfo
-		expectedSiblings map[int]int
-		expectedError    string
+		expectedSiblings map[int]cpuset.CPUSet
 	}{
 		{
-			name: "2-way hyper-threading",
+			name: "2-way SMT",
 			input: []CPUInfo{
-				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0, SiblingCPUID: -1},
-				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 1, SiblingCPUID: -1},
-				{CpuID: 2, SocketID: 0, ClusterID: -1, CoreID: 0, SiblingCPUID: -1},
-				{CpuID: 3, SocketID: 0, ClusterID: -1, CoreID: 1, SiblingCPUID: -1},
+				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 1},
+				{CpuID: 2, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 3, SocketID: 0, ClusterID: -1, CoreID: 1},
 			},
-			expectedSiblings: map[int]int{0: 2, 1: 3, 2: 0, 3: 1},
+			expectedSiblings: map[int]cpuset.CPUSet{
+				0: cpuset.New(2),
+				1: cpuset.New(3),
+				2: cpuset.New(0),
+				3: cpuset.New(1),
+			},
 		},
 		{
-			name: "no hyper-threading",
+			name: "no SMT",
 			input: []CPUInfo{
-				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0, SiblingCPUID: -1},
-				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 1, SiblingCPUID: -1},
+				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 1},
 			},
-			expectedSiblings: map[int]int{0: -1, 1: -1},
+			expectedSiblings: map[int]cpuset.CPUSet{
+				0: cpuset.New(),
+				1: cpuset.New(),
+			},
 		},
 		{
-			name: "three-way SMT is unsupported",
+			name: "mixed 2-way and 1-way cores",
 			input: []CPUInfo{
-				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0, SiblingCPUID: -1},
-				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 0, SiblingCPUID: -1},
-				{CpuID: 2, SocketID: 0, ClusterID: -1, CoreID: 0, SiblingCPUID: -1},
+				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 2, SocketID: 0, ClusterID: -1, CoreID: 1},
 			},
-			expectedError: "unsupported SMT level 3",
+			expectedSiblings: map[int]cpuset.CPUSet{
+				0: cpuset.New(1),
+				1: cpuset.New(0),
+				2: cpuset.New(),
+			},
+		},
+		{
+			name: "3-way SMT",
+			input: []CPUInfo{
+				{CpuID: 0, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 1, SocketID: 0, ClusterID: -1, CoreID: 0},
+				{CpuID: 2, SocketID: 0, ClusterID: -1, CoreID: 0},
+			},
+			expectedSiblings: map[int]cpuset.CPUSet{
+				0: cpuset.New(1, 2),
+				1: cpuset.New(0, 2),
+				2: cpuset.New(0, 1),
+			},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := populateCpuSiblings(tc.input)
-			if tc.expectedError != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.expectedError) {
-					t.Fatalf("populateCpuSiblings() error = %v, want error containing %q", err, tc.expectedError)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("populateCpuSiblings() failed: %v", err)
-			}
-			infoMap := make(map[int]CPUInfo)
+			populateCpuSiblings(tc.input)
+			infoMap := make(map[int]CPUInfo, len(tc.input))
 			for _, info := range tc.input {
 				infoMap[info.CpuID] = info
 			}
-			for cpuID, expectedSiblingID := range tc.expectedSiblings {
-				if infoMap[cpuID].SiblingCPUID != expectedSiblingID {
-					t.Errorf("cpu %d: expected sibling %d, got %d", cpuID, expectedSiblingID, infoMap[cpuID].SiblingCPUID)
+			for cpuID, expectedSiblings := range tc.expectedSiblings {
+				if !infoMap[cpuID].SiblingCPUs.Equals(expectedSiblings) {
+					t.Errorf("cpu %d: expected siblings %s, got %s", cpuID, expectedSiblings, infoMap[cpuID].SiblingCPUs)
 				}
 			}
 		})
@@ -245,10 +260,10 @@ func TestGetCPUInfos(t *testing.T) {
 				hybrid:                false,
 			},
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 2, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 3, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 2, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 0, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 3, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(2), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(3), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 2, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(0), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 3, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(1), CoreType: CoreTypeStandard, UncoreCacheID: 0},
 			},
 		},
 		{
@@ -262,8 +277,8 @@ func TestGetCPUInfos(t *testing.T) {
 				hybrid:                false,
 			},
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
 			},
 		},
 		{
@@ -277,14 +292,14 @@ func TestGetCPUInfos(t *testing.T) {
 				hybrid:                false,
 			},
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 2, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 3, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 2, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 0, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 3, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: 1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 4, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUID: 6, CoreType: CoreTypeStandard, UncoreCacheID: 1},
-				{CpuID: 5, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUID: 7, CoreType: CoreTypeStandard, UncoreCacheID: 1},
-				{CpuID: 6, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUID: 4, CoreType: CoreTypeStandard, UncoreCacheID: 1},
-				{CpuID: 7, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUID: 5, CoreType: CoreTypeStandard, UncoreCacheID: 1},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(2), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(3), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 2, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(0), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 3, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(1), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 4, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUs: cpuset.New(6), CoreType: CoreTypeStandard, UncoreCacheID: 1},
+				{CpuID: 5, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUs: cpuset.New(7), CoreType: CoreTypeStandard, UncoreCacheID: 1},
+				{CpuID: 6, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUs: cpuset.New(4), CoreType: CoreTypeStandard, UncoreCacheID: 1},
+				{CpuID: 7, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, NumaNodeCPUSet: cpuset.New(4, 5, 6, 7), SiblingCPUs: cpuset.New(5), CoreType: CoreTypeStandard, UncoreCacheID: 1},
 			},
 		},
 		{
@@ -299,10 +314,10 @@ func TestGetCPUInfos(t *testing.T) {
 				eCores:                "2,3",
 			},
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypePerformance, UncoreCacheID: 0},
-				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypePerformance, UncoreCacheID: 0},
-				{CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypeEfficiency, UncoreCacheID: 0},
-				{CpuID: 3, CoreID: 3, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypeEfficiency, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypePerformance, UncoreCacheID: 0},
+				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypePerformance, UncoreCacheID: 0},
+				{CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypeEfficiency, UncoreCacheID: 0},
+				{CpuID: 3, CoreID: 3, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypeEfficiency, UncoreCacheID: 0},
 			},
 		},
 		{
@@ -317,8 +332,8 @@ func TestGetCPUInfos(t *testing.T) {
 				eCores:                "",
 			},
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUID: -1, CoreType: CoreTypePerformance, UncoreCacheID: 0},
-				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUID: -1, CoreType: CoreTypePerformance, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUs: cpuset.New(), CoreType: CoreTypePerformance, UncoreCacheID: 0},
+				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1), SiblingCPUs: cpuset.New(), CoreType: CoreTypePerformance, UncoreCacheID: 0},
 			},
 		},
 		{
@@ -333,10 +348,10 @@ func TestGetCPUInfos(t *testing.T) {
 				hybrid:                false,
 			},
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: 0, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: 0, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: 1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
-				{CpuID: 3, CoreID: 3, SocketID: 0, ClusterID: 1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: 0, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: 0, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: 1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 3, CoreID: 3, SocketID: 0, ClusterID: 1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0, 1, 2, 3), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
 			},
 		},
 	}
@@ -399,7 +414,7 @@ func TestGetCPUInfos_ErrorScenarios(t *testing.T) {
 			},
 			expectedErrorSubstring: "", // Should warn and continue
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
 			},
 		},
 		{
@@ -425,7 +440,7 @@ func TestGetCPUInfos_ErrorScenarios(t *testing.T) {
 			},
 			expectedErrorSubstring: "", // Should succeed with synthetic ID
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
 			},
 		},
 		{
@@ -435,7 +450,7 @@ func TestGetCPUInfos_ErrorScenarios(t *testing.T) {
 			},
 			expectedErrorSubstring: "", // Should succeed and map 65535 to -1
 			expectedInfos: []CPUInfo{
-				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0), SiblingCPUID: -1, CoreType: CoreTypeStandard, UncoreCacheID: 0},
+				{CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, NumaNodeCPUSet: cpuset.New(0), SiblingCPUs: cpuset.New(), CoreType: CoreTypeStandard, UncoreCacheID: 0},
 			},
 		},
 	}
@@ -642,12 +657,13 @@ func TestGetCPUTopology(t *testing.T) {
 	}
 }
 
-func TestGetCPUTopologyRejectsUnsupportedSMT(t *testing.T) {
+func TestGetCPUTopologySupportsMultiWaySMT(t *testing.T) {
 	logger := testr.New(t)
 	testCases := []struct {
-		name                   string
-		topology               fakeCPUTopology
-		expectedErrorSubstring string
+		name             string
+		topology         fakeCPUTopology
+		expectedLevel    int
+		expectedSiblings map[int]cpuset.CPUSet
 	}{
 		{
 			name: "three-way SMT",
@@ -658,7 +674,29 @@ func TestGetCPUTopologyRejectsUnsupportedSMT(t *testing.T) {
 				cpusPerCore:           3,
 				coresPerL3:            1,
 			},
-			expectedErrorSubstring: "unsupported SMT level 3",
+			expectedLevel: 3,
+			expectedSiblings: map[int]cpuset.CPUSet{
+				0: cpuset.New(1, 2),
+				1: cpuset.New(0, 2),
+				2: cpuset.New(0, 1),
+			},
+		},
+		{
+			name: "four-way SMT",
+			topology: fakeCPUTopology{
+				numSockets:            1,
+				numNumaNodesPerSocket: 1,
+				numCoresPerNumaNode:   1,
+				cpusPerCore:           4,
+				coresPerL3:            1,
+			},
+			expectedLevel: 4,
+			expectedSiblings: map[int]cpuset.CPUSet{
+				0: cpuset.New(1, 2, 3),
+				1: cpuset.New(0, 2, 3),
+				2: cpuset.New(0, 1, 3),
+				3: cpuset.New(0, 1, 2),
+			},
 		},
 	}
 
@@ -668,9 +706,24 @@ func TestGetCPUTopologyRejectsUnsupportedSMT(t *testing.T) {
 			t.Setenv("HOST_ROOT", tmpDir)
 			createFakeCPUTopology(t, tmpDir, tc.topology)
 
-			_, err := NewSystemCPUInfo(sysfs.Host()).GetCPUTopology(logger)
-			if err == nil || !strings.Contains(err.Error(), tc.expectedErrorSubstring) {
-				t.Fatalf("GetCPUTopology() error = %v, want error containing %q", err, tc.expectedErrorSubstring)
+			topo, err := NewSystemCPUInfo(sysfs.Host()).GetCPUTopology(logger)
+			if err != nil {
+				t.Fatalf("GetCPUTopology() unexpected error: %v", err)
+			}
+			if !topo.CPUDetails.HasSMT() {
+				t.Errorf("expected CPUDetails.HasSMT() to be true")
+			}
+			if got := topo.CPUDetails.MaxSMTLevel(); got != tc.expectedLevel {
+				t.Errorf("CPUDetails.MaxSMTLevel() = %d, want %d", got, tc.expectedLevel)
+			}
+			for cpuID, wantSiblings := range tc.expectedSiblings {
+				info := topo.CPUDetails[cpuID]
+				if !info.SiblingCPUs.Equals(wantSiblings) {
+					t.Errorf("cpu %d siblings = %s, want %s", cpuID, info.SiblingCPUs, wantSiblings)
+				}
+				if info.SMTLevel() != tc.expectedLevel {
+					t.Errorf("cpu %d SMTLevel() = %d, want %d", cpuID, info.SMTLevel(), tc.expectedLevel)
+				}
 			}
 		})
 	}

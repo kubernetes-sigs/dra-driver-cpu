@@ -135,14 +135,26 @@ type CPUInfo struct {
 	// NUMANodeCPUSet represents the set of CPUs that are in the same NUMA node.
 	NumaNodeCPUSet cpuset.CPUSet `json:"numaNodeCPUSet"`
 
-	// CPU Sibling of the CpuID
-	SiblingCPUID int `json:"sibling"`
+	// SiblingCPUs is the set of other logical CPUs sharing the same physical core.
+	// Empty for single-threaded cores. Omitted from JSON because cpuset.CPUSet has no JSON marshaler.
+	SiblingCPUs cpuset.CPUSet `json:"-"`
 
 	// Core Type (e-core or p-core)
 	CoreType CoreType `json:"coreType,omitempty"`
 
 	// UncoreCacheID is the L3 cache ID
 	UncoreCacheID int `json:"uncoreCacheID"`
+}
+
+// HasSMT reports whether this logical CPU shares its physical core with
+// at least one other online logical CPU.
+func (c CPUInfo) HasSMT() bool {
+	return !c.SiblingCPUs.IsEmpty()
+}
+
+// SMTLevel returns the number of online logical CPUs on this CPU's physical core.
+func (c CPUInfo) SMTLevel() int {
+	return c.SiblingCPUs.Size() + 1
 }
 
 // CPUTopology contains details of node cpu, where :
@@ -274,7 +286,7 @@ func (s *SystemCPUInfo) GetCPUInfos(logger logr.Logger) ([]CPUInfo, error) {
 			NUMANodeID:     -1,
 			NumaNodeCPUSet: cpuset.New(),
 			UncoreCacheID:  -1,
-			SiblingCPUID:   -1,
+			SiblingCPUs:    cpuset.New(),
 			CoreType:       CoreTypeUndefined,
 		}
 
@@ -296,9 +308,7 @@ func (s *SystemCPUInfo) GetCPUInfos(logger logr.Logger) ([]CPUInfo, error) {
 		cpuInfos = append(cpuInfos, cpuInfo)
 	}
 
-	if err := populateCpuSiblings(cpuInfos); err != nil {
-		return nil, err
-	}
+	populateCpuSiblings(cpuInfos)
 
 	return cpuInfos, nil
 }
@@ -454,46 +464,36 @@ func populateTopologyInfo(sfs sysfs.FS, cpuInfo *CPUInfo, logger logr.Logger) er
 	return nil
 }
 
-// TODO: Handle more complex sibling relationships (e.g. 4-way SMT) if needed in the future. For now we only handle 2-way hyperthreading which is the most common case.
-// Since we can't represent anything but 1 oe 2-way SMT (hyperthreading), these topologies are explicitly rejected.
-func populateCpuSiblings(cpuInfos []CPUInfo) error {
-	// Define a key struct to identify a unique physical core.
+func populateCpuSiblings(cpuInfos []CPUInfo) {
 	type coreLocation struct {
 		socket  int
 		cluster int
 		core    int
 	}
 
-	// Map each physical core to the list of logical CPUs (siblings) on it.
 	coreToCPU := make(map[coreLocation][]int)
 	for _, info := range cpuInfos {
 		key := coreLocation{socket: info.SocketID, cluster: info.ClusterID, core: info.CoreID}
 		coreToCPU[key] = append(coreToCPU[key], info.CpuID)
 	}
 
-	// Create a map of CPU ID -> index for fast updates.
 	cpuIndexMap := make(map[int]int, len(cpuInfos))
 	for i, info := range cpuInfos {
 		cpuIndexMap[info.CpuID] = i
 	}
 
-	// Iterate through the grouped CPUs and set the sibling IDs.
-	for location, siblingIds := range coreToCPU {
-		if len(siblingIds) > 2 {
-			return fmt.Errorf("unsupported SMT level %d for core socket %d, cluster %d, core %d", len(siblingIds), location.socket, location.cluster, location.core)
+	for _, coreCPUs := range coreToCPU {
+		if len(coreCPUs) <= 1 {
+			if len(coreCPUs) == 1 {
+				cpuInfos[cpuIndexMap[coreCPUs[0]]].SiblingCPUs = cpuset.New()
+			}
+			continue
 		}
-
-		// handle 2-way hyper-threading.
-		if len(siblingIds) == 2 {
-			cpu1Id, cpu2Id := siblingIds[0], siblingIds[1]
-			cpu1Index, cpu2Index := cpuIndexMap[cpu1Id], cpuIndexMap[cpu2Id]
-
-			cpuInfos[cpu1Index].SiblingCPUID = cpu2Id
-			cpuInfos[cpu2Index].SiblingCPUID = cpu1Id
+		coreSet := cpuset.New(coreCPUs...)
+		for _, cpuID := range coreCPUs {
+			cpuInfos[cpuIndexMap[cpuID]].SiblingCPUs = coreSet.Difference(cpuset.New(cpuID))
 		}
 	}
-
-	return nil
 }
 
 func readFile(sysfs fs.FS, filename string) (string, error) {

@@ -249,7 +249,7 @@ func makeCPUList(cpus []cpuinfo.CPUInfo) []gatherinfoapi.CPU {
 			ClusterID:      info.ClusterID,
 			NUMANodeID:     info.NUMANodeID,
 			NUMANodeCPUSet: info.NumaNodeCPUSet.String(),
-			Sibling:        info.SiblingCPUID,
+			Sibling:        legacySiblingCPUID(info),
 			UncoreCacheID:  info.UncoreCacheID,
 		}
 		if coreType := info.CoreType.String(); coreType != "" {
@@ -258,6 +258,15 @@ func makeCPUList(cpus []cpuinfo.CPUInfo) []gatherinfoapi.CPU {
 		out = append(out, cpu)
 	}
 	return out
+}
+
+// legacySiblingCPUID adapts per-core sibling sets to the v1 scalar sibling field,
+// which can only represent 1-way (-1) and 2-way SMT.
+func legacySiblingCPUID(info cpuinfo.CPUInfo) int {
+	if info.SiblingCPUs.Size() == 1 {
+		return info.SiblingCPUs.UnsortedList()[0]
+	}
+	return -1
 }
 
 // we need a complex config source because gatherinfo wants to progressively

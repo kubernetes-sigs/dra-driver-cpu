@@ -361,6 +361,55 @@ func assertCommonReport(t *testing.T, report gatherinfoapi.Report) {
 	}
 }
 
+func TestRunHandlesMultiWaySMT(t *testing.T) {
+	hostRoot := setupFakeHost(t, []byte("/dracpu\x00"))
+	writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", "online"), []byte("0-2\n"))
+	writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", "smt", "control"), []byte("on\n"))
+	writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "node", "node0", "cpulist"), []byte("0-2\n"))
+	for _, cpuID := range []string{"cpu0", "cpu1", "cpu2"} {
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "topology", "physical_package_id"), []byte("0\n"))
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "topology", "cluster_id"), []byte("0\n"))
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "topology", "core_id"), []byte("0\n"))
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "topology", "thread_siblings_list"), []byte("0-2\n"))
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "cache", "index3", "level"), []byte("3\n"))
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "cache", "index3", "shared_cpu_list"), []byte("0-2\n"))
+		writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "cache", "index3", "id"), []byte("0\n"))
+		if err := os.MkdirAll(filepath.Join(hostRoot, "sys", "devices", "system", "cpu", cpuID, "node0"), 0755); err != nil {
+			t.Fatalf("failed to create CPU NUMA node dir: %v", err)
+		}
+	}
+
+	outDir := filepath.Join(t.TempDir(), "reports")
+	if err := gatherinfo.Run([]string{"--output-dir=" + outDir}, gatherinfo.Options{}, testr.New(t)); err != nil {
+		t.Fatalf("Run() unexpected error on 3-way SMT host: %v", err)
+	}
+
+	entries, err := os.ReadDir(outDir)
+	if err != nil {
+		t.Fatalf("failed to read output dir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("got %d output files, want 1", len(entries))
+	}
+	raw, err := os.ReadFile(filepath.Join(outDir, entries[0].Name()))
+	if err != nil {
+		t.Fatalf("failed to read report: %v", err)
+	}
+	report := readReport(t, raw)
+
+	if !report.CPUDetails.Topology.SMTEnabled {
+		t.Fatalf("expected smtEnabled=true")
+	}
+	if len(report.CPUDetails.CPUs) != 3 {
+		t.Fatalf("expected 3 CPUs, got %d", len(report.CPUDetails.CPUs))
+	}
+	for _, cpu := range report.CPUDetails.CPUs {
+		if cpu.Sibling != -1 {
+			t.Fatalf("cpu %d sibling = %d, want -1 for >2-way SMT in v1 report", cpu.CPUID, cpu.Sibling)
+		}
+	}
+}
+
 func setupFakeHost(t *testing.T, driverCmdline []byte) string {
 	t.Helper()
 
