@@ -95,16 +95,8 @@ func TestRenderedDaemonSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, probe := range map[string]*corev1.Probe{
-		"liveness":  c.LivenessProbe,
-		"readiness": c.ReadinessProbe,
-	} {
-		if probe == nil || probe.HTTPGet == nil {
-			t.Fatalf("%s probe must use HTTP", name)
-		}
-		if probe.HTTPGet.Path != "/healthz" {
-			t.Fatalf("%s probe path = %q, want /healthz", name, probe.HTTPGet.Path)
-		}
+	if err := checkProbes(c); err != nil {
+		t.Fatal(err)
 	}
 	if err := checkCheckpoint(ds, *expectedCheckpoint); err != nil {
 		t.Fatal(err)
@@ -190,6 +182,43 @@ func checkRoot(ds *appsv1.DaemonSet, root string, wantFlag bool) error {
 		checkBinding(ds, c, pluginsVolume, path.Join(root, "plugins"), corev1.HostPathDirectory),
 		checkBinding(ds, c, registryVolume, path.Join(root, "plugins_registry"), corev1.HostPathDirectory),
 		checkFlag(c, root, wantFlag),
+	}
+	return errors.Join(errs...)
+}
+
+func checkProbes(c *corev1.Container) error {
+	const (
+		probePort                = "healthz"
+		minStartupTimeoutSeconds = 30
+	)
+	specs := []struct {
+		name  string
+		probe *corev1.Probe
+		path  string
+	}{
+		{name: "startup", probe: c.StartupProbe, path: "/readyz"},
+		{name: "liveness", probe: c.LivenessProbe, path: "/livez"},
+		{name: "readiness", probe: c.ReadinessProbe, path: "/readyz"},
+	}
+	var errs []error
+	for _, s := range specs {
+		if s.probe == nil || s.probe.HTTPGet == nil {
+			errs = append(errs, fmt.Errorf("%s probe must use HTTP", s.name))
+			continue
+		}
+		if s.probe.HTTPGet.Path != s.path {
+			errs = append(errs, fmt.Errorf("%s probe path = %q, want %q", s.name, s.probe.HTTPGet.Path, s.path))
+		}
+		if s.probe.HTTPGet.Port.String() != probePort {
+			errs = append(errs, fmt.Errorf("%s probe port = %q, want %q", s.name, s.probe.HTTPGet.Port.String(), probePort))
+		}
+	}
+	if c.StartupProbe != nil {
+		if c.StartupProbe.PeriodSeconds <= 0 || c.StartupProbe.FailureThreshold <= 0 {
+			errs = append(errs, fmt.Errorf("startup probe must set positive periodSeconds and failureThreshold"))
+		} else if window := int64(c.StartupProbe.PeriodSeconds) * int64(c.StartupProbe.FailureThreshold); window < minStartupTimeoutSeconds {
+			errs = append(errs, fmt.Errorf("startup probe window is %ds, want at least %ds to cover kubelet registration", window, minStartupTimeoutSeconds))
+		}
 	}
 	return errors.Join(errs...)
 }

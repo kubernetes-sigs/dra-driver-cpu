@@ -504,6 +504,13 @@ func (cp *CPUDriver) Stop() {
 	cp.draPlugin.Stop()
 }
 
+// HasSynchronized reports whether the driver has completed its initial NRI Synchronize.
+func (cp *CPUDriver) HasSynchronized() bool {
+	cp.stateMu.Lock()
+	defer cp.stateMu.Unlock()
+	return cp.hasSynchronized
+}
+
 func getDeviceAttributes(deviceSlices [][]resourceapi.Device, deviceName string) (map[resourceapi.QualifiedName]resourceapi.DeviceAttribute, bool) {
 	for _, slice := range deviceSlices {
 		for _, dev := range slice {

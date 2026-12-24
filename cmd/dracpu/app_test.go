@@ -17,7 +17,10 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -59,5 +62,97 @@ func TestRunFailsOnHTTPBindError(t *testing.T) {
 	}
 	if want := "failed to bind HTTP server to " + cfg.BindAddress; !strings.Contains(err.Error(), want) {
 		t.Fatalf("run() error = %v, want error containing %q", err, want)
+	}
+}
+
+func TestReadiness(t *testing.T) {
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	tests := []struct {
+		name  string
+		setup func(r *readiness)
+		want  bool
+	}{
+		{
+			name:  "before start",
+			setup: func(r *readiness) {},
+			want:  false,
+		},
+		{
+			name: "started with nil sync checker",
+			setup: func(r *readiness) {
+				r.setStarted(t.Context(), nil)
+			},
+			want: false,
+		},
+		{
+			name: "started before initial synchronize",
+			setup: func(r *readiness) {
+				r.setStarted(t.Context(), func() bool { return false })
+			},
+			want: false,
+		},
+		{
+			name: "started and synchronized",
+			setup: func(r *readiness) {
+				r.setStarted(t.Context(), func() bool { return true })
+			},
+			want: true,
+		},
+		{
+			name: "context canceled after synchronize",
+			setup: func(r *readiness) {
+				r.setStarted(canceledCtx, func() bool { return true })
+			},
+			want: false,
+		},
+		{
+			name: "stopping after synchronize",
+			setup: func(r *readiness) {
+				r.setStarted(t.Context(), func() bool { return true })
+				r.setStopping()
+			},
+			want: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var r readiness
+			tc.setup(&r)
+			if got := r.ready(); got != tc.want {
+				t.Fatalf("ready() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNewHTTPMux(t *testing.T) {
+	tests := []struct {
+		name       string
+		ready      bool
+		path       string
+		wantStatus int
+	}{
+		{name: "livez while not ready", ready: false, path: "/livez", wantStatus: http.StatusOK},
+		{name: "livez while ready", ready: true, path: "/livez", wantStatus: http.StatusOK},
+		{name: "readyz while not ready", ready: false, path: "/readyz", wantStatus: http.StatusServiceUnavailable},
+		{name: "readyz while ready", ready: true, path: "/readyz", wantStatus: http.StatusOK},
+		{name: "healthz alias while not ready", ready: false, path: "/healthz", wantStatus: http.StatusServiceUnavailable},
+		{name: "healthz alias while ready", ready: true, path: "/healthz", wantStatus: http.StatusOK},
+		{name: "metrics while not ready", ready: false, path: "/metrics", wantStatus: http.StatusOK},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := newHTTPMux(func() bool { return tc.ready })
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("GET %s status = %d, want %d", tc.path, rec.Code, tc.wantStatus)
+			}
+		})
 	}
 }

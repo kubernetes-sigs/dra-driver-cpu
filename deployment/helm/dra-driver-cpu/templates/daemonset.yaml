@@ -92,16 +92,20 @@ spec:
         ports:
           - name: healthz
             containerPort: {{ .Values.healthzPort }}
+        startupProbe:
+          httpGet:
+            path: /readyz
+            port: healthz
+          periodSeconds: 2
+          failureThreshold: 30
         livenessProbe:
           httpGet:
-            path: /healthz
+            path: /livez
             port: healthz
-          initialDelaySeconds: 10
         readinessProbe:
           httpGet:
-            path: /healthz
+            path: /readyz
             port: healthz
-          initialDelaySeconds: 5
         resources:
           requests:
             {{- toYaml .Values.resources.requests | nindent 12 }}

@@ -31,6 +31,8 @@ import (
 )
 
 const (
+	livezPath      = "/livez"
+	readyzPath     = "/readyz"
 	healthzPath    = "/healthz"
 	driverHTTPPort = 8080
 )
@@ -46,7 +48,7 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 
 	ginkgo.Context("when the driver DaemonSet is deployed and running", func() {
 
-		ginkgo.It("should successfully GET /healthz on each driver pod", func(ctx context.Context) {
+		ginkgo.It("should successfully GET /livez, /readyz, and /healthz on each driver pod", func(ctx context.Context) {
 			config, err := client.NewK8SConfig()
 			gomega.Expect(err).NotTo(gomega.HaveOccurred(), "load kubeconfig for driver port-forward")
 			pods := waitForRunningDriverPods(ctx, fxt.K8SClientset)
@@ -65,13 +67,15 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 				}).WithContext(ctx).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).
 					Should(gomega.BeTrue(), "driver pod %s/%s did not become Ready before port-forwarding", pod.Namespace, pod.Name)
 
-				ginkgo.By(fmt.Sprintf("GET /healthz via port-forward for pod %s/%s on node %s", pod.Namespace, pod.Name, pod.Spec.NodeName))
+				ginkgo.By(fmt.Sprintf("GET /livez, /readyz, and /healthz via port-forward for pod %s/%s on node %s", pod.Namespace, pod.Name, pod.Spec.NodeName))
 				err := portforward.WithHTTP(ctx, fxt.K8SClientset, config, &pod, driverHTTPPort, ginkgo.GinkgoWriter, func(baseURL string) {
-					gomega.Eventually(func(ctx context.Context) error {
-						// /healthz reports readiness with the HTTP status and sends no body.
-						_, err := portforward.GetHTTPEndpoint(ctx, baseURL+healthzPath)
-						return err
-					}).WithContext(ctx).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed())
+					for _, path := range []string{livezPath, readyzPath, healthzPath} {
+						gomega.Eventually(func(ctx context.Context) error {
+							// Probe endpoints report status with HTTP codes and send no body.
+							_, err := portforward.GetHTTPEndpoint(ctx, baseURL+path)
+							return err
+						}).WithContext(ctx).WithTimeout(suitePollTimeout).WithPolling(suitePollInterval).Should(gomega.Succeed(), "GET %s failed", path)
+					}
 				})
 				gomega.Expect(err).NotTo(gomega.HaveOccurred())
 			}
@@ -79,8 +83,8 @@ var _ = ginkgo.Describe("dra-driver-cpu HTTP health endpoints", ginkgo.Ordered, 
 
 		// Test 2: verify the probe wiring in the YAML, not just the handler.
 		// A container only becomes Ready after k8s itself has successfully
-		// called the readiness probe (also /healthz:8080). So Ready=true means
-		// the path, port, and delay values in the container spec are all correct.
+		// called the startup and readiness probes (/readyz:8080). So Ready=true
+		// means the path, port, and timing values in the container spec are all correct.
 		ginkgo.It("should mark every driver container as Ready (readiness probe passes)", func(ctx context.Context) {
 			pods := waitForRunningDriverPods(ctx, fxt.K8SClientset)
 
