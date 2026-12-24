@@ -39,7 +39,12 @@ import (
 type reconnectingNRIRuntime struct {
 	mu          sync.Mutex
 	connection  net.Conn
-	syncResults chan error
+	syncResults chan nriSyncResult
+}
+
+type nriSyncResult struct {
+	plugin api.PluginService
+	err    error
 }
 
 func (r *reconnectingNRIRuntime) dial(string) (net.Conn, error) {
@@ -87,7 +92,7 @@ func (r *reconnectingNRIRuntime) serve(conn net.Conn) {
 
 type reconnectingNRIRuntimeService struct {
 	plugin      api.PluginService
-	syncResults chan error
+	syncResults chan nriSyncResult
 }
 
 func (s *reconnectingNRIRuntimeService) RegisterPlugin(ctx context.Context, _ *api.RegisterPluginRequest) (*api.Empty, error) {
@@ -100,11 +105,11 @@ func (s *reconnectingNRIRuntimeService) RegisterPlugin(ctx context.Context, _ *a
 			RegistrationTimeout: 1000,
 			RequestTimeout:      1000,
 		}); err != nil {
-			s.syncResults <- err
+			s.syncResults <- nriSyncResult{err: err}
 			return
 		}
 		_, err := s.plugin.Synchronize(requestContext, &api.SynchronizeRequest{})
-		s.syncResults <- err
+		s.syncResults <- nriSyncResult{plugin: s.plugin, err: err}
 	}()
 	return &api.Empty{}, nil
 }
@@ -113,10 +118,11 @@ func (s *reconnectingNRIRuntimeService) UpdateContainers(context.Context, *api.U
 	return &api.UpdateContainersResponse{}, nil
 }
 
-func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
-	d, _ := newMetricsTestDriver(t)
+// startNRIPlugin runs d behind a real NRI stub and returns the runtime side of the connection.
+func startNRIPlugin(t *testing.T, d *CPUDriver) (*reconnectingNRIRuntime, api.PluginService) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	runtime := &reconnectingNRIRuntime{syncResults: make(chan error, 4)}
+	runtime := &reconnectingNRIRuntime{syncResults: make(chan nriSyncResult, 4)}
 	plugin, err := stub.New(d,
 		stub.WithPluginName(d.driverName),
 		stub.WithPluginIdx("00"),
@@ -140,8 +146,15 @@ func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
 			t.Error("NRI plugin runner did not stop")
 		}
 	})
-	requireNoNRIError(t, runtime.syncResults)
+	client := requireNoNRIError(t, runtime.syncResults)
 	require.True(t, d.hasSynchronized, "initial NRI synchronization did not complete")
+	return runtime, client
+}
+
+func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
+	d, _ := newMetricsTestDriver(t)
+	ctx := t.Context()
+	runtime, _ := startNRIPlugin(t, d)
 
 	claim := individualMetricsClaim("pending", "cpudev0")
 	prepared, err := d.PrepareResourceClaims(ctx, []*resourceapi.ResourceClaim{claim})
@@ -177,12 +190,14 @@ func TestNRIRuntimeReconnectRetainsPreparedClaim(t *testing.T) {
 	require.Equal(t, "0", adjustment.Linux.Resources.Cpu.Cpus)
 }
 
-func requireNoNRIError(t *testing.T, results <-chan error) {
+func requireNoNRIError(t *testing.T, results <-chan nriSyncResult) api.PluginService {
 	t.Helper()
 	select {
-	case err := <-results:
-		require.NoError(t, err)
+	case result := <-results:
+		require.NoError(t, result.err)
+		return result.plugin
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for NRI synchronization")
+		return nil
 	}
 }
