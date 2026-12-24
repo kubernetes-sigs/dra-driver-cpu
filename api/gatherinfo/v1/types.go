@@ -70,18 +70,21 @@ type ToolVersion struct {
 // DriverConfig is a snapshot of the internal runtime data.
 // Future version of `gatherinfo` will just expose the serialized most recent version driverconfig data.
 // See the driverconfig API for details.
+// ExposePCIeRoots and PublishNodeAllocatableResourceMapping stay for v1 report
+// compatibility and are derived from FeatureGates.
 type DriverConfig struct {
-	Kubeconfig                            string `json:"kubeconfig,omitempty"`
-	HostnameOverride                      string `json:"hostnameOverride,omitempty"`
-	BindAddress                           string `json:"bindAddress,omitempty"`
-	ReservedCPUs                          string `json:"reservedCPUs,omitempty"`
-	SharedOnlyCPUs                        string `json:"sharedOnlyCPUs,omitempty"`
-	CPUDeviceMode                         string `json:"cpuDeviceMode,omitempty"`
-	GroupBy                               string `json:"groupBy,omitempty"`
-	ExposePCIeRoots                       bool   `json:"exposePCIeRoots,omitempty"`
-	SysFSOverlay                          string `json:"sysfsOverlay,omitempty"`
-	KubeletRootDir                        string `json:"kubeletRootDir,omitempty"`
-	CheckpointDir                         string `json:"checkpointDir,omitempty"`
-	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping,omitempty"`
-	Allocator                             string `json:"allocator,omitempty"`
+	Kubeconfig                            string          `json:"kubeconfig,omitempty"`
+	HostnameOverride                      string          `json:"hostnameOverride,omitempty"`
+	BindAddress                           string          `json:"bindAddress,omitempty"`
+	ReservedCPUs                          string          `json:"reservedCPUs,omitempty"`
+	SharedOnlyCPUs                        string          `json:"sharedOnlyCPUs,omitempty"`
+	CPUDeviceMode                         string          `json:"cpuDeviceMode,omitempty"`
+	GroupBy                               string          `json:"groupBy,omitempty"`
+	ExposePCIeRoots                       bool            `json:"exposePCIeRoots,omitempty"`
+	SysFSOverlay                          string          `json:"sysfsOverlay,omitempty"`
+	KubeletRootDir                        string          `json:"kubeletRootDir,omitempty"`
+	CheckpointDir                         string          `json:"checkpointDir,omitempty"`
+	PublishNodeAllocatableResourceMapping bool            `json:"publishNodeAllocatableResourceMapping,omitempty"`
+	Allocator                             string          `json:"allocator,omitempty"`
+	FeatureGates                          map[string]bool `json:"featureGates,omitempty"`
 }

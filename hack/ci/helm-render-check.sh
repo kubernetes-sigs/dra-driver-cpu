@@ -173,4 +173,45 @@ refuses miscased-key 'differs from kubeletRootDir only in case' \
 refuses over-budget 'over the 107-byte limit' \
 	--skip-schema-validation --set-string "kubeletRootDir=/$(printf 'x%.0s' {1..63})"
 
+# Keep args.exposePCIeRoots=false accepted for `helm upgrade --reuse-values`
+# alongside featureGates, without emitting the removed --expose-pcie-roots flag.
+echo "driverConfig render check: legacy-expose-pcie-roots-false-with-feature-gates"
+feature_gate_args=(
+	--set args.exposePCIeRoots=false
+	--set driverConfig.featureGates.DRAListTypeAttributes=true
+	--set driverConfig.featureGates.DRANodeAllocatableResources=false
+)
+"${helm}" "${template_args[@]}" "${feature_gate_args[@]}" \
+	>"${tmp}/feature-gates-daemonset.yaml"
+"${helm}" template test "${chart}" --kube-version "${kube_version}" \
+	--show-only templates/configmap.yaml "${feature_gate_args[@]}" \
+	>"${tmp}/feature-gates-configmap.yaml"
+go test -count=1 ./test/render/ -args \
+	-manifest "${tmp}/feature-gates-daemonset.yaml" \
+	-configmap "${tmp}/feature-gates-configmap.yaml" \
+	-expected-root "${default_root}" \
+	-expected-checkpoint-dir "${default_checkpoint_dir}" \
+	-expect-root-flag=false
+for want in 'DRAListTypeAttributes: true' 'DRANodeAllocatableResources: false'; do
+	if ! grep -Fq -- "${want}" "${tmp}/feature-gates-configmap.yaml"; then
+		echo "the rendered config does not contain ${want}" >&2
+		exit 1
+	fi
+done
+
+# Enabling args.exposePCIeRoots must fail with migration guidance.
+refuses args-expose-pcie-roots-true \
+	'args.exposePCIeRoots is no longer supported; remove it and set driverConfig.featureGates.DRAListTypeAttributes=true instead' \
+	--set args.exposePCIeRoots=true
+
+# Smoke-check that Helm enforces the bundled featureGates schema.
+refuses unknown-feature-gate \
+	'UnknownGate' \
+	--set driverConfig.featureGates.UnknownGate=true
+
+# The removed publishNodeAllocatableResourceMapping field is rejected by schema.
+refuses legacy-node-allocatable-false \
+	'publishNodeAllocatableResourceMapping' \
+	--set driverConfig.publishNodeAllocatableResourceMapping=false
+
 echo "render checks passed"

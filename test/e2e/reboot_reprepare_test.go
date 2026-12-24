@@ -133,7 +133,7 @@ var _ = ginkgo.Describe("Reboot and reprepare", ginkgo.Label(rebootSpecLabel), g
 		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, driverconfigv1alpha1.CPUDeviceModeGrouped)
 		groupBy = ptr.Deref(cfgValues.GroupBy, driverconfigv1alpha1.CPUGroupModeNUMANode)
 		allocator = ptr.Deref(cfgValues.Allocator, driverconfigv1alpha1.AllocatorCPUManager)
-		nodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
+		nodeAllocatableMapping = cfgValues.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
 		var reservedCPUs cpuset.CPUSet
 		if reserved := ptr.Deref(cfgValues.ReservedCPUs, ""); reserved != "" {
 			reservedCPUs, err = cpuset.Parse(reserved)

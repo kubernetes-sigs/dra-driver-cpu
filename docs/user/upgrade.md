@@ -68,11 +68,11 @@ backward compatibility promise until documented otherwise.
   [Removed command-line flags](#removed-command-line-flags).
 - The chart refuses `hostnameOverride`: see
   [Deprecated `hostnameOverride`](#deprecated-hostnameoverride).
+- Cluster-gated options move to `driverConfig.featureGates`: see
+  [Feature gates in `driverConfig`](#feature-gates-in-driverconfig).
 
 Potential breaking changes, planned for 0.4.0 but not merged yet:
 
-- The configuration format changes (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/302).
-  Some combinations of options may need fixing.
 - Individual mode is removed (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/399). See
   [Migrating from individual mode](opaque-cpuset-overrides.md#migrate-from-individual-mode).
 
@@ -142,10 +142,12 @@ These names change too:
 
 #### Removed command-line flags
 
-`--cpu-device-mode`, `--group-by`, `--reserved-cpus`, `--hostname-override` and
-`--sysfs-overlay` were removed. The driver now exits on startup when any of them is passed,
-so manifests that set them directly will crashloop after the image upgrade.
-Helm users are not affected as long as the chart and the image are upgraded together.
+`--cpu-device-mode`, `--group-by`, `--reserved-cpus`, `--hostname-override`, `--sysfs-overlay`,
+and `--expose-pcie-roots` were removed. The driver now exits on startup when any of them is
+passed, so manifests that set them directly will crashloop after the image upgrade.
+Helm users are not affected as long as the chart and the image are upgraded together, except for
+`args.exposePCIeRoots: true` (see [Feature gates in `driverConfig`](#feature-gates-in-driverconfig)
+below).
 
 Move the values to the configuration file before upgrading:
 
@@ -156,6 +158,27 @@ Move the values to the configuration file before upgrading:
 - `--sysfs-overlay` → `sysfsOverlay`
 
 See [configuration](configuration.md#command-line-flags) for details.
+
+#### Feature gates in `driverConfig`
+
+`publishNodeAllocatableResourceMapping` and `--expose-pcie-roots` (`args.exposePCIeRoots`) are
+replaced by `driverConfig.featureGates` (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/302):
+
+- `driverConfig.publishNodeAllocatableResourceMapping: true` → `driverConfig.featureGates.DRANodeAllocatableResources: true`
+- `args.exposePCIeRoots: true` / `--expose-pcie-roots=true` → `driverConfig.featureGates.DRAListTypeAttributes: true`
+
+The driver rejects `publishNodeAllocatableResourceMapping` and `--expose-pcie-roots` at startup.
+The Helm chart refuses `args.exposePCIeRoots: true`. Legacy `args.exposePCIeRoots: false` stays
+accepted so `helm upgrade --reuse-values` keeps working when PCIe root exposure was off.
+
+With `--reuse-values`, Helm keeps `driverConfig.publishNodeAllocatableResourceMapping` (any value)
+or `args.exposePCIeRoots: true` from the existing release even after you remove them from the values
+file. Validation or rendering then fails, and the running release stays unchanged. Upgrade with
+`--reset-values` and the full set of values you want. See
+[configuration](configuration.md#helm-values-validation-and-compatibility) for details.
+
+A 0.3.x driver rejects `featureGates`. If you roll back a hand-written config file, restore the old
+keys first.
 
 #### Deprecated `hostnameOverride`
 

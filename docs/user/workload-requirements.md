@@ -10,12 +10,12 @@ Currently, Kubernetes has two separate systems for requesting CPU resources: sta
 
 How to configure your workloads depends on whether KEP-5517 accounting is active:
 
-- [Before KEP-5517](#before-kep-5517-before-137-or-alpha-fg-dranodeallocatableresources-disabled) — Kubernetes before 1.37, or 1.37+ with the `DRANodeAllocatableResources` feature gate disabled (its alpha default), or the driver running without `publishNodeAllocatableResourceMapping`.
-- [With KEP-5517](#with-kep-5517-137-with-alpha-fg-dranodeallocatableresources-enabled) — Kubernetes 1.37+ with the `DRANodeAllocatableResources` feature gate enabled *and* the driver deployed with `driverConfig.publishNodeAllocatableResourceMapping: true`.
+- [Before KEP-5517](#before-kep-5517-before-137-or-alpha-fg-dranodeallocatableresources-disabled) — Kubernetes before 1.37, or 1.37+ with the `DRANodeAllocatableResources` feature gate disabled (its alpha default), or the driver running without `driverConfig.featureGates.DRANodeAllocatableResources`.
+- [With KEP-5517](#with-kep-5517-137-with-alpha-fg-dranodeallocatableresources-enabled) — Kubernetes 1.37+ with the `DRANodeAllocatableResources` feature gate enabled *and* the driver deployed with `driverConfig.featureGates.DRANodeAllocatableResources: true`.
 
 To check which mode is active, inspect the driver's ResourceSlices (`kubectl get resourceslice -o yaml`): the devices include a `nodeAllocatableResources` entry only when the mapping is enabled.
 
-**Claim and request ownership:** In both modes, only one pod can use a CPU `ResourceClaim`. Within a pod, containers can map to different requests of the same claim (omitting `request` maps to all requests in the claim). Multiple containers of the same pod can share a claim or request only when `publishNodeAllocatableResourceMapping` is enabled; when it is disabled, no two containers can map to the same request. See [Sharing resource claims](feature-support.md#sharing-resource-claims) and [`hack/examples/pod_with_multi_request_claim.yaml`](../../hack/examples/pod_with_multi_request_claim.yaml).
+**Claim and request ownership:** In both modes, only one pod can use a CPU `ResourceClaim`. Within a pod, containers can map to different requests of the same claim (omitting `request` maps to all requests in the claim). Multiple containers of the same pod can share a claim or request only when `driverConfig.featureGates.DRANodeAllocatableResources` is enabled; when it is disabled, no two containers can map to the same request. See [Sharing resource claims](feature-support.md#sharing-resource-claims) and [`hack/examples/pod_with_multi_request_claim.yaml`](../../hack/examples/pod_with_multi_request_claim.yaml).
 
 ```yaml
 spec:
@@ -110,7 +110,7 @@ The scheduler and kubelet are unaware of claim CPUs, so you MUST configure your 
 ## With KEP-5517 (1.37+ with alpha FG `DRANodeAllocatableResources` enabled)
 
 Requires the feature gate on the API server, scheduler, and kubelets, and the driver deployed
-with `driverConfig.publishNodeAllocatableResourceMapping: true`.
+with `driverConfig.featureGates.DRANodeAllocatableResources: true`.
 
 The driver then publishes a `nodeAllocatableResources` mapping on every device, and:
 

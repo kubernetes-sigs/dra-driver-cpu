@@ -85,23 +85,32 @@ const (
 	AllocatorExternal   Allocator = "external"
 )
 
+const (
+	// DRAListTypeAttributes enables list-valued device attributes (such as PCIe
+	// roots) and the lower ResourceSlice device limit (KEP-5491).
+	DRAListTypeAttributes = "DRAListTypeAttributes"
+
+	// DRANodeAllocatableResources enables nodeAllocatableResources mappings on
+	// ResourceSlice devices and intra-pod claim sharing (KEP-5517).
+	DRANodeAllocatableResources = "DRANodeAllocatableResources"
+)
+
 // Config holds the internal driver runtime configuration.
 // Use versioned APIs for any external-facing interaction.
 type Config struct {
-	Kubeconfig                            string
-	HostnameOverride                      string
-	BindAddress                           string
-	ReservedCPUs                          string
-	SharedOnlyCPUs                        string
-	CPUDeviceMode                         CPUDeviceMode
-	CPUGroupMode                          CPUGroupMode
-	ExposePCIeRoots                       bool
-	SysFSOverlay                          string
-	KubeletRootDir                        string
-	PublishNodeAllocatableResourceMapping bool
-	Allocator                             Allocator
-	CheckpointDir                         string
-	ForceImmediateSharedCPUReclaim        SharedCPUReclaimPolicy
+	Kubeconfig                     string
+	HostnameOverride               string
+	BindAddress                    string
+	ReservedCPUs                   string
+	SharedOnlyCPUs                 string
+	CPUDeviceMode                  CPUDeviceMode
+	CPUGroupMode                   CPUGroupMode
+	SysFSOverlay                   string
+	KubeletRootDir                 string
+	Allocator                      Allocator
+	CheckpointDir                  string
+	ForceImmediateSharedCPUReclaim SharedCPUReclaimPolicy
+	FeatureGates                   map[string]bool
 }
 
 // LogValues returns key-value pairs for structured logging of the config.
@@ -114,52 +123,49 @@ func (c Config) LogValues() []any {
 		"reservedCPUs", c.ReservedCPUs,
 		"sharedOnlyCPUs", c.SharedOnlyCPUs,
 		"hostnameOverride", c.HostnameOverride,
-		"exposePCIeRoots", c.ExposePCIeRoots,
 		"sysfsOverlay", c.SysFSOverlay,
 		"kubeletRootDir", c.KubeletRootDir,
-		"publishNodeAllocatableResourceMapping", c.PublishNodeAllocatableResourceMapping,
 		"allocator", string(c.Allocator),
 		"checkpointDir", c.CheckpointDir,
 		"forceImmediateSharedCPUReclaim", c.ForceImmediateSharedCPUReclaim.String(),
+		"featureGates", c.FeatureGates,
 	}
 }
 
 // dumpConfig keeps log field names stable and renders the reclaim policy as text.
 type dumpConfig struct {
-	Kubeconfig                            string `json:"kubeconfig"`
-	HostnameOverride                      string `json:"hostnameOverride"`
-	BindAddress                           string `json:"bindAddress"`
-	ReservedCPUs                          string `json:"reservedCPUs"`
-	SharedOnlyCPUs                        string `json:"sharedOnlyCPUs"`
-	CPUDeviceMode                         string `json:"cpuDeviceMode"`
-	CPUGroupMode                          string `json:"cpuGroupMode"`
-	ExposePCIeRoots                       bool   `json:"exposePCIeRoots"`
-	SysFSOverlay                          string `json:"sysfsOverlay"`
-	KubeletRootDir                        string `json:"kubeletRootDir"`
-	CheckpointDir                         string `json:"checkpointDir"`
-	PublishNodeAllocatableResourceMapping bool   `json:"publishNodeAllocatableResourceMapping"`
-	Allocator                             string `json:"allocator"`
-	ForceImmediateSharedCPUReclaim        string `json:"forceImmediateSharedCPUReclaim"`
+	Kubeconfig                     string          `json:"kubeconfig"`
+	HostnameOverride               string          `json:"hostnameOverride"`
+	BindAddress                    string          `json:"bindAddress"`
+	ReservedCPUs                   string          `json:"reservedCPUs"`
+	SharedOnlyCPUs                 string          `json:"sharedOnlyCPUs"`
+	CPUDeviceMode                  string          `json:"cpuDeviceMode"`
+	CPUGroupMode                   string          `json:"cpuGroupMode"`
+	SysFSOverlay                   string          `json:"sysfsOverlay"`
+	KubeletRootDir                 string          `json:"kubeletRootDir"`
+	CheckpointDir                  string          `json:"checkpointDir"`
+	Allocator                      string          `json:"allocator"`
+	ForceImmediateSharedCPUReclaim string          `json:"forceImmediateSharedCPUReclaim"`
+	FeatureGates                   map[string]bool `json:"featureGates"`
 }
 
 // Dump includes zero values because they are part of the effective runtime
 // configuration, even when no option was explicitly set.
 func (c Config) Dump() string {
 	dc := dumpConfig{
-		Kubeconfig:                            c.Kubeconfig,
-		HostnameOverride:                      c.HostnameOverride,
-		BindAddress:                           c.BindAddress,
-		ReservedCPUs:                          c.ReservedCPUs,
-		SharedOnlyCPUs:                        c.SharedOnlyCPUs,
-		CPUDeviceMode:                         string(c.CPUDeviceMode),
-		CPUGroupMode:                          string(c.CPUGroupMode),
-		ExposePCIeRoots:                       c.ExposePCIeRoots,
-		SysFSOverlay:                          c.SysFSOverlay,
-		KubeletRootDir:                        c.KubeletRootDir,
-		CheckpointDir:                         c.CheckpointDir,
-		PublishNodeAllocatableResourceMapping: c.PublishNodeAllocatableResourceMapping,
-		Allocator:                             string(c.Allocator),
-		ForceImmediateSharedCPUReclaim:        c.ForceImmediateSharedCPUReclaim.String(),
+		Kubeconfig:                     c.Kubeconfig,
+		HostnameOverride:               c.HostnameOverride,
+		BindAddress:                    c.BindAddress,
+		ReservedCPUs:                   c.ReservedCPUs,
+		SharedOnlyCPUs:                 c.SharedOnlyCPUs,
+		CPUDeviceMode:                  string(c.CPUDeviceMode),
+		CPUGroupMode:                   string(c.CPUGroupMode),
+		SysFSOverlay:                   c.SysFSOverlay,
+		KubeletRootDir:                 c.KubeletRootDir,
+		CheckpointDir:                  c.CheckpointDir,
+		Allocator:                      string(c.Allocator),
+		ForceImmediateSharedCPUReclaim: c.ForceImmediateSharedCPUReclaim.String(),
+		FeatureGates:                   c.FeatureGates,
 	}
 	out, err := yaml.Marshal(dc)
 	if err != nil {

@@ -96,7 +96,7 @@ var _ = ginkgo.Describe("Device Metadata", ginkgo.Ordered, func() {
 		gomega.Expect(err).ToNot(gomega.HaveOccurred(), "cannot read driver config values")
 		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
 		groupBy = ptr.Deref(cfgValues.GroupBy, "")
-		nodeAllocMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
+		nodeAllocMapping = cfgValues.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
 		rootFxt.Log.Info("daemonset configuration", "mode", cpuDeviceMode, "groupBy", groupBy)
 
 		targetNode, err = e2enode.PickWorker(ctx, rootFxt.K8SClientset, 5*time.Second, 1*time.Minute, rootFxt.Log)

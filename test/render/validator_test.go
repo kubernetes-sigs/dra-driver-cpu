@@ -21,6 +21,8 @@ limitations under the License.
 // kernel hostname, or ResourceSlice publishing fails to find the node owner.
 // The checkpoint directory has to reach both the container mount and the
 // hostPath volume, or the durable ledger is recreated with every pod.
+// When -configmap is given, it also verifies the driver config flag, volume
+// binding, and that config.yaml decodes and validates as v1alpha1.
 // Rendering and the expected values come from hack/ci/helm-render-check.sh.
 package render
 
@@ -37,6 +39,7 @@ import (
 	"strings"
 	"testing"
 
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -44,21 +47,29 @@ import (
 )
 
 const (
-	driverContainer   = "dracpu"
-	pluginsVolume     = "device-plugin"
-	registryVolume    = "plugin-registry"
-	checkpointVolume  = "checkpoint-dir"
-	defaultCheckpoint = "/run/dra-driver-cpu"
-	rootFlag          = "--kubelet-root-dir"
-	rootFlagShort     = "-kubelet-root-dir"
-	nodeNameEnv       = "NODE_NAME"
-	nodeNameFieldPath = "spec.nodeName"
-	overrideFlag      = "--hostname-override"
-	overrideFlagShort = "-hostname-override"
+	driverContainer          = "dracpu"
+	pluginsVolume            = "device-plugin"
+	registryVolume           = "plugin-registry"
+	checkpointVolume         = "checkpoint-dir"
+	defaultCheckpoint        = "/run/dra-driver-cpu"
+	rootFlag                 = "--kubelet-root-dir"
+	rootFlagShort            = "-kubelet-root-dir"
+	nodeNameEnv              = "NODE_NAME"
+	nodeNameFieldPath        = "spec.nodeName"
+	overrideFlag             = "--hostname-override"
+	overrideFlagShort        = "-hostname-override"
+	exposePCIeRootsFlag      = "--expose-pcie-roots"
+	exposePCIeRootsFlagShort = "-expose-pcie-roots"
+	configFlagLong           = "--config"
+	configFlagShort          = "-config"
+	configFlag               = "--config=/etc/dracpu/config.yaml"
+	configVolume             = "driver-config"
+	configMountPath          = "/etc/dracpu"
 )
 
 var (
 	manifest           = flag.String("manifest", "", "path to a rendered DaemonSet")
+	configMapManifest  = flag.String("configmap", "", "path to a rendered driver config ConfigMap")
 	expectedRoot       = flag.String("expected-root", "", "the kubelet root the mounts and the flag must derive from")
 	expectedCheckpoint = flag.String("expected-checkpoint-dir", defaultCheckpoint, "the checkpoint directory the mount and hostPath must use")
 	expectFlag         = flag.Bool("expect-root-flag", false, "whether the chart should pass "+rootFlag)
@@ -73,8 +84,8 @@ var validated bool
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if code == 0 && *manifest != "" && !validated {
-		fmt.Fprintf(os.Stderr, "no test read %s: the validator did not run\n", *manifest)
+	if code == 0 && (*manifest != "" || *configMapManifest != "") && !validated {
+		fmt.Fprintf(os.Stderr, "no test validated the given manifests (manifest=%q configmap=%q)\n", *manifest, *configMapManifest)
 		code = 1
 	}
 	os.Exit(code)
@@ -84,7 +95,7 @@ func TestRenderedDaemonSet(t *testing.T) {
 	if *manifest == "" {
 		t.Skip("no -manifest given; run this through `make helm-render-check`")
 	}
-	ds, err := readDaemonSet(*manifest)
+	ds, err := readSingleObject[appsv1.DaemonSet](*manifest, appsv1.SchemeGroupVersion.String(), "DaemonSet")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,30 +120,37 @@ func TestRenderedDaemonSet(t *testing.T) {
 	if err := checkCheckpoint(ds, *expectedCheckpoint); err != nil {
 		t.Fatal(err)
 	}
+	if err := checkNoFlag(c, exposePCIeRootsFlag, exposePCIeRootsFlagShort); err != nil {
+		t.Fatal(err)
+	}
 	if *checkOverride {
 		if err := checkNodeName(ds); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if *configMapManifest != "" {
+		if err := checkConfigMap(ds, c, *configMapManifest); err != nil {
 			t.Fatal(err)
 		}
 	}
 	validated = true
 }
 
-// readDaemonSet takes the one DaemonSet out of a rendered stream. Nothing stops
-// a template file holding more than one document, and reading only the first
-// would leave a second one unjudged.
+// readSingleObject takes the one object matching apiVersion and kind out of a
+// rendered stream. Nothing stops a template file holding more than one
+// document, and reading only the first would leave a second one unjudged.
 //
 // Documents are judged before they are given a type. Decoding straight into a
-// DaemonSet drops the fields that type does not have, so a document of
+// typed struct drops fields that type does not have, so a document of
 // unrelated keys would arrive empty and read as a comment.
-func readDaemonSet(p string) (*appsv1.DaemonSet, error) {
+func readSingleObject[T any](p, apiVersion, kind string) (*T, error) {
 	f, err := os.Open(p)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 
-	want := appsv1.SchemeGroupVersion.String()
-	var found []*appsv1.DaemonSet
+	var found []*T
 	r := utilyaml.NewYAMLReader(bufio.NewReader(f))
 	for i := 0; ; i++ {
 		doc, err := r.Read()
@@ -153,18 +171,18 @@ func readDaemonSet(p string) (*appsv1.DaemonSet, error) {
 		if err := json.Unmarshal(raw, &tm); err != nil {
 			return nil, fmt.Errorf("%s document %d: %w", p, i, err)
 		}
-		if tm.APIVersion != want || tm.Kind != "DaemonSet" {
-			return nil, fmt.Errorf("%s document %d: want %s DaemonSet, got apiVersion %q and kind %q",
-				p, i, want, tm.APIVersion, tm.Kind)
+		if tm.APIVersion != apiVersion || tm.Kind != kind {
+			return nil, fmt.Errorf("%s document %d: want %s %s, got apiVersion %q and kind %q",
+				p, i, apiVersion, kind, tm.APIVersion, tm.Kind)
 		}
-		ds := &appsv1.DaemonSet{}
-		if err := json.Unmarshal(raw, ds); err != nil {
+		obj := new(T)
+		if err := json.Unmarshal(raw, obj); err != nil {
 			return nil, fmt.Errorf("%s document %d: %w", p, i, err)
 		}
-		found = append(found, ds)
+		found = append(found, obj)
 	}
 	if len(found) != 1 {
-		return nil, fmt.Errorf("%s holds %d DaemonSets, want one", p, len(found))
+		return nil, fmt.Errorf("%s holds %d %ss, want one", p, len(found), kind)
 	}
 	return found[0], nil
 }
@@ -315,10 +333,8 @@ func checkNodeName(ds *appsv1.DaemonSet) error {
 	if err != nil {
 		return err
 	}
-	for _, arg := range append(append([]string{}, c.Command...), c.Args...) {
-		if name, _, _ := strings.Cut(arg, "="); name == overrideFlag || name == overrideFlagShort {
-			return fmt.Errorf("the chart passes %q, but the flag was removed", arg)
-		}
+	if err := checkNoFlag(c, overrideFlag, overrideFlagShort); err != nil {
+		return err
 	}
 	return checkNodeNameEnv(c)
 }
@@ -341,6 +357,66 @@ func checkNodeNameEnv(c *corev1.Container) error {
 	}
 	if want := nodeNameFieldPath; e.ValueFrom.FieldRef.FieldPath != want {
 		return fmt.Errorf("env %q comes from %q, want %q", nodeNameEnv, e.ValueFrom.FieldRef.FieldPath, want)
+	}
+	return nil
+}
+
+func checkNoFlag(c *corev1.Container, long, short string) error {
+	for _, arg := range append(append([]string{}, c.Command...), c.Args...) {
+		if name, _, _ := strings.Cut(arg, "="); name == long || name == short {
+			return fmt.Errorf("the chart passes %q, but the flag was removed", arg)
+		}
+	}
+	return nil
+}
+
+func checkConfigMap(ds *appsv1.DaemonSet, c *corev1.Container, filePath string) error {
+	allArgs := append(append([]string{}, c.Command...), c.Args...)
+	var configArgs []string
+	for _, arg := range allArgs {
+		if name, _, _ := strings.Cut(arg, "="); name == configFlagLong || name == configFlagShort {
+			configArgs = append(configArgs, arg)
+		}
+	}
+	if len(configArgs) != 1 || configArgs[0] != configFlag {
+		return fmt.Errorf("driver container command/args %v: want single %q, got %v", allArgs, configFlag, configArgs)
+	}
+
+	cm, err := readSingleObject[corev1.ConfigMap](filePath, corev1.SchemeGroupVersion.String(), "ConfigMap")
+	if err != nil {
+		return err
+	}
+
+	var mounts []corev1.VolumeMount
+	for _, m := range c.VolumeMounts {
+		if m.Name == configVolume {
+			mounts = append(mounts, m)
+		}
+	}
+	if len(mounts) != 1 || mounts[0].MountPath != configMountPath || !mounts[0].ReadOnly {
+		return fmt.Errorf("expected single read-only %q mount at %q, got %+v", configVolume, configMountPath, mounts)
+	}
+
+	var volumes []corev1.Volume
+	for _, v := range ds.Spec.Template.Spec.Volumes {
+		if v.Name == configVolume {
+			volumes = append(volumes, v)
+		}
+	}
+	if len(volumes) != 1 || volumes[0].ConfigMap == nil || volumes[0].ConfigMap.Name != cm.Name {
+		return fmt.Errorf("expected single %q ConfigMap volume referencing %q, got %+v", configVolume, cm.Name, volumes)
+	}
+
+	raw, ok := cm.Data["config.yaml"]
+	if !ok {
+		return fmt.Errorf("%s ConfigMap %q is missing data[config.yaml]", filePath, cm.Name)
+	}
+	cfg, err := driverconfigv1alpha1.Decode([]byte(raw))
+	if err != nil {
+		return fmt.Errorf("%s decode %s config.yaml: %w", filePath, driverconfigv1alpha1.APIVersion, err)
+	}
+	if err := cfg.Validate(); err != nil {
+		return fmt.Errorf("%s validate %s config.yaml: %w", filePath, driverconfigv1alpha1.APIVersion, err)
 	}
 	return nil
 }

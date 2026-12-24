@@ -40,6 +40,7 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 		groupBy                driverconfigv1alpha1.CPUGroupMode
 		allocator              driverconfigv1alpha1.Allocator
 		slices                 []resourcev1.ResourceSlice
+		listTypeAttributes     bool
 		nodeAllocatableMapping bool
 	)
 
@@ -58,8 +59,9 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 		cpuDeviceMode = ptr.Deref(cfgValues.CPUDeviceMode, "")
 		groupBy = ptr.Deref(cfgValues.GroupBy, "")
 		allocator = ptr.Deref(cfgValues.Allocator, "")
-		nodeAllocatableMapping = ptr.Deref(cfgValues.PublishNodeAllocatableResourceMapping, false)
-		fxt.Log.Info("daemonset configuration", "cpuDeviceMode", cpuDeviceMode, "groupBy", groupBy, "allocator", allocator, "nodeAllocatableMapping", nodeAllocatableMapping)
+		listTypeAttributes = cfgValues.FeatureGates[driverconfigv1alpha1.DRAListTypeAttributes]
+		nodeAllocatableMapping = cfgValues.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
+		fxt.Log.Info("daemonset configuration", "cpuDeviceMode", cpuDeviceMode, "groupBy", groupBy, "allocator", allocator, "listTypeAttributes", listTypeAttributes, "nodeAllocatableMapping", nodeAllocatableMapping)
 
 		ginkgo.By("listing ResourceSlices for driver " + dracpuapi.DriverName)
 		sliceList, err := fxt.K8SClientset.ResourceV1().ResourceSlices().List(ctx, metav1.ListOptions{
@@ -199,7 +201,18 @@ var _ = ginkgo.Describe("Resource Attributes", ginkgo.Ordered, ginkgo.ContinueOn
 		}
 	})
 
-	ginkgo.It("should have valid PCIe root attributes when present", func() {
+	ginkgo.It("should publish valid PCIe root attributes only when enabled", func() {
+		if !listTypeAttributes {
+			for _, slice := range slices {
+				for _, dev := range slice.Spec.Devices {
+					gomega.Expect(dev.Attributes).ToNot(gomega.HaveKey(deviceattribute.StandardDeviceAttributePCIeRoot),
+						"device %q in slice %q must not have %s when DRAListTypeAttributes is disabled",
+						dev.Name, slice.Name, deviceattribute.StandardDeviceAttributePCIeRoot)
+				}
+			}
+			return
+		}
+
 		devicesWithPCIeRoots := 0
 
 		for _, slice := range slices {

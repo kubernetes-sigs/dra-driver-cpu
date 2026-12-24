@@ -70,7 +70,6 @@ spec:
           {{- if .Values.healthzPort }}
           - --bind-address=:{{ .Values.healthzPort }}
           {{- end }}
-          - --expose-pcie-roots={{ .Values.args.exposePCIeRoots }}
           {{- if ne $kubeletRoot "/var/lib/kubelet" }}
           - {{ printf "--kubelet-root-dir=%s" $kubeletRoot | quote }}
           {{- end }}

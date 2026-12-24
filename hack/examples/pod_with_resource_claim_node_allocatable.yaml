@@ -3,7 +3,7 @@
 #
 # Prerequisites:
 #   - Kubernetes 1.37+ with the DRANodeAllocatableResources feature gate enabled.
-#   - Driver deployed with driverConfig.publishNodeAllocatableResourceMapping: true.
+#   - Driver deployed with driverConfig.featureGates.DRANodeAllocatableResources: true.
 #
 # The scheduler counts the claim's CPUs against node allocatable and the kubelet accounts
 # for them in the cgroup limits, so the claim's CPU count must NOT be replicated in the
