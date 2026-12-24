@@ -25,18 +25,17 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/go-logr/logr"
+	"github.com/google/uuid"
 	"github.com/kubernetes-sigs/dra-driver-cpu/pkg/checkpoint"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/utils/cpuset"
 )
 
-const (
-	allocationStateCheckpointVersion = 1
-	allocationCheckpointName         = "allocation_state"
-)
+const allocationStateCheckpointVersion = 1
 
 var (
+	ErrInvalidCheckpoint    = errors.New("invalid allocation state checkpoint")
 	ErrNilCheckpointManager = errors.New("checkpoint manager is nil")
 	ErrBootIDUnavailable    = errors.New("kernel boot ID unavailable; ensure the host procfs boot_id is readable")
 	ErrTopologyChanged      = errors.New("current machine topology differs from checkpointed machine topology")
@@ -72,26 +71,17 @@ type allocationStateCheckpointPayload struct {
 	ClaimInfo map[string]claimAllocationCheckpoint `cbor:"claimInfo"`
 }
 
-type allocationStateCheckpointData struct {
+type AllocationStateCheckpoint struct {
 	Meta    allocationStateCheckpointMeta    `cbor:"meta"`
 	Payload allocationStateCheckpointPayload `cbor:"payload"`
-}
-
-type AllocationStateCheckpoint struct {
-	Data         []byte              `cbor:"data"`
-	DataChecksum checkpoint.Checksum `cbor:"dataChecksum"`
-
-	checkpointData allocationStateCheckpointData `cbor:"-"`
 }
 
 var _ checkpoint.Checkpoint = (*AllocationStateCheckpoint)(nil)
 
 func newAllocationStateCheckpoint() *AllocationStateCheckpoint {
 	return &AllocationStateCheckpoint{
-		checkpointData: allocationStateCheckpointData{
-			Payload: allocationStateCheckpointPayload{
-				ClaimInfo: make(map[string]claimAllocationCheckpoint),
-			},
+		Payload: allocationStateCheckpointPayload{
+			ClaimInfo: make(map[string]claimAllocationCheckpoint),
 		},
 	}
 }
@@ -115,28 +105,26 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 	}
 
 	cp := newAllocationStateCheckpoint()
-	if err := checkpointMgr.GetCheckpoint(allocationCheckpointName, cp); err != nil {
+	if err := checkpointMgr.Load(cp); err != nil {
 		if errors.Is(err, checkpoint.ErrCheckpointNotFound) {
 			return false, nil
 		}
 		return false, err
 	}
 
-	if cp.checkpointData.Meta.BootID != bootID {
-		logger.Info("ignoring checkpoint because boot IDs differ", "current", bootID, "checkpointed", cp.checkpointData.Meta.BootID)
+	if cp.Meta.BootID != bootID {
+		logger.Info("ignoring checkpoint because boot IDs differ", "current", bootID, "checkpointed", cp.Meta.BootID)
 		return false, nil
 	}
 
-	// GetCheckpoint validated the checkpoint transport integrity. Now we need to validate
-	// the checkpoint semantic validity
-	if cp.checkpointData.Meta.TopologyFingerprint != s.topologyFingerprint {
+	if cp.Meta.TopologyFingerprint != s.topologyFingerprint {
 		return false, ErrTopologyChanged
 	}
-	if cp.checkpointData.Meta.NodeName != s.nodeName {
+	if cp.Meta.NodeName != s.nodeName {
 		return false, ErrNodeChanged
 	}
 
-	checkpointedCPUs, err := cpuset.Parse(cp.checkpointData.Meta.ReservedCPUs)
+	checkpointedCPUs, err := cpuset.Parse(cp.Meta.ReservedCPUs)
 	if err != nil {
 		return false, fmt.Errorf("cannot recover checkpointed reserved cpus: %w", err)
 	}
@@ -148,7 +136,7 @@ func (s *AllocationState) loadStateLocked(logger logr.Logger, checkpointMgr chec
 
 	loaded := 0
 	candidate := s.cloneEmptyLocked()
-	for claimIdent, claimData := range cp.checkpointData.Payload.ClaimInfo {
+	for claimIdent, claimData := range cp.Payload.ClaimInfo {
 		if claimIdent == "" {
 			return false, errors.New("restoring claim: missing ident")
 		}
@@ -246,7 +234,7 @@ func (s *AllocationState) storeStateLocked(logger logr.Logger, checkpointMgr che
 	if bootID == "" {
 		return ErrBootIDUnavailable
 	}
-	if err := checkpointMgr.CreateCheckpoint(allocationCheckpointName, s.checkpointLocked(bootID)); err != nil {
+	if err := checkpointMgr.Save(s.checkpointLocked(bootID)); err != nil {
 		return fmt.Errorf("failed to write allocation state checkpoint: %w", err)
 	}
 	logger.V(6).Info("checkpoint created")
@@ -283,48 +271,44 @@ func (s *AllocationState) checkpointLocked(bootID string) *AllocationStateCheckp
 		}
 	}
 	return &AllocationStateCheckpoint{
-		checkpointData: allocationStateCheckpointData{
-			Meta: allocationStateCheckpointMeta{
-				Version:             allocationStateCheckpointVersion,
-				NodeName:            s.nodeName,
-				ReservedCPUs:        s.reservedCPUs.String(),
-				TopologyFingerprint: s.topologyFingerprint,
-				BootID:              bootID,
-			},
-			Payload: allocationStateCheckpointPayload{
-				ClaimInfo: claimInfo,
-			},
+		Meta: allocationStateCheckpointMeta{
+			Version:             allocationStateCheckpointVersion,
+			NodeName:            s.nodeName,
+			ReservedCPUs:        s.reservedCPUs.String(),
+			TopologyFingerprint: s.topologyFingerprint,
+			BootID:              bootID,
+		},
+		Payload: allocationStateCheckpointPayload{
+			ClaimInfo: claimInfo,
 		},
 	}
 }
 
-// MarshalCheckpoint serializes the checkpoint in the V4-style format.
+// MarshalCheckpoint serializes the checkpoint data.
 func (cp *AllocationStateCheckpoint) MarshalCheckpoint() ([]byte, error) {
-	data, err := cbor.Marshal(cp.checkpointData)
+	data, err := cbor.Marshal(cp)
 	if err != nil {
 		return nil, fmt.Errorf("failed to serialize allocation state checkpoint data: %w", err)
 	}
-	cp.Data = data
-	// make sure to checksum the serialized payload for extensibility
-	cp.DataChecksum = checkpoint.NewChecksum(cp.Data)
-	return cbor.Marshal(*cp)
+	return data, nil
 }
 
-// UnmarshalCheckpoint deserializes the outer checkpoint and its nested data.
+// UnmarshalCheckpoint deserializes and validates the checkpoint structure and metadata.
 func (cp *AllocationStateCheckpoint) UnmarshalCheckpoint(blob []byte) error {
-	if err := cbor.Unmarshal(blob, cp); err != nil {
+	// Missing fields must not inherit values from an earlier checkpoint.
+	var decoded AllocationStateCheckpoint
+	if err := cbor.Unmarshal(blob, &decoded); err != nil {
 		return fmt.Errorf("failed to deserialize allocation state checkpoint: %w", err)
 	}
-	if err := cbor.Unmarshal(cp.Data, &cp.checkpointData); err != nil {
-		return fmt.Errorf("failed to deserialize allocation state checkpoint data: %w", err)
+	if decoded.Meta.Version != allocationStateCheckpointVersion {
+		return fmt.Errorf("unsupported allocation state checkpoint version %d", decoded.Meta.Version)
 	}
-	if cp.checkpointData.Meta.Version != allocationStateCheckpointVersion {
-		return fmt.Errorf("unsupported allocation state checkpoint version %d", cp.checkpointData.Meta.Version)
+	if decoded.Payload.ClaimInfo == nil {
+		return fmt.Errorf("checkpoint payload.claimInfo is missing or null; restore a valid driver checkpoint before restarting: %w", ErrInvalidCheckpoint)
 	}
+	if err := uuid.Validate(decoded.Meta.BootID); err != nil {
+		return fmt.Errorf("%w: meta.bootID %q must be a valid UUID; restore a valid driver checkpoint before restarting: %w", ErrInvalidCheckpoint, decoded.Meta.BootID, err)
+	}
+	*cp = decoded
 	return nil
-}
-
-// VerifyChecksum verifies the authoritative V4-style payload checksum.
-func (cp *AllocationStateCheckpoint) VerifyChecksum() error {
-	return cp.DataChecksum.Verify(cp.Data)
 }
