@@ -178,8 +178,8 @@ The serialized `v1alpha1` schema and parsing behavior are unchanged.
 
 ### Potential future breaking changes
 
-- The `/healthz` HTTP endpoint is deprecated in 0.4.0 and will be removed in 1.0.0. Use `/readyz`
-  for readiness checks.
+- The `/healthz` HTTP endpoint is deprecated in 0.4.0 and will be removed in 1.0.0. Use `/livez`
+  for liveness checks and `/readyz` for readiness checks.
 - Memory support, after 1.0.0 (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/36):
   the project and its artifacts may be renamed. The DRA objects for CPUs do not change.
 

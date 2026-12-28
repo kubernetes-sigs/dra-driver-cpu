@@ -161,6 +161,9 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 	var activeDriver atomic.Pointer[driver.CPUDriver]
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/livez", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
 	// Deprecated: /healthz keeps its pre-0.4.0 behavior and will be removed in 1.0.0.
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if !healthzReady.Load() {
