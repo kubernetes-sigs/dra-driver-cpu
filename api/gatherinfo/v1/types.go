@@ -25,10 +25,12 @@ const (
 
 // Report is a snapshot of the machine and driver configurations.
 type Report struct {
-	ToolVersion   ToolVersion  `json:"toolVersion"`
-	LayoutVersion string       `json:"layoutVersion"`
-	CPUDetails    CPUDetails   `json:"cpuDetails"`
-	DriverConfig  DriverConfig `json:"driverConfig"`
+	ToolVersion   ToolVersion `json:"toolVersion"`
+	LayoutVersion string      `json:"layoutVersion"`
+	CPUDetails    CPUDetails  `json:"cpuDetails"`
+	// Preserve the Go field type while omitting unavailable configuration on the wire.
+	DriverConfig DriverConfig `json:"driverConfig,omitzero"`
+	Warnings     []string     `json:"warnings,omitempty"`
 }
 
 // CPUDetails represents the machine CPU data

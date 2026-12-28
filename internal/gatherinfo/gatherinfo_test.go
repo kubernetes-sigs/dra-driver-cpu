@@ -119,23 +119,25 @@ forceImmediateSharedCPUReclaim: enabled
 	hostRoot := setupFakeHost(t, []byte("/dracpu\x00--config=/config.yaml\x00--kubeconfig=/flag/kubeconfig\x00--bind-address=:9090\x00--kubelet-root-dir=/custom/kubelet\x00--expose-pcie-roots\x00"))
 	require.NoError(t, os.Symlink(driverRoot, filepath.Join(hostRoot, "proc", "42", "root")))
 
-	stdout, err := captureStdout(t, func() error {
-		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
-	})
-	require.NoError(t, err)
-	assertCommonReport(t, readReport(t, []byte(stdout)))
+	for _, args := range [][]string{{"--stdout"}, {"--stdout", "--best-effort"}} {
+		stdout, err := captureStdout(t, func() error {
+			return gatherinfo.Run(args, gatherinfo.Options{}, testr.New(t))
+		})
+		require.NoError(t, err)
+		assertCommonReport(t, readReport(t, []byte(stdout)))
 
-	var got map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(stdout), &got))
-	require.Contains(t, got, "toolVersion")
-	// Build metadata varies with the toolchain and checkout.
-	delete(got, "toolVersion")
+		var got map[string]any
+		require.NoError(t, yaml.Unmarshal([]byte(stdout), &got))
+		require.Contains(t, got, "toolVersion")
+		// Build metadata varies with the toolchain and checkout.
+		delete(got, "toolVersion")
 
-	data, err := os.ReadFile(filepath.Join("testdata", "report-v1.yaml"))
-	require.NoError(t, err)
-	var want map[string]any
-	require.NoError(t, yaml.Unmarshal(data, &want))
-	require.Equal(t, want, got)
+		data, err := os.ReadFile(filepath.Join("testdata", "report-v1.yaml"))
+		require.NoError(t, err)
+		var want map[string]any
+		require.NoError(t, yaml.Unmarshal(data, &want))
+		require.Equal(t, want, got)
+	}
 }
 
 func TestRunReportsSharedCPUReclaimPolicy(t *testing.T) {
@@ -257,34 +259,35 @@ func setupFakeHostWithConfig(t *testing.T, config string, extraArgs ...string) {
 	}
 }
 
-func TestRunFailsWhenDriverProcessIsMissing(t *testing.T) {
+func TestRunCollectsHostWhenDriverProcessIsMissing(t *testing.T) {
 	setupFakeHost(t, nil)
-
-	_, err := captureStdout(t, func() error {
-		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, logr.Discard())
+	for _, args := range [][]string{{"--stdout"}, {"--stdout", "--best-effort=false"}} {
+		stdout, err := captureStdout(t, func() error {
+			return gatherinfo.Run(args, gatherinfo.Options{}, testr.New(t))
+		})
+		require.ErrorContains(t, err, `failed to find running "dracpu" process`)
+		require.Empty(t, stdout)
+	}
+	stdout, err := captureStdout(t, func() error {
+		return gatherinfo.Run([]string{"--stdout", "--best-effort"}, gatherinfo.Options{}, testr.New(t))
 	})
-	if err == nil {
-		t.Fatal("Run succeeded, want error")
-	}
-	if !strings.Contains(err.Error(), `failed to find running "dracpu" process`) {
-		t.Fatalf("error = %v, want missing dracpu process error", err)
-	}
+	require.NoError(t, err)
+	assertHostOnlyReport(t, []byte(stdout), `failed to find running "dracpu" process`)
 }
 
-func TestRunRejectsUnreliableDriverConfig(t *testing.T) {
+func TestRunOmitsUnreliableDriverConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		cmdline *string
 		config  *string
 		want    string
-		wantIs  error
 	}{
-		{name: "missing command line", want: "read driver command line", wantIs: os.ErrNotExist},
+		{name: "missing command line", want: "read driver command line"},
 		{name: "empty command line", cmdline: new(""), want: "command line is empty"},
 		{name: "unexpected executable", cmdline: new("/other\x00"), want: "not \"dracpu\""},
 		{name: "invalid flag value", cmdline: new("/dracpu\x00--expose-pcie-roots=invalid\x00"), want: "parse driver command line"},
 		{name: "missing flag value", cmdline: new("/dracpu\x00--config\x00"), want: "parse driver command line"},
-		{name: "missing config file", cmdline: new("/dracpu\x00--config=/missing.yaml\x00"), want: "load driver configuration", wantIs: os.ErrNotExist},
+		{name: "missing config file", cmdline: new("/dracpu\x00--config=/missing.yaml\x00"), want: "load driver configuration"},
 		{name: "unsupported version", config: new("apiVersion: v99\nreservedCPUs: 2-3\n"), want: "unsupported apiVersion"},
 		{name: "unknown field", config: new("reservedCPUs: 2-3\nunknownSetting: true\n"), want: "unknownSetting"},
 		{name: "malformed YAML", config: new("reservedCPUs: [\n"), want: "parsing"},
@@ -303,29 +306,141 @@ func TestRunRejectsUnreliableDriverConfig(t *testing.T) {
 				opts.DriverCmdlinePath = filepath.Join(hostRoot, "proc", "42", "cmdline")
 			}
 
-			outputDir := t.TempDir()
-			for _, args := range [][]string{{"--stdout"}, {"--output-dir=" + outputDir}} {
-				stdout, err := captureStdout(t, func() error {
-					return gatherinfo.Run(args, opts, testr.New(t))
-				})
-				if err == nil || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("Run(%v) error = %v, want %q", args, err, tc.want)
+			for _, bestEffort := range []bool{false, true} {
+				outputDir := t.TempDir()
+				for _, args := range [][]string{{"--stdout"}, {"--output-dir=" + outputDir}} {
+					if bestEffort {
+						args = append(args, "--best-effort")
+					}
+					stdout, err := captureStdout(t, func() error {
+						return gatherinfo.Run(args, opts, testr.New(t))
+					})
+					if !bestEffort {
+						require.ErrorContains(t, err, tc.want)
+						require.Empty(t, stdout)
+						entries, err := os.ReadDir(outputDir)
+						require.NoError(t, err)
+						require.Empty(t, entries)
+						continue
+					}
+					require.NoError(t, err)
+					data := []byte(stdout)
+					if args[0] != "--stdout" {
+						require.Empty(t, stdout)
+						entries, err := os.ReadDir(outputDir)
+						require.NoError(t, err)
+						require.Len(t, entries, 1)
+						data, err = os.ReadFile(filepath.Join(outputDir, entries[0].Name()))
+						require.NoError(t, err)
+					}
+					assertHostOnlyReport(t, data, tc.want)
 				}
-				if tc.wantIs != nil && !errors.Is(err, tc.wantIs) {
-					t.Fatalf("Run(%v) error = %v, want cause %v", args, err, tc.wantIs)
-				}
-				if stdout != "" {
-					t.Fatalf("Run(%v) wrote a report despite the reconstruction failure: %s", args, stdout)
-				}
-			}
-			entries, err := os.ReadDir(outputDir)
-			if err != nil {
-				t.Fatalf("read output directory: %v", err)
-			}
-			if len(entries) != 0 {
-				t.Fatalf("created %d report files despite the reconstruction failure", len(entries))
 			}
 		})
+	}
+}
+
+func TestRunSkipsNonDriverProcesses(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		self       bool
+		cmdline    string
+		withDriver bool
+	}{
+		{name: "self only", self: true, cmdline: "/dracpu\x00"},
+		{name: "self before driver", self: true, cmdline: "/dracpu\x00", withDriver: true},
+		{name: "concurrent gatherinfo", cmdline: "/dracpu\x00gatherinfo\x00", withDriver: true},
+		{name: "concurrent introspect", cmdline: "/dracpu\x00introspect\x00metrics\x00", withDriver: true},
+		{name: "subcommand after separator", cmdline: "/dracpu\x00--\x00gatherinfo\x00", withDriver: true},
+		{name: "subcommand only", cmdline: "/dracpu\x00gatherinfo\x00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var driverCmdline []byte
+			if tc.withDriver {
+				driverCmdline = []byte("/dracpu\x00--bind-address=:9191\x00")
+			}
+			hostRoot := setupFakeHost(t, driverCmdline)
+			writeTestFile(t, filepath.Join(hostRoot, "proc", "10", "comm"), []byte("dracpu\n"))
+			writeTestFile(t, filepath.Join(hostRoot, "proc", "10", "cmdline"), []byte(tc.cmdline))
+			if tc.self {
+				require.NoError(t, os.Symlink("10", filepath.Join(hostRoot, "proc", "self")))
+			}
+			args := []string{"--stdout"}
+			if !tc.withDriver {
+				args = append(args, "--best-effort")
+			}
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run(args, gatherinfo.Options{}, testr.New(t))
+			})
+			require.NoError(t, err)
+			if tc.withDriver {
+				report := readReport(t, []byte(stdout))
+				require.Equal(t, ":9191", report.DriverConfig.BindAddress)
+				require.Empty(t, report.Warnings)
+			} else {
+				assertHostOnlyReport(t, []byte(stdout), "not found")
+			}
+		})
+	}
+}
+
+func TestRunFallsBackWhenOverlayCannotBeLoaded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		overlay *string
+	}{
+		{name: "missing overlay"},
+		{name: "malformed overlay", overlay: new("[\n")},
+		{name: "invalid overlay value", overlay: new("/sys/devices/system/cpu/online: 1\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, "sysfsOverlay: /overlay.yaml\n")
+			if tc.overlay != nil {
+				writeTestFile(t, filepath.Join(os.Getenv("HOST_ROOT"), "proc", "42", "root", "overlay.yaml"), []byte(*tc.overlay))
+			}
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+			})
+			require.ErrorContains(t, err, "load configured sysfs overlay")
+			require.Empty(t, stdout)
+			stdout, err = captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout", "--best-effort"}, gatherinfo.Options{}, testr.New(t))
+			})
+			require.NoError(t, err)
+			report := readReport(t, []byte(stdout))
+			assertCommonReport(t, report)
+			require.Equal(t, "/overlay.yaml", report.DriverConfig.SysFSOverlay)
+			require.Len(t, report.Warnings, 1)
+			require.Contains(t, report.Warnings[0], "host sysfs")
+			require.Contains(t, report.Warnings[0], "/overlay.yaml")
+		})
+	}
+}
+
+func TestRunFailsWhenHostCollectionFails(t *testing.T) {
+	hostRoot := setupFakeHost(t, []byte("/dracpu\x00"))
+	writeTestFile(t, filepath.Join(hostRoot, "sys", "devices", "system", "cpu", "online"), []byte("invalid\n"))
+	outputDir := t.TempDir()
+	for _, args := range [][]string{{"--stdout"}, {"--stdout", "--best-effort"}, {"--output-dir=" + outputDir}, {"--output-dir=" + outputDir, "--best-effort"}} {
+		stdout, err := captureStdout(t, func() error {
+			return gatherinfo.Run(args, gatherinfo.Options{}, testr.New(t))
+		})
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "CPU topology")
+		require.Empty(t, stdout)
+	}
+	entries, err := os.ReadDir(outputDir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
+}
+
+func TestRunFailsWhenOutputCannotBeWritten(t *testing.T) {
+	setupFakeHost(t, []byte("/dracpu\x00"))
+	outputFile := filepath.Join(t.TempDir(), "not-a-directory")
+	writeTestFile(t, outputFile, nil)
+	for _, args := range [][]string{{"--output-dir=" + outputFile}, {"--output-dir=" + outputFile, "--best-effort"}} {
+		err := gatherinfo.Run(args, gatherinfo.Options{}, testr.New(t))
+		require.ErrorContains(t, err, "create output dir")
 	}
 }
 
@@ -433,6 +548,19 @@ func readReport(t *testing.T, data []byte) gatherinfoapi.Report {
 		t.Fatalf("failed to unmarshal report YAML: %v", err)
 	}
 	return report
+}
+
+func assertHostOnlyReport(t *testing.T, data []byte, warning string) {
+	t.Helper()
+	report := readReport(t, data)
+	assertCommonReport(t, report)
+	require.Equal(t, gatherinfoapi.DriverConfig{}, report.DriverConfig)
+	require.Len(t, report.Warnings, 1)
+	require.Contains(t, report.Warnings[0], warning)
+	require.Contains(t, report.Warnings[0], "host sysfs")
+	var wire map[string]any
+	require.NoError(t, yaml.Unmarshal(data, &wire))
+	require.NotContains(t, wire, "driverConfig")
 }
 
 func assertCommonReport(t *testing.T, report gatherinfoapi.Report) {

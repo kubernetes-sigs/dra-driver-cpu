@@ -76,6 +76,15 @@ Potential breaking changes, planned for 0.4.0 but not merged yet:
 - Individual mode is removed (https://github.com/kubernetes-sigs/dra-driver-cpu/issues/399). See
   [Migrating from individual mode](opaque-cpuset-overrides.md#migrate-from-individual-mode).
 
+### Opt-in gatherinfo partial reports
+
+`dracpu gatherinfo --best-effort` can preserve host CPU diagnostics when the driver
+is absent or its configuration cannot be reconstructed. These partial v1 reports
+omit `driverConfig` and include `warnings`; consumers opting in must check them.
+Without the flag, collection requires a complete report and fails if driver
+configuration or its configured overlay cannot be loaded. See
+[Troubleshooting & Diagnostics](troubleshooting.md#output-format).
+
 ### Action required
 
 #### Driver renamed

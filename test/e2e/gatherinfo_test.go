@@ -67,6 +67,8 @@ var _ = ginkgo.Describe("dracpu-gatherinfo", ginkgo.Ordered, func() {
 					"dracpu-gatherinfo output from pod %q should include the report layout version", pod.Name)
 				gomega.Expect(report.CPUDetails.CPUs).NotTo(gomega.BeEmpty(),
 					"dracpu-gatherinfo output from pod %q should include CPU details", pod.Name)
+				gomega.Expect(report.Warnings).To(gomega.BeEmpty(),
+					"dracpu-gatherinfo output from healthy pod %q should be complete", pod.Name)
 				gomega.Expect(report.DriverConfig.CPUDeviceMode).To(gomega.Equal(string(ptr.Deref(deployed.CPUDeviceMode, driverconfigv1alpha1.CPUDeviceModeGrouped))),
 					"cpuDeviceMode from pod %q must match the deployed configuration", pod.Name)
 				gomega.Expect(report.DriverConfig.ReservedCPUs).To(gomega.Equal(ptr.Deref(deployed.ReservedCPUs, "")),
