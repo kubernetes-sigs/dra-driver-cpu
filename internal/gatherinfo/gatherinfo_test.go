@@ -231,6 +231,64 @@ func TestRunFailsWhenDriverProcessIsMissing(t *testing.T) {
 	}
 }
 
+func TestRunRejectsUnreliableDriverConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		cmdline *string
+		config  *string
+		want    string
+		wantIs  error
+	}{
+		{name: "missing command line", want: "read driver command line", wantIs: os.ErrNotExist},
+		{name: "empty command line", cmdline: new(""), want: "command line is empty"},
+		{name: "unexpected executable", cmdline: new("/other\x00"), want: "not \"dracpu\""},
+		{name: "invalid flag value", cmdline: new("/dracpu\x00--expose-pcie-roots=invalid\x00"), want: "parse driver command line"},
+		{name: "missing flag value", cmdline: new("/dracpu\x00--config\x00"), want: "parse driver command line"},
+		{name: "missing config file", cmdline: new("/dracpu\x00--config=/missing.yaml\x00"), want: "load driver configuration", wantIs: os.ErrNotExist},
+		{name: "unsupported version", config: new("apiVersion: v99\nreservedCPUs: 2-3\n"), want: "unsupported apiVersion"},
+		{name: "unknown field", config: new("reservedCPUs: 2-3\nunknownSetting: true\n"), want: "unknownSetting"},
+		{name: "malformed YAML", config: new("reservedCPUs: [\n"), want: "parsing"},
+		{name: "invalid policy", config: new("forceImmediateSharedCPUReclaim: invalid\n"), want: "invalid forceImmediateSharedCPUReclaim"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var opts gatherinfo.Options
+			if tc.config != nil {
+				setupFakeHostWithConfig(t, *tc.config)
+			} else {
+				var cmdline []byte
+				if tc.cmdline != nil {
+					cmdline = []byte(*tc.cmdline)
+				}
+				hostRoot := setupFakeHost(t, cmdline)
+				opts.DriverCmdlinePath = filepath.Join(hostRoot, "proc", "42", "cmdline")
+			}
+
+			outputDir := t.TempDir()
+			for _, args := range [][]string{{"--stdout"}, {"--output-dir=" + outputDir}} {
+				stdout, err := captureStdout(t, func() error {
+					return gatherinfo.Run(args, opts, testr.New(t))
+				})
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("Run(%v) error = %v, want %q", args, err, tc.want)
+				}
+				if tc.wantIs != nil && !errors.Is(err, tc.wantIs) {
+					t.Fatalf("Run(%v) error = %v, want cause %v", args, err, tc.wantIs)
+				}
+				if stdout != "" {
+					t.Fatalf("Run(%v) wrote a report despite the reconstruction failure: %s", args, stdout)
+				}
+			}
+			entries, err := os.ReadDir(outputDir)
+			if err != nil {
+				t.Fatalf("read output directory: %v", err)
+			}
+			if len(entries) != 0 {
+				t.Fatalf("created %d report files despite the reconstruction failure", len(entries))
+			}
+		})
+	}
+}
+
 // TestRunReadsConfigFile: config-file values and CLI flags appear in the report when --config is used.
 func TestRunReadsConfigFile(t *testing.T) {
 	driverRoot := t.TempDir()

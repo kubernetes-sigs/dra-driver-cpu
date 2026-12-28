@@ -274,13 +274,15 @@ func (ConfigSource) Name() string {
 
 func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error {
 	cmdline, err := readCmdlineFile(cs.DriverCmdlinePath)
-	if err != nil || len(cmdline) == 0 {
-		// we inspect another process; need to tolerate missing or unreadable data
-		return nil //nolint:nilerr
+	if err != nil {
+		return fmt.Errorf("read driver command line %q; verify the driver is running and procfs is readable: %w", cs.DriverCmdlinePath, err)
+	}
+	if len(cmdline) == 0 {
+		return fmt.Errorf("driver command line is empty in %q; verify the driver is running and retry", cs.DriverCmdlinePath)
 	}
 
-	if filepath.Base(cmdline[0]) != "dracpu" {
-		return nil
+	if filepath.Base(cmdline[0]) != driverProcessName {
+		return fmt.Errorf("driver executable %q in %q is not %q; verify the driver process and retry", cmdline[0], cs.DriverCmdlinePath, driverProcessName)
 	}
 
 	fs := flag.NewFlagSet("detect-driver-config", flag.ContinueOnError)
@@ -292,19 +294,20 @@ func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error
 	var configFile string
 	fs.StringVar(&configFile, "config", "", "")
 	if err := fs.Parse(knownConfigArgs(fs, cmdline[1:])); err != nil {
-		// need to tolerate parse failures: reconstruct as much as we can.
-		return nil //nolint:nilerr
+		return fmt.Errorf("parse driver command line %q; use a gatherinfo binary matching the running driver version: %w", cs.DriverCmdlinePath, err)
 	}
 
-	// intentionally ignore errors: gatherinfo tolerates partial config
 	if configFile != "" {
-		// resolve the path in the container namespace
-		configFile = driverFilesystemPath(cs.DriverCmdlinePath, configFile)
-		_ = driverconfig.FromFile(configFile).Apply(logger, cfg)
+		configPath := driverFilesystemPath(cs.DriverCmdlinePath, configFile)
+		if err := driverconfig.FromFile(configPath).Apply(logger, cfg); err != nil {
+			return fmt.Errorf("load driver configuration %q; check the file is readable and valid in the driver's filesystem: %w", configFile, err)
+		}
 	}
 
 	// flags applied last so they win over file values
-	_ = confSrc.Apply(logger, cfg)
+	if err := confSrc.Apply(logger, cfg); err != nil {
+		return fmt.Errorf("apply detected driver flags: %w", err)
+	}
 	return nil
 }
 
