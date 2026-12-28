@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	e2eclient "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -27,6 +28,7 @@ import (
 	"github.com/onsi/ginkgo/v2"
 	"github.com/onsi/gomega"
 	"k8s.io/client-go/rest"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 )
 
@@ -47,6 +49,7 @@ var _ = ginkgo.Describe("dracpu-gatherinfo", ginkgo.Ordered, func() {
 	ginkgo.Context("when the driver DaemonSet is deployed and running", func() {
 		ginkgo.It("should run from each driver pod", func(ctx context.Context) {
 			pods := waitForRunningDriverPods(ctx, fxt.K8SClientset)
+			deployed := getDriverConfig(ctx, fxt.K8SClientset)
 
 			for _, pod := range pods {
 				ginkgo.By(fmt.Sprintf("running dracpu-gatherinfo on pod %s (node %s)",
@@ -64,8 +67,14 @@ var _ = ginkgo.Describe("dracpu-gatherinfo", ginkgo.Ordered, func() {
 					"dracpu-gatherinfo output from pod %q should include the report layout version", pod.Name)
 				gomega.Expect(report.CPUDetails.CPUs).NotTo(gomega.BeEmpty(),
 					"dracpu-gatherinfo output from pod %q should include CPU details", pod.Name)
-				gomega.Expect(report.DriverConfig.CPUDeviceMode).NotTo(gomega.BeEmpty(),
-					"dracpu-gatherinfo output from pod %q should include detected driver config", pod.Name)
+				gomega.Expect(report.DriverConfig.CPUDeviceMode).To(gomega.Equal(string(ptr.Deref(deployed.CPUDeviceMode, driverconfigv1alpha1.CPUDeviceModeGrouped))),
+					"cpuDeviceMode from pod %q must match the deployed configuration", pod.Name)
+				gomega.Expect(report.DriverConfig.ReservedCPUs).To(gomega.Equal(ptr.Deref(deployed.ReservedCPUs, "")),
+					"reservedCPUs from pod %q must match the deployed configuration", pod.Name)
+				gomega.Expect(report.DriverConfig.SharedOnlyCPUs).To(gomega.Equal(ptr.Deref(deployed.SharedOnlyCPUs, "")),
+					"sharedOnlyCPUs from pod %q must match the deployed configuration", pod.Name)
+				gomega.Expect(report.DriverConfig.ForceImmediateSharedCPUReclaim).To(gomega.Equal(string(ptr.Deref(deployed.ForceImmediateSharedCPUReclaim, driverconfigv1alpha1.SharedCPUReclaimAuto))),
+					"forceImmediateSharedCPUReclaim from pod %q must match the deployed configuration", pod.Name)
 			}
 		})
 	})

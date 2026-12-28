@@ -29,6 +29,7 @@ import (
 	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	"github.com/kubernetes-sigs/dra-driver-cpu/internal/gatherinfo"
+	"github.com/stretchr/testify/require"
 	"sigs.k8s.io/yaml"
 )
 
@@ -96,6 +97,45 @@ func TestRunWritesReportToStdout(t *testing.T) {
 	if got := report.DriverConfig.CheckpointDir; got != "/run/dra-driver-cpu" {
 		t.Fatalf("checkpointDir = %q, want /run/dra-driver-cpu", got)
 	}
+}
+
+func TestRunMatchesV1ReportFixture(t *testing.T) {
+	driverRoot := t.TempDir()
+	writeTestFile(t, filepath.Join(driverRoot, "config.yaml"), []byte(`
+apiVersion: v1alpha1
+kubeconfig: /file/kubeconfig
+hostnameOverride: node-a
+reservedCPUs: 4-7
+sharedOnlyCPUs: 6-7
+cpuDeviceMode: grouped
+groupBy: socket
+sysfsOverlay: /overlay.yaml
+checkpointDir: /custom/checkpoints
+publishNodeAllocatableResourceMapping: true
+allocator: external
+forceImmediateSharedCPUReclaim: enabled
+`))
+	writeTestFile(t, filepath.Join(driverRoot, "overlay.yaml"), []byte("{}\n"))
+	hostRoot := setupFakeHost(t, []byte("/dracpu\x00--config=/config.yaml\x00--kubeconfig=/flag/kubeconfig\x00--bind-address=:9090\x00--kubelet-root-dir=/custom/kubelet\x00--expose-pcie-roots\x00"))
+	require.NoError(t, os.Symlink(driverRoot, filepath.Join(hostRoot, "proc", "42", "root")))
+
+	stdout, err := captureStdout(t, func() error {
+		return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+	})
+	require.NoError(t, err)
+	assertCommonReport(t, readReport(t, []byte(stdout)))
+
+	var got map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(stdout), &got))
+	require.Contains(t, got, "toolVersion")
+	// Build metadata varies with the toolchain and checkout.
+	delete(got, "toolVersion")
+
+	data, err := os.ReadFile(filepath.Join("testdata", "report-v1.yaml"))
+	require.NoError(t, err)
+	var want map[string]any
+	require.NoError(t, yaml.Unmarshal(data, &want))
+	require.Equal(t, want, got)
 }
 
 func TestRunReportsSharedCPUReclaimPolicy(t *testing.T) {
