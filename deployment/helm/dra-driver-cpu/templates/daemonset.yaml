@@ -94,12 +94,12 @@ spec:
             containerPort: {{ .Values.healthzPort }}
         livenessProbe:
           httpGet:
-            path: /healthz
+            path: /livez
             port: healthz
           initialDelaySeconds: 10
         readinessProbe:
           httpGet:
-            path: /healthz
+            path: /readyz
             port: healthz
           initialDelaySeconds: 5
         resources:
