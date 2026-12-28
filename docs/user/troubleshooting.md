@@ -39,6 +39,9 @@ To stream the YAML report to standard output instead of creating a file:
 
 ## Output Format
 
+**NOTE** The v1 report can gain fields without changing `layoutVersion`; consumers should
+allow unknown fields.
+
 Example file:
 
 ```yaml
@@ -71,6 +74,7 @@ driverConfig:
   groupBy: numanode
   bindAddress: :8080
   reservedCPUs: 0-3
+  forceImmediateSharedCPUReclaim: auto
 ```
 
 The report records:
@@ -81,6 +85,11 @@ The report records:
 - the effective driver-side settings for the same node
 
 When the driver process is running in the same container, `driverConfig` is derived from the driver's actual command line and falls back to defaults only when that information is unavailable.
+
+**NOTE** the gatherinfo reports does _not_ report the driver resolved configuration,
+but rather the driver parameters and environment, which the driver will interpret
+to determine its runtime behavior. In other words, `gatherinfo` currently gather
+the source material, not the driver internal state.
 
 ## Integration With Bug Reports
 

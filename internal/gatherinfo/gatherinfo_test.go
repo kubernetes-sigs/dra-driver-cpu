@@ -98,6 +98,40 @@ func TestRunWritesReportToStdout(t *testing.T) {
 	}
 }
 
+func TestRunReportsSharedCPUReclaimPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		config string
+		want   string
+	}{
+		{name: "default", want: "auto"},
+		{name: "explicit auto", config: "forceImmediateSharedCPUReclaim: auto\n", want: "auto"},
+		{name: "enabled", config: "forceImmediateSharedCPUReclaim: enabled\n", want: "enabled"},
+		{name: "disabled", config: "forceImmediateSharedCPUReclaim: disabled\n", want: "disabled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFakeHostWithConfig(t, tc.config)
+			stdout, err := captureStdout(t, func() error {
+				return gatherinfo.Run([]string{"--stdout"}, gatherinfo.Options{}, testr.New(t))
+			})
+			if err != nil {
+				t.Fatalf("Run failed: %v", err)
+			}
+			assertCommonReport(t, readReport(t, []byte(stdout)))
+
+			var report struct {
+				DriverConfig map[string]any `json:"driverConfig"`
+			}
+			if err := yaml.Unmarshal([]byte(stdout), &report); err != nil {
+				t.Fatalf("unmarshal report YAML: %v", err)
+			}
+			if got := report.DriverConfig["forceImmediateSharedCPUReclaim"]; got != tc.want {
+				t.Fatalf("forceImmediateSharedCPUReclaim = %v, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRunAppliesDriverSysFSOverlay(t *testing.T) {
 	driverRoot := t.TempDir()
 	overlayPath := "/etc/dra-driver-cpu/sysfs-overlay.yaml"
