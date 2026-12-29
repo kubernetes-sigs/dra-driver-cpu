@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -406,6 +407,27 @@ func TestNewRejectsEmptyCheckpointDir(t *testing.T) {
 		// NOTE empty checkpointDir!
 	})
 	require.ErrorContains(t, err, "missing checkpoint directory")
+	require.Nil(t, drv)
+}
+
+func TestNewRejectsEmptyTopologyWithOnlineCPUs(t *testing.T) {
+	providers := Providers{
+		CPUInfo: &cpuinfo.MockCPUInfoProvider{
+			CPUInfos: []cpuinfo.CPUInfo{},
+		},
+		SysFS: fstest.MapFS{
+			filepath.Join("devices", "system", "cpu", "online"): &fstest.MapFile{
+				Data: []byte("0-3"),
+			},
+		},
+	}
+
+	drv, err := New(testr.New(t), providers, &Config{
+		DriverName:    testDriverName,
+		NodeName:      testNodeName,
+		CheckpointDir: t.TempDir(),
+	})
+	require.ErrorContains(t, err, "no CPUs discovered in the topology, but sysfs reports online CPUs \"0-3\"")
 	require.Nil(t, drv)
 }
 
