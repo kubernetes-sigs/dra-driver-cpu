@@ -18,8 +18,6 @@ package checkpoint
 
 import (
 	"bytes"
-	"encoding/binary"
-	"fmt"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -39,27 +37,11 @@ func newBenchCheckpoint(size int) *benchCheckpoint {
 }
 
 func (cp *benchCheckpoint) MarshalCheckpoint() ([]byte, error) {
-	cs := NewChecksum(cp.data)
-	buf := make([]byte, 8+len(cp.data))
-	binary.LittleEndian.PutUint64(buf[:8], uint64(cs))
-	copy(buf[8:], cp.data)
-	return buf, nil
+	return cp.data, nil
 }
 
 func (cp *benchCheckpoint) UnmarshalCheckpoint(blob []byte) error {
-	if len(blob) < 8 {
-		return fmt.Errorf("checkpoint payload too short: %d bytes", len(blob))
-	}
-	expected := Checksum(binary.LittleEndian.Uint64(blob[:8]))
-	payload := blob[8:]
-	if err := expected.Verify(payload); err != nil {
-		return err
-	}
-	cp.data = append(cp.data[:0], payload...)
-	return nil
-}
-
-func (cp *benchCheckpoint) VerifyChecksum() error {
+	cp.data = append(cp.data[:0], blob...)
 	return nil
 }
 
@@ -75,24 +57,20 @@ var checkpointBenchSizes = []struct {
 func BenchmarkCheckpointManagerSave(b *testing.B) {
 	for _, sc := range checkpointBenchSizes {
 		b.Run(sc.name, func(b *testing.B) {
-			mgr, err := NewManager(logr.Discard(), b.TempDir())
+			mgr, err := NewManager(logr.Discard(), b.TempDir(), "allocation_state")
 			if err != nil {
 				b.Fatalf("NewManager: %v", err)
 			}
 			cp := newBenchCheckpoint(sc.size)
-			serialized, err := cp.MarshalCheckpoint()
-			if err != nil {
-				b.Fatalf("MarshalCheckpoint: %v", err)
-			}
 
-			b.SetBytes(int64(len(serialized)))
+			b.SetBytes(int64(len(cp.data)))
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := mgr.CreateCheckpoint("allocation_state", cp); err != nil {
-					b.Fatalf("CreateCheckpoint: %v", err)
+				if err := mgr.Save(cp); err != nil {
+					b.Fatalf("Save: %v", err)
 				}
 			}
-			b.ReportMetric(float64(len(serialized)), "payload-bytes")
+			b.ReportMetric(float64(len(cp.data)), "payload-bytes")
 		})
 	}
 }
@@ -100,28 +78,24 @@ func BenchmarkCheckpointManagerSave(b *testing.B) {
 func BenchmarkCheckpointManagerLoad(b *testing.B) {
 	for _, sc := range checkpointBenchSizes {
 		b.Run(sc.name, func(b *testing.B) {
-			mgr, err := NewManager(logr.Discard(), b.TempDir())
+			mgr, err := NewManager(logr.Discard(), b.TempDir(), "allocation_state")
 			if err != nil {
 				b.Fatalf("NewManager: %v", err)
 			}
 			src := newBenchCheckpoint(sc.size)
-			if err := mgr.CreateCheckpoint("allocation_state", src); err != nil {
-				b.Fatalf("CreateCheckpoint: %v", err)
-			}
-			serialized, err := src.MarshalCheckpoint()
-			if err != nil {
-				b.Fatalf("MarshalCheckpoint: %v", err)
+			if err := mgr.Save(src); err != nil {
+				b.Fatalf("Save: %v", err)
 			}
 			dst := &benchCheckpoint{}
 
-			b.SetBytes(int64(len(serialized)))
+			b.SetBytes(int64(len(src.data)))
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := mgr.GetCheckpoint("allocation_state", dst); err != nil {
-					b.Fatalf("GetCheckpoint: %v", err)
+				if err := mgr.Load(dst); err != nil {
+					b.Fatalf("Load: %v", err)
 				}
 			}
-			b.ReportMetric(float64(len(serialized)), "payload-bytes")
+			b.ReportMetric(float64(len(src.data)), "payload-bytes")
 			if !bytes.Equal(src.data, dst.data) {
 				b.Fatal("loaded checkpoint payload does not match written payload")
 			}
