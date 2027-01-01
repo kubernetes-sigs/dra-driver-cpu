@@ -26,18 +26,16 @@ import (
 
 func TestFlagSourceApply(t *testing.T) {
 	initial := Config{
-		Kubeconfig:                            "/initial/kubeconfig",
-		BindAddress:                           "127.0.0.1:9090",
-		KubeletRootDir:                        "/initial/kubelet",
-		ExposePCIeRoots:                       true,
-		HostnameOverride:                      "initial-node",
-		ReservedCPUs:                          "0-3",
-		CPUDeviceMode:                         "grouped",
-		CPUGroupMode:                          "numa",
-		SysFSOverlay:                          "/initial/sysfs",
-		CheckpointDir:                         "/initial/checkpoints",
-		PublishNodeAllocatableResourceMapping: true,
-		Allocator:                             "external",
+		Kubeconfig:       "/initial/kubeconfig",
+		BindAddress:      "127.0.0.1:9090",
+		KubeletRootDir:   "/initial/kubelet",
+		HostnameOverride: "initial-node",
+		ReservedCPUs:     "0-3",
+		CPUDeviceMode:    "grouped",
+		CPUGroupMode:     "numa",
+		SysFSOverlay:     "/initial/sysfs",
+		CheckpointDir:    "/initial/checkpoints",
+		Allocator:        "external",
 	}
 
 	for _, tc := range []struct {
@@ -45,7 +43,6 @@ func TestFlagSourceApply(t *testing.T) {
 		args      []string
 		skipParse bool
 		wantErr   error
-		prepare   func(*Config) // alter the base case to create the test condition
 		setup     func(*Config) // ensures the wanted fields are set as wanted
 	}{
 		{
@@ -72,17 +69,6 @@ func TestFlagSourceApply(t *testing.T) {
 			setup: func(cfg *Config) { cfg.KubeletRootDir = "/new/kubelet" },
 		},
 		{
-			name:    "explicit true overrides false",
-			args:    []string{"--expose-pcie-roots=true"},
-			prepare: func(cfg *Config) { cfg.ExposePCIeRoots = false },
-			setup:   func(cfg *Config) { cfg.ExposePCIeRoots = true },
-		},
-		{
-			name:  "explicit false overrides true",
-			args:  []string{"--expose-pcie-roots=false"},
-			setup: func(cfg *Config) { cfg.ExposePCIeRoots = false },
-		},
-		{
 			name:  "empty kubeconfig",
 			args:  []string{"--kubeconfig="},
 			setup: func(cfg *Config) { cfg.Kubeconfig = "" },
@@ -103,13 +89,11 @@ func TestFlagSourceApply(t *testing.T) {
 				"--kubeconfig=/new/kubeconfig",
 				"--bind-address=127.0.0.1:9191",
 				"--kubelet-root-dir=/new/kubelet",
-				"--expose-pcie-roots=false",
 			},
 			setup: func(cfg *Config) {
 				cfg.Kubeconfig = "/new/kubeconfig"
 				cfg.BindAddress = "127.0.0.1:9191"
 				cfg.KubeletRootDir = "/new/kubelet"
-				cfg.ExposePCIeRoots = false
 			},
 		},
 		{
@@ -124,9 +108,6 @@ func TestFlagSourceApply(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := initial
-			if tc.prepare != nil {
-				tc.prepare(&got)
-			}
 			want := got
 			if tc.setup != nil {
 				tc.setup(&want)
@@ -203,11 +184,11 @@ func TestFromFlagsRejectsRepeatedConstruction(t *testing.T) {
 	_, err = FromFlags(fs)
 	require.ErrorIs(t, err, ErrFlagAlreadyRegistered)
 
-	require.NoError(t, fs.Parse([]string{"--kubeconfig=/new/kubeconfig", "--expose-pcie-roots"}))
+	require.NoError(t, fs.Parse([]string{"--kubeconfig=/new/kubeconfig", "--bind-address=127.0.0.1:9191"}))
 	got := Default()
 	require.NoError(t, src.Apply(testr.New(t), &got))
 	want := Default()
 	want.Kubeconfig = "/new/kubeconfig"
-	want.ExposePCIeRoots = true
+	want.BindAddress = "127.0.0.1:9191"
 	require.Equal(t, want, got)
 }

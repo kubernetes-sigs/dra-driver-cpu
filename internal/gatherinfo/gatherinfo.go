@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -236,12 +237,13 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		SharedOnlyCPUs:                        cfg.SharedOnlyCPUs,
 		CPUDeviceMode:                         string(cfg.CPUDeviceMode),
 		GroupBy:                               string(cfg.CPUGroupMode),
-		ExposePCIeRoots:                       cfg.ExposePCIeRoots,
+		ExposePCIeRoots:                       cfg.FeatureGates[driverconfig.DRAListTypeAttributes],
 		SysFSOverlay:                          cfg.SysFSOverlay,
 		KubeletRootDir:                        cfg.KubeletRootDir,
 		CheckpointDir:                         cfg.CheckpointDir,
-		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
+		PublishNodeAllocatableResourceMapping: cfg.FeatureGates[driverconfig.DRANodeAllocatableResources],
 		Allocator:                             string(cfg.Allocator),
+		FeatureGates:                          maps.Clone(cfg.FeatureGates),
 	}
 }
 

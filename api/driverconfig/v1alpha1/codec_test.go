@@ -43,15 +43,15 @@ func TestDecodeExcludedFields(t *testing.T) {
 		},
 		{
 			field:    "exposePCIeRoots",
-			guidance: []string{"args.exposePCIeRoots"},
+			guidance: []string{"featureGates.DRAListTypeAttributes"},
 		},
 		{
 			field:    "exposepcieroots",
-			guidance: []string{"args.exposePCIeRoots"},
+			guidance: []string{"featureGates.DRAListTypeAttributes"},
 		},
 		{
 			field:    "EXPOSEPCIEROOTS",
-			guidance: []string{"args.exposePCIeRoots"},
+			guidance: []string{"featureGates.DRAListTypeAttributes"},
 		},
 		{
 			field:    "kubeletRootDir",
@@ -64,6 +64,18 @@ func TestDecodeExcludedFields(t *testing.T) {
 		{
 			field:    "KUBELETROOTDIR",
 			guidance: []string{"top-level kubeletRootDir", "--kubelet-root-dir"},
+		},
+		{
+			field:    "publishNodeAllocatableResourceMapping",
+			guidance: []string{"featureGates.DRANodeAllocatableResources"},
+		},
+		{
+			field:    "publishnodeallocatableresourcemapping",
+			guidance: []string{"featureGates.DRANodeAllocatableResources"},
+		},
+		{
+			field:    "PUBLISHNODEALLOCATABLERESOURCEMAPPING",
+			guidance: []string{"featureGates.DRANodeAllocatableResources"},
 		},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
@@ -102,7 +114,7 @@ func TestDecodeStrictErrors(t *testing.T) {
 		{
 			name: "multiple excluded fields retain all guidance",
 			data: `{"bindAddress":":9090","exposePCIeRoots":true,"kubeletRootDir":"/custom/kubelet"}`,
-			want: []string{"healthzPort", "args.exposePCIeRoots", "top-level kubeletRootDir", "--kubelet-root-dir"},
+			want: []string{"healthzPort", "featureGates.DRAListTypeAttributes", "top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
 		{
 			name: "nested excluded name does not get top-level guidance",
@@ -114,6 +126,26 @@ func TestDecodeStrictErrors(t *testing.T) {
 			data: "reservedCPUs: \"0-3\"\nreservedCPUs: \"4-7\"\n",
 			want: []string{"reservedCPUs"},
 		},
+		{
+			name: "incorrect casing of featureGates",
+			data: `{"FeatureGates":{"DRAListTypeAttributes":true}}`,
+			want: []string{`unknown field "FeatureGates"`},
+		},
+		{
+			name: "duplicate feature gate key is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes: true\n  DRAListTypeAttributes: false\n",
+			want: []string{"DRAListTypeAttributes"},
+		},
+		{
+			name: "string feature gate value is rejected",
+			data: "featureGates:\n  DRAListTypeAttributes: \"true\"\n",
+			want: []string{"decode v1alpha1 configuration", "featureGates"},
+		},
+		{
+			name: "non-object featureGates is rejected",
+			data: "featureGates: true\n",
+			want: []string{"decode v1alpha1 configuration", "featureGates"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, err := v1alpha1.Decode([]byte(tc.data))
@@ -122,6 +154,38 @@ func TestDecodeStrictErrors(t *testing.T) {
 			for _, want := range tc.want {
 				require.ErrorContains(t, err, want)
 			}
+		})
+	}
+}
+
+func TestDecodeFeatureGates(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data string
+		want map[string]bool
+	}{
+		{
+			name: "explicit true and false",
+			data: "featureGates:\n  DRAListTypeAttributes: true\n  DRANodeAllocatableResources: false\n",
+			want: map[string]bool{
+				v1alpha1.DRAListTypeAttributes:       true,
+				v1alpha1.DRANodeAllocatableResources: false,
+			},
+		},
+		{
+			name: "null value reads as false",
+			data: "featureGates:\n  DRAListTypeAttributes:\n",
+			want: map[string]bool{v1alpha1.DRAListTypeAttributes: false},
+		},
+		{
+			name: "top-level null is omitted",
+			data: "featureGates: null\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := v1alpha1.Decode([]byte(tc.data))
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cfg.FeatureGates)
 		})
 	}
 }

@@ -35,7 +35,7 @@ helm install dra-driver-cpu oci://registry.k8s.io/dra-driver-cpu/charts/dra-driv
 |-----|------|---------|-------------|
 | affinity | object | `{}` | Affinity rules for scheduling the DaemonSet pods |
 | args.cpuDeviceMode | string | `""` | **Deprecated:** folded into the generated `driverConfig` ConfigMap and takes priority over it; use `driverConfig.cpuDeviceMode` instead. `individual` CPU device mode is deprecated; use grouped mode. See [migration guidance](../../../docs/user/opaque-cpuset-overrides.md#migrate-from-individual-mode) when exact CPU selection is needed. Defaults to `grouped` when empty. |
-| args.exposePCIeRoots | bool | `false` | Discover and expose PCIe roots as device attributes. Requires the `DRAListTypeAttributes=true` feature gate in the cluster. Not configurable via `driverConfig`; use this flag instead |
+| args.exposePCIeRoots | bool | `false` | **Deprecated:** refused when true; remove it and set `driverConfig.featureGates.DRAListTypeAttributes=true` instead. |
 | args.groupBy | string | `""` | **Deprecated:** folded into the generated `driverConfig` ConfigMap and takes priority over it; use `driverConfig.groupBy` instead. Grouping criteria when `cpuDeviceMode=grouped`: `numanode`, `socket` or `machine`; defaults to `numanode` when empty. |
 | args.hostnameOverride | string | `""` | **Deprecated:** refused by the chart, as is `driverConfig.hostnameOverride`. |
 | args.logLevel | int | `2` | Log verbosity level passed as `--v` |

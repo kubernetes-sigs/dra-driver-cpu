@@ -74,7 +74,8 @@ groupBy: socket
 reservedCPUs: "0-3"
 sharedOnlyCPUs: "2-5"
 sysfsOverlay: /custom/sysfs
-publishNodeAllocatableResourceMapping: true
+featureGates:
+  DRANodeAllocatableResources: true
 forceImmediateSharedCPUReclaim: enabled
 checkpointDir: /custom/checkpoints/
 `)
@@ -89,7 +90,9 @@ checkpointDir: /custom/checkpoints/
 	assert.Equal(t, "0-3", result.ReservedCPUs)
 	assert.Equal(t, "2-5", result.SharedOnlyCPUs)
 	assert.Equal(t, "/custom/sysfs", result.SysFSOverlay)
-	assert.True(t, result.PublishNodeAllocatableResourceMapping)
+	assert.Equal(t, map[string]bool{
+		DRANodeAllocatableResources: true,
+	}, result.FeatureGates)
 	assert.Equal(t, SharedCPUReclaimEnabled, result.ForceImmediateSharedCPUReclaim)
 	assert.Equal(t, "/custom/checkpoints", result.CheckpointDir)
 }
@@ -200,9 +203,9 @@ func TestResolve_RejectsAmbiguousKeys(t *testing.T) {
 		wantContains:    []string{`unknown field "BINDADDRESS"`, "not configurable via the config file", "healthzPort"},
 		wantNotContains: []string{"is spelled differently"},
 	}, {
-		name:            "folded excluded field with a flag alternative",
+		name:            "folded excluded field with a feature gate alternative",
 		file:            "apiVersion: v1alpha1\nexposepcieroots: true\n",
-		wantContains:    []string{`unknown field "exposepcieroots"`, "not configurable via the config file", "args.exposePCIeRoots"},
+		wantContains:    []string{`unknown field "exposepcieroots"`, "not configurable via the config file", "featureGates.DRAListTypeAttributes"},
 		wantNotContains: []string{"is spelled differently"},
 	}, {
 		name:            "a name that matches nothing",
@@ -371,6 +374,7 @@ func TestRemovedFlags_AreRejected(t *testing.T) {
 		"reserved-cpus",
 		"hostname-override",
 		"sysfs-overlay",
+		"expose-pcie-roots",
 	} {
 		t.Run(name, func(t *testing.T) {
 			fs := flag.NewFlagSet("test", flag.ContinueOnError)
@@ -416,8 +420,7 @@ func TestDefault(t *testing.T) {
 	assert.Empty(t, d.Kubeconfig)
 	assert.Empty(t, d.HostnameOverride)
 	assert.Empty(t, d.ReservedCPUs)
-	assert.False(t, d.ExposePCIeRoots)
-	assert.False(t, d.PublishNodeAllocatableResourceMapping)
+	assert.Empty(t, d.FeatureGates)
 	assert.Equal(t, SharedCPUReclaimAuto, d.ForceImmediateSharedCPUReclaim)
 }
 
@@ -464,13 +467,14 @@ func TestResolve_ExcludedFieldInFileIsError(t *testing.T) {
 		wantErrs []string
 	}{
 		{field: "bindAddress", content: "bindAddress: \":9090\"", wantErrs: []string{"not configurable via the config file", "healthzPort"}},
-		{field: "exposePCIeRoots", content: "exposePCIeRoots: true", wantErrs: []string{"not configurable via the config file", "args.exposePCIeRoots"}},
+		{field: "exposePCIeRoots", content: "exposePCIeRoots: true", wantErrs: []string{"not configurable via the config file", "featureGates.DRAListTypeAttributes"}},
 		{field: "showMetrics", content: "showMetrics: true", wantErrs: []string{"unknown field"}},
 		{
 			field:    "kubeletRootDir",
 			content:  "kubeletRootDir: /mnt/fast/k8s/kubelet",
 			wantErrs: []string{"not configurable via the config file", "top-level kubeletRootDir", "--kubelet-root-dir"},
 		},
+		{field: "publishNodeAllocatableResourceMapping", content: "publishNodeAllocatableResourceMapping: true", wantErrs: []string{"not configurable via the config file", "featureGates.DRANodeAllocatableResources"}},
 	} {
 		t.Run(tc.field, func(t *testing.T) {
 			dir := t.TempDir()
@@ -546,40 +550,6 @@ func TestResolve_KubeletRootDirFromFlag(t *testing.T) {
 	}
 }
 
-// TestFromFlags_BoolAndStringValues guards against dropping bound values when
-// FromFlags returns its source by value before flags are parsed.
-func TestFromFlags_BoolAndStringValues(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		args           []string
-		wantPCIeRoots  bool
-		wantKubeconfig string
-	}{
-		{
-			name:           "bool flag set to true",
-			args:           []string{"--expose-pcie-roots=true", "--kubeconfig=/a"},
-			wantPCIeRoots:  true,
-			wantKubeconfig: "/a",
-		},
-		{
-			name:           "bool flag set to false",
-			args:           []string{"--expose-pcie-roots=false", "--kubeconfig=/b"},
-			wantPCIeRoots:  false,
-			wantKubeconfig: "/b",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			src := newFlagSource(t, tc.args)
-
-			result, err := Resolve(testr.New(t), []Source{src})
-
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantPCIeRoots, result.ExposePCIeRoots)
-			assert.Equal(t, tc.wantKubeconfig, result.Kubeconfig)
-		})
-	}
-}
-
 func TestResolve_KubeletRootDirWithAConfigFile(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
@@ -643,35 +613,14 @@ func TestResolve_KubeletRootDirWithAConfigFile(t *testing.T) {
 	}
 }
 
-// TestResolve_BoolFlagWinsOverFile: a bool CLI flag correctly overrides via the JSON round-trip.
-func TestResolve_BoolFlagWinsOverFile(t *testing.T) {
-	dir := t.TempDir()
-	cfgFile := writeFile(t, dir, "config.yaml", `
-apiVersion: v1alpha1
-reservedCPUs: "0-3"
-`)
-
-	src := newFlagSource(t, []string{
-		"--expose-pcie-roots=true",
-	})
-
-	result, err := Resolve(testr.New(t), []Source{
-		FromFile(cfgFile),
-		src,
-	})
-
-	require.NoError(t, err)
-	assert.True(t, result.ExposePCIeRoots)
-	assert.Equal(t, "0-3", result.ReservedCPUs)
-}
-
 func TestResolveValidation(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		config   string
-		args     []string
-		wantRoot string
-		wantErr  string
+		name      string
+		config    string
+		args      []string
+		wantRoot  string
+		wantErr   string
+		wantErrIs error
 	}{
 		{name: "defaults", wantRoot: "/var/lib/kubelet"},
 		{name: "machine external", config: "groupBy: machine\nallocator: external\n", wantRoot: "/var/lib/kubelet"},
@@ -684,6 +633,8 @@ func TestResolveValidation(t *testing.T) {
 		{name: "relocated root", args: []string{"--kubelet-root-dir=/mnt/a/../kubelet//"}, wantRoot: "/mnt/kubelet"},
 		{name: "empty root", args: []string{"--kubelet-root-dir="}, wantErr: "must not be empty"},
 		{name: "relative root", args: []string{"--kubelet-root-dir=relative/kubelet"}, wantErr: "must be an absolute path"},
+		{name: "unknown feature gate", config: "featureGates:\n  UnknownGate: true\n", wantErr: `feature gate "UnknownGate"`, wantErrIs: v1alpha1.ErrUnknownFeatureGate},
+		{name: "null featureGates", config: "featureGates: null\n", wantRoot: "/var/lib/kubelet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sources []Source
@@ -698,6 +649,9 @@ func TestResolveValidation(t *testing.T) {
 			got, err := Resolve(testr.New(t), sources)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
+				if tc.wantErrIs != nil {
+					require.ErrorIs(t, err, tc.wantErrIs)
+				}
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, tc.wantRoot, got.KubeletRootDir)

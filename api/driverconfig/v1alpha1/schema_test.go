@@ -21,6 +21,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateDriverConfigSchema_CoversAllFields(t *testing.T) {
@@ -123,5 +126,42 @@ func TestGenerateDriverConfigSchema_ExcludesKubeletRootDir(t *testing.T) {
 
 	if _, ok := schema.Properties["kubeletRootDir"]; ok {
 		t.Errorf("kubeletRootDir must not appear in the generated schema; got:\n%s", out)
+	}
+}
+
+func TestGenerateDriverConfigSchema_Validation(t *testing.T) {
+	raw, err := GenerateDriverConfigSchema()
+	require.NoError(t, err)
+
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal(raw, &schema))
+	resolved, err := schema.Resolve(&jsonschema.ResolveOptions{BaseURI: "https://example.com/"})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name    string
+		data    string
+		wantErr bool
+	}{
+		{name: "valid featureGates", data: `{"apiVersion":"v1alpha1","featureGates":{"DRAListTypeAttributes":true,"DRANodeAllocatableResources":false}}`},
+		{name: "empty featureGates", data: `{"featureGates":{}}`},
+		{name: "null featureGates", data: `{"featureGates":null}`, wantErr: true},
+		{name: "null feature gate value", data: `{"featureGates":{"DRAListTypeAttributes":null}}`, wantErr: true},
+		{name: "non-object featureGates", data: `{"featureGates":true}`, wantErr: true},
+		{name: "unknown feature gate", data: `{"featureGates":{"UnknownGate":true}}`, wantErr: true},
+		{name: "miscased feature gate", data: `{"featureGates":{"dralisttypeattributes":true}}`, wantErr: true},
+		{name: "non-boolean feature gate value", data: `{"featureGates":{"DRAListTypeAttributes":"true"}}`, wantErr: true},
+		{name: "removed publishNodeAllocatableResourceMapping", data: `{"publishNodeAllocatableResourceMapping":true}`, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var instance any
+			require.NoError(t, json.Unmarshal([]byte(tc.data), &instance))
+			err := resolved.Validate(instance)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+		})
 	}
 }

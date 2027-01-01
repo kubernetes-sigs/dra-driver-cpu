@@ -20,6 +20,7 @@ import (
 	"context"
 	"fmt"
 
+	driverconfigv1alpha1 "github.com/kubernetes-sigs/dra-driver-cpu/api/driverconfig/v1alpha1"
 	gatherinfoapi "github.com/kubernetes-sigs/dra-driver-cpu/api/gatherinfo/v1"
 	e2eclient "github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/client"
 	"github.com/kubernetes-sigs/dra-driver-cpu/test/pkg/fixture"
@@ -46,6 +47,14 @@ var _ = ginkgo.Describe("dracpu-gatherinfo", ginkgo.Ordered, func() {
 
 	ginkgo.Context("when the driver DaemonSet is deployed and running", func() {
 		ginkgo.It("should run from each driver pod", func(ctx context.Context) {
+			driverCfg := getDriverConfig(ctx, fxt.K8SClientset)
+			wantListAttrs := driverCfg.FeatureGates[driverconfigv1alpha1.DRAListTypeAttributes]
+			wantNodeAlloc := driverCfg.FeatureGates[driverconfigv1alpha1.DRANodeAllocatableResources]
+			var wantFeatureGates map[string]bool
+			if len(driverCfg.FeatureGates) > 0 {
+				wantFeatureGates = driverCfg.FeatureGates
+			}
+
 			pods := waitForRunningDriverPods(ctx, fxt.K8SClientset)
 
 			for _, pod := range pods {
@@ -66,6 +75,12 @@ var _ = ginkgo.Describe("dracpu-gatherinfo", ginkgo.Ordered, func() {
 					"dracpu-gatherinfo output from pod %q should include CPU details", pod.Name)
 				gomega.Expect(report.DriverConfig.CPUDeviceMode).NotTo(gomega.BeEmpty(),
 					"dracpu-gatherinfo output from pod %q should include detected driver config", pod.Name)
+				gomega.Expect(report.DriverConfig.FeatureGates).To(gomega.Equal(wantFeatureGates),
+					"dracpu-gatherinfo output from pod %q should report configured feature gates", pod.Name)
+				gomega.Expect(report.DriverConfig.ExposePCIeRoots).To(gomega.Equal(wantListAttrs),
+					"dracpu-gatherinfo output from pod %q should match ExposePCIeRoots to DRAListTypeAttributes", pod.Name)
+				gomega.Expect(report.DriverConfig.PublishNodeAllocatableResourceMapping).To(gomega.Equal(wantNodeAlloc),
+					"dracpu-gatherinfo output from pod %q should match PublishNodeAllocatableResourceMapping to DRANodeAllocatableResources", pod.Name)
 			}
 		})
 	})

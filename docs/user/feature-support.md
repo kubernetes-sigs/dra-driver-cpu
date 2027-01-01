@@ -18,11 +18,11 @@
 
 For any `ResourceClaim` that includes `cpu.kubernetes.io` resources:
 
-- **One pod per claim:** Two pods cannot use the same `ResourceClaim`, even on different requests. When `publishNodeAllocatableResourceMapping` is enabled, `kube-scheduler` rejects cross-pod sharing with `node allocatable resource claim ... has a mapped device and cannot be shared across pods`; otherwise the conflicting container fails with `CreateContainerError`.
-- **Within a pod (`publishNodeAllocatableResourceMapping: true`):** Multiple containers in the same pod can share the same `ResourceClaim` or request (including init containers and sidecars), and all sharing containers are pinned to those CPUs. [KEP-5517 (Node Allocatable Resources)](https://github.com/kubernetes/enhancements/issues/5517) handles scheduler and kubelet accounting for the shared claim.
-- **Within a pod (`publishNodeAllocatableResourceMapping: false`, default):** Each container can map to a different request of the same claim, but no two containers can map to the same request (omitting `request` maps to all requests in the claim). A conflicting container fails with `CreateContainerError`, because without KEP-5517 classic resource accounting does not integrate with DRA-managed CPUs.
+- **One pod per claim:** Two pods cannot use the same `ResourceClaim`, even on different requests. When `featureGates.DRANodeAllocatableResources` is enabled, `kube-scheduler` rejects cross-pod sharing with `node allocatable resource claim ... has a mapped device and cannot be shared across pods`; otherwise the conflicting container fails with `CreateContainerError`.
+- **Within a pod (`featureGates.DRANodeAllocatableResources: true`):** Multiple containers in the same pod can share the same `ResourceClaim` or request (including init containers and sidecars), and all sharing containers are pinned to those CPUs. [KEP-5517 (Node Allocatable Resources)](https://github.com/kubernetes/enhancements/issues/5517) handles scheduler and kubelet accounting for the shared claim.
+- **Within a pod (`featureGates.DRANodeAllocatableResources: false`, default):** Each container can map to a different request of the same claim, but no two containers can map to the same request (omitting `request` maps to all requests in the claim). A conflicting container fails with `CreateContainerError`, because without KEP-5517 classic resource accounting does not integrate with DRA-managed CPUs.
 
-If `publishNodeAllocatableResourceMapping` is later disabled (`true` to `false`), containers that were already bound to a shared claim or request keep running and can restart cleanly, while new containers in the same pod trying to join a held request are rejected with `CreateContainerError`.
+If `featureGates.DRANodeAllocatableResources` is later disabled (`true` to `false`), containers that were already bound to a shared claim or request keep running and can restart cleanly, while new containers in the same pod trying to join a held request are rejected with `CreateContainerError`.
 
 ## Not Supported
 
@@ -84,8 +84,8 @@ multiple requests with different capacities.
 ## Exposing PCIe roots
 
 The DRA CPU Driver can expose the PCIe root locality of CPU devices via the standard `resource.kubernetes.io/pcieRoot` attribute.
-This feature is opt-in, and requires _both_ the `DRAListTypeAttributes` Feature Gate (see KEP-5491) enabled in the cluster and the `--expose-pcie-roots` command line
-flag in the driver. The driver has no way to introspect the cluster feature gate states, so care must be taken to keep the configuration consistent.
+This feature is opt-in, and requires _both_ the `DRAListTypeAttributes` Feature Gate (see KEP-5491) enabled in the cluster and `driverConfig.featureGates.DRAListTypeAttributes: true`
+in the driver. The driver has no way to introspect the cluster feature gate states, so care must be taken to keep the configuration consistent.
 
 **IMPORTANT NOTE**: it is recommended to consume the `pcieRoot` list attributes using the `matchAttribute` or [the derived attributes](https://github.com/kubernetes/enhancements/issues/6080).
 Care must be taken to consume the attribute using the CEL expressions selector, because the backward compatibility path is not yet clear

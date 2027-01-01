@@ -30,13 +30,13 @@ Kubernetes 1.37 and older do not match `cpu.kubernetes.io/cpu`.
 
 #### Supported attributes
 
-| Attribute                         | Type    | Description                                                                                                    |
-| --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------- |
-| `resource.kubernetes.io/numaNode` | int     | Standard NUMA node of the group; published only when grouping by NUMA node                                     |
-| `resource.kubernetes.io/pcieRoot` | strings | PCIe roots local to the group's CPUs; needs `--expose-pcie-roots` and the `DRAListTypeAttributes` feature gate |
-| `cpu.kubernetes.io/socketID`      | int     | CPU socket of the group; published when grouping by socket or NUMA node                                        |
-| `cpu.kubernetes.io/numCPUs`       | int     | Number of allocatable CPUs in the group                                                                        |
-| `cpu.kubernetes.io/smtEnabled`    | bool    | Whether SMT/hyper-threading is enabled on the node                                                             |
+| Attribute                         | Type    | Description                                                                                                                         |
+| --------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `resource.kubernetes.io/numaNode` | int     | Standard NUMA node of the group; published only when grouping by NUMA node                                                          |
+| `resource.kubernetes.io/pcieRoot` | strings | PCIe roots local to the group's CPUs; needs `featureGates.DRAListTypeAttributes: true` and the cluster `DRAListTypeAttributes` gate |
+| `cpu.kubernetes.io/socketID`      | int     | CPU socket of the group; published when grouping by socket or NUMA node                                                             |
+| `cpu.kubernetes.io/numCPUs`       | int     | Number of allocatable CPUs in the group                                                                                             |
+| `cpu.kubernetes.io/smtEnabled`    | bool    | Whether SMT/hyper-threading is enabled on the node                                                                                  |
 
 #### External allocator attributes
 
@@ -76,16 +76,16 @@ This is retained as a reference for existing deployments. For the supported repl
 
 #### Supported attributes
 
-| Attribute                         | Type    | Description                                                                                           |
-| --------------------------------- | ------- | ----------------------------------------------------------------------------------------------------- |
-| `resource.kubernetes.io/numaNode` | int     | Standard NUMA node                                                                                    |
-| `resource.kubernetes.io/pcieRoot` | strings | PCIe roots local to the CPU; needs `--expose-pcie-roots` and the `DRAListTypeAttributes` feature gate |
-| `cpu.kubernetes.io/cpuID`         | int     | Logical CPU ID                                                                                        |
-| `cpu.kubernetes.io/coreID`        | int     | Physical core ID, shared by SMT siblings                                                              |
-| `cpu.kubernetes.io/coreType`      | string  | `standard`, `p-core`, or `e-core`                                                                     |
-| `cpu.kubernetes.io/cacheL3ID`     | int     | L3 (last-level/uncore) cache group                                                                    |
-| `cpu.kubernetes.io/socketID`      | int     | CPU socket                                                                                            |
-| `cpu.kubernetes.io/smtEnabled`    | bool    | Whether SMT/hyper-threading is enabled on the node                                                    |
+| Attribute                         | Type    | Description                                                                                                                |
+| --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `resource.kubernetes.io/numaNode` | int     | Standard NUMA node                                                                                                         |
+| `resource.kubernetes.io/pcieRoot` | strings | PCIe roots local to the CPU; needs `featureGates.DRAListTypeAttributes: true` and the cluster `DRAListTypeAttributes` gate |
+| `cpu.kubernetes.io/cpuID`         | int     | Logical CPU ID                                                                                                             |
+| `cpu.kubernetes.io/coreID`        | int     | Physical core ID, shared by SMT siblings                                                                                   |
+| `cpu.kubernetes.io/coreType`      | string  | `standard`, `p-core`, or `e-core`                                                                                          |
+| `cpu.kubernetes.io/cacheL3ID`     | int     | L3 (last-level/uncore) cache group                                                                                         |
+| `cpu.kubernetes.io/socketID`      | int     | CPU socket                                                                                                                 |
+| `cpu.kubernetes.io/smtEnabled`    | bool    | Whether SMT/hyper-threading is enabled on the node                                                                         |
 
 #### Compatibility / legacy attributes
 
@@ -171,7 +171,7 @@ spec:
         int: 0
       dra.net/numaNode:
         int: 0
-      # Only populated if the driver is run with --expose-pcie-roots=true
+      # Only populated if driverConfig.featureGates.DRAListTypeAttributes is true
       resource.kubernetes.io/pcieRoot:
         strings:
         - pci0000:00
@@ -192,7 +192,7 @@ spec:
         int: 0
       dra.net/numaNode:
         int: 1
-      # Only populated if the driver is run with --expose-pcie-roots=true
+      # Only populated if driverConfig.featureGates.DRAListTypeAttributes is true
       resource.kubernetes.io/pcieRoot:
         strings:
         - pci0000:40
@@ -239,7 +239,7 @@ spec:
         int: 0
       dra.net/numaNode:
         int: 0
-      # Only populated if the driver is run with --expose-pcie-roots=true
+      # Only populated if driverConfig.featureGates.DRAListTypeAttributes is true
       resource.kubernetes.io/pcieRoot:
         strings:
         - pci0000:00
@@ -261,7 +261,7 @@ spec:
         int: 0
       dra.net/numaNode:
         int: 0
-      # Only populated if the driver is run with --expose-pcie-roots=true
+      # Only populated if driverConfig.featureGates.DRAListTypeAttributes is true
       resource.kubernetes.io/pcieRoot:
         strings:
         - pci0000:00
@@ -271,7 +271,7 @@ spec:
 
 ### With node allocatable mapping
 
-When the driver runs with `publishNodeAllocatableResourceMapping: true` (requires the
+When the driver runs with `featureGates.DRANodeAllocatableResources: true` (requires the
 `DRANodeAllocatableResources` feature gate, alpha in 1.37+), every device additionally
 carries a `nodeAllocatableResources` entry translating its DRA allocation into node
 allocatable `cpu`.

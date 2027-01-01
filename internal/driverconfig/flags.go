@@ -35,18 +35,16 @@ var (
 // Fields needs to be exported for reflect access, but this type is actually
 // private to FlagSource - not even the driverconfig packlage
 type params struct {
-	Kubeconfig      string `flag:"kubeconfig" config:"Kubeconfig"`
-	BindAddress     string `flag:"bind-address" config:"BindAddress"`
-	KubeletRootDir  string `flag:"kubelet-root-dir" config:"KubeletRootDir"`
-	ExposePCIeRoots bool   `flag:"expose-pcie-roots" config:"ExposePCIeRoots"`
+	Kubeconfig     string `flag:"kubeconfig" config:"Kubeconfig"`
+	BindAddress    string `flag:"bind-address" config:"BindAddress"`
+	KubeletRootDir string `flag:"kubelet-root-dir" config:"KubeletRootDir"`
 }
 
 // driverFlagUsage keeps the binding between flags and driverFlagUsage. Long driverFlagUsage won't fit nicely in struct tags
 var driverFlagUsage map[string]string = map[string]string{
-	"kubeconfig":        "The absolute path to the kubeconfig file",
-	"bind-address":      "The address to bind the HTTP server for /healthz and /metrics endpoints",
-	"expose-pcie-roots": "Discover and expose PCIe roots as device attributes. Requires the DRAListTypeAttributes=true Feature Gate in the cluster.",
-	"kubelet-root-dir":  "The kubelet root directory. The plugin registration and plugin data directories are derived from it as <root>/plugins_registry and <root>/plugins/<driver-name>. The Helm chart supplies this together with the matching hostPath mounts; set it only if the kubelet --root-dir is not the default /var/lib/kubelet.",
+	"kubeconfig":       "The absolute path to the kubeconfig file",
+	"bind-address":     "The address to bind the HTTP server for /healthz and /metrics endpoints",
+	"kubelet-root-dir": "The kubelet root directory. The plugin registration and plugin data directories are derived from it as <root>/plugins_registry and <root>/plugins/<driver-name>. The Helm chart supplies this together with the matching hostPath mounts; set it only if the kubelet --root-dir is not the default /var/lib/kubelet.",
 }
 
 // FlagSource extracts the tunables from a FlagSet.
@@ -65,10 +63,9 @@ func (fs FlagSource) Name() string {
 func FromFlags(flagset *flag.FlagSet) (FlagSource, error) {
 	defaults := Default()
 	cmdline := &params{
-		Kubeconfig:      defaults.Kubeconfig,
-		BindAddress:     defaults.BindAddress,
-		KubeletRootDir:  defaults.KubeletRootDir,
-		ExposePCIeRoots: defaults.ExposePCIeRoots,
+		Kubeconfig:     defaults.Kubeconfig,
+		BindAddress:    defaults.BindAddress,
+		KubeletRootDir: defaults.KubeletRootDir,
 	}
 	// check loop: prevent panics from flag package if FromFlags is repeatedly called against the same FlagSet
 	for field := range reflect.TypeFor[params]().Fields() {

@@ -17,8 +17,14 @@ limitations under the License.
 package v1alpha1
 
 import (
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 )
+
+// ErrUnknownFeatureGate is returned when a feature gate name is not recognized.
+var ErrUnknownFeatureGate = errors.New("unknown feature gate")
 
 // Validate checks supplied fields without requiring omitted overlay values.
 func (c Config) Validate() error {
@@ -41,6 +47,15 @@ func (c Config) Validate() error {
 			return fmt.Errorf("invalid forceImmediateSharedCPUReclaim %q: use %q, %q, or %q",
 				*c.ForceImmediateSharedCPUReclaim, SharedCPUReclaimAuto, SharedCPUReclaimEnabled, SharedCPUReclaimDisabled)
 		}
+	}
+	var errs []error
+	for _, feature := range slices.Sorted(maps.Keys(c.FeatureGates)) {
+		if !slices.Contains(knownFeatureGates, feature) {
+			errs = append(errs, fmt.Errorf("feature gate %q: %w", feature, ErrUnknownFeatureGate))
+		}
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("invalid featureGates: %w", errors.Join(errs...))
 	}
 	return nil
 }

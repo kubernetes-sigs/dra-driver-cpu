@@ -25,9 +25,10 @@ import (
 
 func TestValidate(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		data    string
-		wantErr string
+		name      string
+		data      string
+		wantErr   string
+		wantErrIs error
 	}{
 		{name: "omitted fields", data: `{}`},
 		{name: "null fields", data: `{"cpuDeviceMode":null,"groupBy":null,"allocator":null}`},
@@ -50,6 +51,16 @@ func TestValidate(t *testing.T) {
 		{name: "unknown grouping in grouped mode", data: `{"cpuDeviceMode":"grouped","groupBy":"unknown"}`, wantErr: `invalid groupBy "unknown"`},
 		{name: "unknown allocator", data: `{"kubeconfig":"/replacement","allocator":"unknown"}`, wantErr: `invalid allocator "unknown"`},
 		{name: "empty allocator", data: `{"allocator":""}`, wantErr: `invalid allocator ""`},
+		{name: "valid featureGates", data: `{"featureGates":{"DRAListTypeAttributes":true,"DRANodeAllocatableResources":false}}`},
+		{name: "unknown feature gate true", data: `{"featureGates":{"UnknownGate":true}}`, wantErr: `feature gate "UnknownGate"`, wantErrIs: ErrUnknownFeatureGate},
+		{name: "unknown feature gate false", data: `{"featureGates":{"UnknownGate":false}}`, wantErr: `feature gate "UnknownGate"`, wantErrIs: ErrUnknownFeatureGate},
+		{name: "miscased feature gate", data: `{"featureGates":{"dralisttypeattributes":true}}`, wantErr: `feature gate "dralisttypeattributes"`, wantErrIs: ErrUnknownFeatureGate},
+		{
+			name:      "multiple unknown feature gates sorted",
+			data:      `{"featureGates":{"ZGate":true,"DRAListTypeAttributes":true,"AGate":false}}`,
+			wantErr:   "invalid featureGates: feature gate \"AGate\": unknown feature gate\nfeature gate \"ZGate\": unknown feature gate",
+			wantErrIs: ErrUnknownFeatureGate,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var in Config
@@ -63,6 +74,9 @@ func TestValidate(t *testing.T) {
 				require.NoError(t, err)
 			} else {
 				require.ErrorContains(t, err, tc.wantErr)
+				if tc.wantErrIs != nil {
+					require.ErrorIs(t, err, tc.wantErrIs)
+				}
 				require.Equal(t, baseline, out, "failed conversion must not partially apply fields")
 			}
 		})
