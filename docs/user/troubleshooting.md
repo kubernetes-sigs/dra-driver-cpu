@@ -90,21 +90,38 @@ When the driver process is running in the same container, `driverConfig` is deri
 
 ## Driver Startup Fails With No CPUs Discovered
 
-If the driver exits at startup with an error such as `no CPUs discovered in the topology, but sysfs reports online CPUs`, the kernel reports online CPUs, but the driver skipped every one of them because their topology data in sysfs is incomplete. The driver stops before registering, instead of running with no devices to publish.
+If the driver exits at startup with an error such as `no CPUs discovered in the topology, but sysfs reports online CPUs`, the kernel reports online CPUs, but the driver skipped every one of them because their topology data in sysfs is missing or invalid. The driver stops before registering, instead of running with no devices to publish.
+
+### When To Expect This Error
+
+This error is not expected in the deployments the driver targets:
+
+- bare-metal Linux nodes, on amd64 or arm64
+- amd64 or arm64 virtual machines whose virtual hardware closely mirrors real hardware, often with CPU passthrough
+
+On these nodes sysfs exposes the complete CPU topology and discovery finds every online CPU. If the driver fails this way on such a node, treat it as a bug and [report it](#integration-with-bug-reports) with the driver logs.
+
+The error is limited to a few specific environments where the sysfs view available to the driver is missing part of the topology:
+
+- **Container runtimes inside a vendor-managed Linux VM**, such as Docker Desktop for macOS (including Apple Silicon). The container-visible sysfs may lack the NUMA node entries needed for discovery.
+- **Virtual machines or kernels that expose a reduced or synthetic CPU topology**, for example without valid socket and core IDs or without cache information.
+- **An incomplete sysfs overlay**, when `driverConfig.sysfsOverlay` is in use but does not supply every entry listed below.
+
+The CPU architecture alone does not decide this; only the topology exposed through sysfs does.
+
+The startup check only reports this error when sysfs lists online CPUs and discovery finds none. If sysfs also reports no online CPUs, this check does not reject startup.
+
+### Known Causes
 
 The driver logs `skipping CPU due to incomplete topology` with the reason for each skipped CPU. The known causes, for a CPU under `/sys/devices/system/cpu/cpu<N>/`, are:
 
 - `topology/physical_package_id` or `topology/core_id` is missing, unreadable, or not a non-negative integer. For example, `-1` is rejected; an empty file or text such as `unknown` cannot be parsed. `0` is a valid ID.
-- There is no `node<M>` entry, so the CPU has no NUMA node. This happens when the container-visible sysfs does not expose NUMA topology, e.g. Docker Desktop for macOS.
-- The `cache/` directory is missing or unreadable, or an L3 cache entry has no readable `shared_cpu_list`.
+- There is no `node<M>` entry, so the CPU has no NUMA node.
+- The `cache/` directory is missing or unreadable, an L3 cache entry has no readable or parsable `shared_cpu_list`, or an existing L3 cache `id` file does not contain an integer.
 
-This error depends on the topology exposed to the driver, not the CPU architecture alone:
+A missing L3 cache `id` file alone does not cause this error: discovery falls back to the lowest shared CPU ID (or the CPU's own ID if the shared set is empty).
 
-- **Docker Desktop for macOS (including Apple Silicon):** the driver runs inside a Linux VM. Its container-visible sysfs may lack the NUMA entries needed for discovery, so this is an environment where the error can occur. The [sysfs overlay example](../../hack/examples/sysfs-overlay/README.md) supplies a synthetic topology for local testing; it does not describe the Mac's physical topology.
-- **Bare-metal Linux on x86_64:** this error is not expected when sysfs exposes readable, non-negative socket and core IDs, NUMA node entries, and the cache data required by discovery. If it occurs, inspect the per-CPU skip reasons and the sysfs view inside the driver container.
-- **Linux on ARM/ARM64:** ARM alone does not imply this error. The same topology requirements apply, so incomplete kernel or VM topology can trigger it, while a complete sysfs view should not. A missing L3 cache `id` file alone does not cause this error: discovery falls back to the lowest shared CPU ID (or the CPU's own ID if the shared set is empty).
-
-The startup check only reports this error when sysfs lists online CPUs and discovery finds none. If sysfs also reports no online CPUs, this check does not reject startup.
+### What To Check
 
 Inspect the host topology:
 
