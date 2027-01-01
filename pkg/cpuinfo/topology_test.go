@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-logr/logr/testr"
 	"github.com/stretchr/testify/require"
+	"k8s.io/utils/cpuset"
 )
 
 func TestDisambiguateTopology(t *testing.T) {
@@ -31,18 +32,18 @@ func TestDisambiguateTopology(t *testing.T) {
 		NumCPUs: 12, NumCores: 6, NumSockets: 2, NumNUMANodes: 2,
 		NumUncoreCache: 1, SMTEnabled: true,
 		CPUDetails: CPUDetails{
-			0:  {CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: 6},
-			1:  {CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: 7},
-			2:  {CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: 8},
-			3:  {CpuID: 3, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: 9},
-			4:  {CpuID: 4, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: 10},
-			5:  {CpuID: 5, CoreID: 2, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: 11},
-			6:  {CpuID: 6, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: 0},
-			7:  {CpuID: 7, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: 1},
-			8:  {CpuID: 8, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: 2},
-			9:  {CpuID: 9, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: 3},
-			10: {CpuID: 10, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: 4},
-			11: {CpuID: 11, CoreID: 2, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: 5},
+			0:  {CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUs: cpuset.New(6)},
+			1:  {CpuID: 1, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUs: cpuset.New(7)},
+			2:  {CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUs: cpuset.New(8)},
+			3:  {CpuID: 3, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUs: cpuset.New(9)},
+			4:  {CpuID: 4, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUs: cpuset.New(10)},
+			5:  {CpuID: 5, CoreID: 2, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUs: cpuset.New(11)},
+			6:  {CpuID: 6, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUs: cpuset.New(0)},
+			7:  {CpuID: 7, CoreID: 1, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUs: cpuset.New(1)},
+			8:  {CpuID: 8, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUs: cpuset.New(2)},
+			9:  {CpuID: 9, CoreID: 0, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUs: cpuset.New(3)},
+			10: {CpuID: 10, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUs: cpuset.New(4)},
+			11: {CpuID: 11, CoreID: 2, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUs: cpuset.New(5)},
 		},
 	}
 	// Extend the same k8s case to repeated core IDs across clusters:
@@ -67,14 +68,14 @@ func TestDisambiguateTopology(t *testing.T) {
 				NumCPUs: 8, NumCores: 4, NumSockets: 1, NumNUMANodes: 1,
 				NumUncoreCache: 1, SMTEnabled: true,
 				CPUDetails: CPUDetails{
-					0: {CpuID: 0, CoreID: 0, ClusterID: -1, SiblingCPUID: 4},
-					1: {CpuID: 1, CoreID: 1, ClusterID: -1, SiblingCPUID: 5},
-					2: {CpuID: 2, CoreID: 2, ClusterID: -1, SiblingCPUID: 6},
-					3: {CpuID: 3, CoreID: 3, ClusterID: -1, SiblingCPUID: 7},
-					4: {CpuID: 4, CoreID: 0, ClusterID: -1, SiblingCPUID: 0},
-					5: {CpuID: 5, CoreID: 1, ClusterID: -1, SiblingCPUID: 1},
-					6: {CpuID: 6, CoreID: 2, ClusterID: -1, SiblingCPUID: 2},
-					7: {CpuID: 7, CoreID: 3, ClusterID: -1, SiblingCPUID: 3},
+					0: {CpuID: 0, CoreID: 0, ClusterID: -1, SiblingCPUs: cpuset.New(4)},
+					1: {CpuID: 1, CoreID: 1, ClusterID: -1, SiblingCPUs: cpuset.New(5)},
+					2: {CpuID: 2, CoreID: 2, ClusterID: -1, SiblingCPUs: cpuset.New(6)},
+					3: {CpuID: 3, CoreID: 3, ClusterID: -1, SiblingCPUs: cpuset.New(7)},
+					4: {CpuID: 4, CoreID: 0, ClusterID: -1, SiblingCPUs: cpuset.New(0)},
+					5: {CpuID: 5, CoreID: 1, ClusterID: -1, SiblingCPUs: cpuset.New(1)},
+					6: {CpuID: 6, CoreID: 2, ClusterID: -1, SiblingCPUs: cpuset.New(2)},
+					7: {CpuID: 7, CoreID: 3, ClusterID: -1, SiblingCPUs: cpuset.New(3)},
 				},
 			},
 			wantCoreIDs: map[int]int{0: 0, 1: 1, 2: 2, 3: 3, 4: 0, 5: 1, 6: 2, 7: 3},
@@ -104,10 +105,10 @@ func TestDisambiguateTopology(t *testing.T) {
 				NumCPUs: 4, NumCores: 4, NumSockets: 2, NumNUMANodes: 2,
 				NumUncoreCache: 1,
 				CPUDetails: CPUDetails{
-					0: {CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: -1},
-					1: {CpuID: 1, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: -1},
-					2: {CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0, SiblingCPUID: -1},
-					3: {CpuID: 3, CoreID: 3, SocketID: 1, ClusterID: -1, NUMANodeID: 1, SiblingCPUID: -1},
+					0: {CpuID: 0, CoreID: 0, SocketID: 0, ClusterID: -1, NUMANodeID: 0},
+					1: {CpuID: 1, CoreID: 1, SocketID: 1, ClusterID: -1, NUMANodeID: 1},
+					2: {CpuID: 2, CoreID: 2, SocketID: 0, ClusterID: -1, NUMANodeID: 0},
+					3: {CpuID: 3, CoreID: 3, SocketID: 1, ClusterID: -1, NUMANodeID: 1},
 				},
 			},
 			wantCoreIDs: map[int]int{0: 0, 1: 1, 2: 2, 3: 3},
