@@ -90,7 +90,7 @@ When the driver process is running in the same container, `driverConfig` is deri
 
 ## Driver Startup Fails With No CPUs Discovered
 
-If the driver exits at startup with an error such as `no CPUs discovered in the topology, but sysfs reports online CPUs`, the kernel reports online CPUs, but the driver skipped every one of them because their topology data in sysfs is incomplete. The driver stops before registering, instead of running with no devices to publish.
+If the driver exits at startup with an error such as `no CPUs discovered in the topology, but sysfs reports online CPUs`, the kernel reports online CPUs, but the driver skipped every one of them because their topology data in sysfs is missing or invalid. The driver stops before registering, instead of running with no devices to publish.
 
 ### When To Expect This Error
 
@@ -117,7 +117,7 @@ The driver logs `skipping CPU due to incomplete topology` with the reason for ea
 
 - `topology/physical_package_id` or `topology/core_id` is missing, unreadable, or not a non-negative integer. For example, `-1` is rejected; an empty file or text such as `unknown` cannot be parsed. `0` is a valid ID.
 - There is no `node<M>` entry, so the CPU has no NUMA node.
-- The `cache/` directory is missing or unreadable, or an L3 cache entry has no readable `shared_cpu_list`.
+- The `cache/` directory is missing or unreadable, an L3 cache entry has no readable or parsable `shared_cpu_list`, or an existing L3 cache `id` file does not contain an integer.
 
 A missing L3 cache `id` file alone does not cause this error: discovery falls back to the lowest shared CPU ID (or the CPU's own ID if the shared set is empty).
 
