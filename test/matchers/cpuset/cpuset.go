@@ -64,9 +64,16 @@ func BeDistributedAcrossNUMANodes(numaInfo map[int]discovery.DRACPUNUMAInfo, exp
 			distribution[node] = cpuCount
 		}
 		if len(distribution) != expectedSpread {
-			return false, fmt.Errorf("NUMA distribution does not match expected spread %d  across active nodes: %v", expectedSpread, distribution)
+			return false, fmt.Errorf("NUMA distribution does not match expected spread %d across active nodes: %v", expectedSpread, distribution)
 		}
-		// TODO: also check the spread is even, not skewed
+		minCount, maxCount := actual.Size(), 0
+		for _, count := range distribution {
+			minCount = min(minCount, count)
+			maxCount = max(maxCount, count)
+		}
+		if maxCount-minCount > 1 {
+			return false, fmt.Errorf("NUMA distribution is not evenly spread across %d active nodes: %v", expectedSpread, distribution)
+		}
 		return true, nil
 	}).WithTemplate("Expected CPUSet\n\t{{.FormattedActual}}\nto be spread as evenly as possible across NUMA nodes {{format .Data}}", numaInfo)
 }

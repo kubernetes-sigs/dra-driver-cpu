@@ -78,7 +78,7 @@ func (fxt *Fixture) WithPrefix(prefix string) *Fixture {
 
 func (fxt *Fixture) Setup(ctx context.Context) error {
 	if fxt.Namespace != nil {
-		return nil // TODO: or fail?
+		return nil // Setup is idempotent once the namespace exists.
 	}
 	ns, exists, err := checkExistingNamespace(ctx, fxt.K8SClientset)
 	if err != nil {
@@ -134,7 +134,7 @@ func waitForDefaultServiceAccount(ctx context.Context, cs kubernetes.Interface, 
 
 func (fxt *Fixture) Teardown(ctx context.Context) error {
 	if fxt.Namespace == nil {
-		return nil // TODO: or fail?
+		return nil // Setup never created a namespace, so there is nothing to clean up.
 	}
 	if fxt.skipNamespaceTeardown {
 		fxt.Log.Info("fixture teardown: cleaning resources in externally provided namespace", "namespace", fxt.Namespace.Name)
