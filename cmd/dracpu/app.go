@@ -54,11 +54,7 @@ const (
 		"If empty, only CLI flags and built-in defaults are used."
 )
 
-var (
-	configFile string
-
-	ready atomic.Bool
-)
+var configFile string
 
 func init() {
 	// --config is kept outside Config to avoid a self-referential loop,
@@ -155,14 +151,34 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		return err
 	}
 
+	// Cancel the context on interactive interruption (SIGINT) or the default Pod
+	// stop signal (SIGTERM), so a normal termination runs the graceful shutdown.
+	ctx := ctxlog.NewContext(context.Background(), logger)
+	ctx, stop := signal.NotifyContext(ctx, unix.SIGINT, unix.SIGTERM)
+	defer stop()
+
+	var healthzReady atomic.Bool
+	var activeDriver atomic.Pointer[driver.CPUDriver]
+
 	mux := http.NewServeMux()
-	// Add healthz handler
+	mux.HandleFunc("/livez", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	// Deprecated: /healthz keeps its pre-0.4.0 behavior and will be removed in 1.0.0.
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		if !ready.Load() {
+		if !healthzReady.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
-		} else {
-			w.WriteHeader(http.StatusOK)
+			return
 		}
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		d := activeDriver.Load()
+		if d == nil || ctx.Err() != nil || !d.HasSynchronized() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
 	})
 	// Add metrics handler
 	mux.Handle("/metrics", promhttp.Handler())
@@ -213,12 +229,6 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		return fmt.Errorf("can not obtain the node name, set hostnameOverride in the driver config or the NODE_NAME environment variable if you want to set it to a specific value: %w", err)
 	}
 
-	// Cancel the context on interactive interruption (SIGINT) or the default Pod
-	// stop signal (SIGTERM), so a normal termination runs the graceful shutdown.
-	ctx := ctxlog.NewContext(context.Background(), logger)
-	ctx, stop := signal.NotifyContext(ctx, unix.SIGINT, unix.SIGTERM)
-	defer stop()
-
 	sharedCPUReclaim, err := cfg.ForceImmediateSharedCPUReclaim.Bool()
 	if err != nil {
 		return fmt.Errorf("configure immediate shared CPU reclaim: %w", err)
@@ -251,7 +261,8 @@ func run(logger logr.Logger, cfg driverconfig.Config) error {
 		return fmt.Errorf("driver failed to start: %w", err)
 	}
 	defer dracpu.Stop()
-	ready.Store(true)
+	healthzReady.Store(true)
+	activeDriver.Store(dracpu)
 	logger.Info("driver started")
 
 	var fatalErr error
