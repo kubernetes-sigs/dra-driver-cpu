@@ -10,6 +10,7 @@ This first iteration intentionally keeps the scope small:
 
 - `cpuDetails`
 - `driverConfig`
+- `warnings`, when `--best-effort` permits incomplete collection or a fallback
 
 It does not collect Kubernetes control-plane objects and it does not emit the experimental hierarchical topology view.
 
@@ -19,7 +20,9 @@ It does not collect Kubernetes control-plane objects and it does not emit the ex
 ./dracpu gatherinfo
 ```
 
-By default the tool writes a temporary YAML file, prints the final path, and exits.
+By default collection requires a complete report. The tool writes a temporary
+YAML file, prints the final path, and exits. Missing driver configuration or an
+unusable configured overlay causes an error without a report.
 
 To place the output under a specific directory:
 
@@ -37,7 +40,20 @@ To stream the YAML report to standard output instead of creating a file:
 
 `--stdout` is intended for remote collection flows such as `kubectl exec`. It cannot be combined with `--output-dir`.
 
+To preserve host CPU diagnostics when the driver is unavailable or its configuration
+cannot be reconstructed, opt into partial collection:
+
+```bash
+./dracpu gatherinfo --best-effort --stdout > node-a.yaml
+```
+
+`--best-effort` defaults to `false` and can also be used with file output.
+CPU-collection and report-write failures remain fatal in either mode.
+
 ## Output Format
+
+**NOTE** The v1 report can gain fields without changing `layoutVersion`; consumers should
+allow unknown fields.
 
 Example file:
 
@@ -71,6 +87,7 @@ driverConfig:
   groupBy: numanode
   bindAddress: :8080
   reservedCPUs: 0-3
+  forceImmediateSharedCPUReclaim: auto
 ```
 
 The report records:
@@ -78,9 +95,31 @@ The report records:
 - which binary produced the data
 - which report layout the consumer should expect through the top-level `layoutVersion`
 - the flat CPU inventory from `pkg/cpuinfo`
-- the effective driver-side settings for the same node
+- reconstructed driver-side settings for the same node, when available
 
-When the driver process is running in the same container, `driverConfig` is derived from the driver's actual command line and falls back to defaults only when that information is unavailable.
+`driverConfig` is reconstructed from defaults, the running driver's current
+configuration file, and its explicit command-line flags, in that order. It is not
+a snapshot of the driver's in-memory state. Collection ignores gatherinfo and
+introspect processes when looking for the driver.
+
+Without `--best-effort`, unavailable driver configuration or an unusable configured
+overlay fails collection without writing a report. A successful report contains
+`driverConfig` and uses the configured overlay, if any.
+
+With `--best-effort`, unavailable driver configuration does not prevent host CPU
+collection. The report omits `driverConfig` rather than substituting built-in
+defaults. The public Go field remains a value; decoding a report without that
+section leaves it at its zero value.
+
+Best-effort collection uses plain host sysfs when configuration or overlay loading
+is unavailable. The YAML `warnings` list records the failure and identifies this
+fallback; warnings are also logged to stderr. This CPU view may differ from the
+view of a driver using an overlay.
+
+With `--best-effort`, a successful exit means CPU collection and report writing
+succeeded, not that every section is available. Consumers requiring driver
+configuration must check that `driverConfig` is present and inspect `warnings`.
+CPU-collection or output failures still produce a nonzero exit in either mode.
 
 ## Integration With Bug Reports
 

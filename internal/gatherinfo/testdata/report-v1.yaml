@@ -1,0 +1,35 @@
+---
+layoutVersion: v1
+cpuDetails:
+  topology:
+    numCPUs: 1
+    numCores: 1
+    numUncoreCache: 1
+    numSockets: 1
+    numNUMANodes: 1
+    smtEnabled: false
+  cpus:
+    - cpuID: 0
+      coreID: 0
+      socketID: 0
+      clusterID: 0
+      numaNodeID: 0
+      numaNodeCPUSet: "0"
+      sibling: -1
+      coreType: standard
+      uncoreCacheID: 0
+driverConfig:
+  kubeconfig: /flag/kubeconfig
+  hostnameOverride: node-a
+  bindAddress: :9090
+  reservedCPUs: 4-7
+  sharedOnlyCPUs: 6-7
+  cpuDeviceMode: grouped
+  groupBy: socket
+  exposePCIeRoots: true
+  sysfsOverlay: /overlay.yaml
+  kubeletRootDir: /custom/kubelet
+  checkpointDir: /custom/checkpoints
+  publishNodeAllocatableResourceMapping: true
+  allocator: external
+  forceImmediateSharedCPUReclaim: enabled

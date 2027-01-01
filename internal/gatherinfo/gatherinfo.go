@@ -47,6 +47,7 @@ func Run(args []string, opts Options, logger logr.Logger) error {
 	fs := flag.NewFlagSet("dracpu gatherinfo", flag.ContinueOnError)
 	outputDir := fs.String("output-dir", opts.OutputParentDir, "Parent directory for debug artifacts (default: temporary directory)")
 	emitStdout := fs.Bool("stdout", false, "Write the YAML report to stdout instead of a file")
+	bestEffort := fs.Bool("best-effort", false, "Allow partial reports and plain host sysfs fallback when driver configuration or its overlay is unavailable")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -58,14 +59,13 @@ func Run(args []string, opts Options, logger logr.Logger) error {
 		return fmt.Errorf("--stdout and --output-dir cannot be used together")
 	}
 
-	driverCmdlinePath, err := opts.driverCmdlinePath()
+	report, err := collectReport(logger, opts, *bestEffort)
 	if err != nil {
 		return err
 	}
 
-	report, err := collectReport(logger, driverCmdlinePath)
-	if err != nil {
-		return err
+	for _, warning := range report.Warnings {
+		logger.Info("debug info collection warning", "warning", warning)
 	}
 
 	if *emitStdout {
@@ -186,22 +186,40 @@ func createOutputFile(parentDir string, now time.Time, pid int) (*os.File, strin
 	return f, outputPath, nil
 }
 
-func collectReport(logger logr.Logger, driverCmdlinePath string) (gatherinfoapi.Report, error) {
-	driverConfig, err := driverconfig.Resolve(logger, []driverconfig.Source{
-		ConfigSource{
-			DriverCmdlinePath: driverCmdlinePath,
-		},
-	})
-	if err != nil {
-		return gatherinfoapi.Report{}, fmt.Errorf("failed to resolve driver config: %w", err)
+func collectReport(logger logr.Logger, opts Options, bestEffort bool) (gatherinfoapi.Report, error) {
+	report := gatherinfoapi.Report{
+		ToolVersion:   readToolVersion(),
+		LayoutVersion: gatherinfoapi.LayoutVersion,
 	}
-	overlayPath := driverConfig.SysFSOverlay
-	if overlayPath != "" {
-		overlayPath = driverFilesystemPath(driverCmdlinePath, overlayPath)
+	driverCmdlinePath, err := opts.driverCmdlinePath()
+	var driverConfig driverconfig.Config
+	if err == nil {
+		driverConfig, err = driverconfig.Resolve(logger, []driverconfig.Source{
+			ConfigSource{DriverCmdlinePath: driverCmdlinePath},
+		})
 	}
-	sfs, err := sysfs.NewOverlayFromFile(sysfs.Host(), overlayPath)
+
+	sfs := sysfs.Host()
 	if err != nil {
-		return gatherinfoapi.Report{}, fmt.Errorf("load configured sysfs overlay %q from driver filesystem: %w", driverConfig.SysFSOverlay, err)
+		if !bestEffort {
+			return gatherinfoapi.Report{}, fmt.Errorf("collect driver configuration (use --best-effort for host-only diagnostics): %w", err)
+		}
+		report.Warnings = append(report.Warnings, fmt.Sprintf("driverConfig unavailable; cpuDetails uses host sysfs without a driver overlay: %v", err))
+	} else {
+		report.DriverConfig = makeDriverConfigSnapshot(driverConfig)
+		overlayPath := driverConfig.SysFSOverlay
+		if overlayPath != "" {
+			overlayPath = driverFilesystemPath(driverCmdlinePath, overlayPath)
+		}
+		overlayFS, overlayErr := sysfs.NewOverlayFromFile(sfs, overlayPath)
+		if overlayErr != nil {
+			if !bestEffort {
+				return gatherinfoapi.Report{}, fmt.Errorf("load configured sysfs overlay %q (use --best-effort for plain host CPU details): %w", driverConfig.SysFSOverlay, overlayErr)
+			}
+			report.Warnings = append(report.Warnings, fmt.Sprintf("cpuDetails uses host sysfs because configured overlay %q could not be loaded; check the overlay file in the driver's filesystem: %v", driverConfig.SysFSOverlay, overlayErr))
+		} else {
+			sfs = overlayFS
+		}
 	}
 	sys := cpuinfo.NewSystemCPUInfo(sfs)
 
@@ -215,18 +233,14 @@ func collectReport(logger logr.Logger, driverCmdlinePath string) (gatherinfoapi.
 		return gatherinfoapi.Report{}, fmt.Errorf("failed to get CPU infos: %w", err)
 	}
 
-	return gatherinfoapi.Report{
-		ToolVersion:   readToolVersion(),
-		LayoutVersion: gatherinfoapi.LayoutVersion,
-		CPUDetails: gatherinfoapi.CPUDetails{
-			Topology: makeTopologySummary(topology),
-			CPUs:     makeCPUList(cpus),
-		},
-		DriverConfig: makeDriverConfigSnapshot(driverConfig),
-	}, nil
+	report.CPUDetails = gatherinfoapi.CPUDetails{
+		Topology: makeTopologySummary(topology),
+		CPUs:     makeCPUList(cpus),
+	}
+	return report, nil
 }
 
-// makeDriverConfigSnapshot maps runtime settings to the fixed v1 report schema.
+// makeDriverConfigSnapshot keeps the report independent of internal configuration changes.
 func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfig {
 	return gatherinfoapi.DriverConfig{
 		Kubeconfig:                            cfg.Kubeconfig,
@@ -242,6 +256,7 @@ func makeDriverConfigSnapshot(cfg driverconfig.Config) gatherinfoapi.DriverConfi
 		CheckpointDir:                         cfg.CheckpointDir,
 		PublishNodeAllocatableResourceMapping: cfg.PublishNodeAllocatableResourceMapping,
 		Allocator:                             string(cfg.Allocator),
+		ForceImmediateSharedCPUReclaim:        cfg.ForceImmediateSharedCPUReclaim.String(),
 	}
 }
 
@@ -294,9 +309,8 @@ func makeCPUList(cpus []cpuinfo.CPUInfo) []gatherinfoapi.CPU {
 	return out
 }
 
-// we need a complex config source because gatherinfo wants to progressively
-// reconstruct a driver config from the perspective of an outside process,
-// so we need to tolerate errors the normal flow should not.
+// ConfigSource resolves files in the driver's mount namespace because the
+// collector may run outside the driver container.
 type ConfigSource struct {
 	DriverCmdlinePath string
 }
@@ -307,13 +321,15 @@ func (ConfigSource) Name() string {
 
 func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error {
 	cmdline, err := readCmdlineFile(cs.DriverCmdlinePath)
-	if err != nil || len(cmdline) == 0 {
-		// we inspect another process; need to tolerate missing or unreadable data
-		return nil //nolint:nilerr
+	if err != nil {
+		return fmt.Errorf("read driver command line %q; verify the driver is running and procfs is readable: %w", cs.DriverCmdlinePath, err)
+	}
+	if len(cmdline) == 0 {
+		return fmt.Errorf("driver command line is empty in %q; verify the driver is running and retry", cs.DriverCmdlinePath)
 	}
 
-	if filepath.Base(cmdline[0]) != "dracpu" {
-		return nil
+	if filepath.Base(cmdline[0]) != driverProcessName {
+		return fmt.Errorf("driver executable %q in %q is not %q; verify the driver process and retry", cmdline[0], cs.DriverCmdlinePath, driverProcessName)
 	}
 
 	fs := flag.NewFlagSet("detect-driver-config", flag.ContinueOnError)
@@ -325,19 +341,20 @@ func (cs ConfigSource) Apply(logger logr.Logger, cfg *driverconfig.Config) error
 	var configFile string
 	fs.StringVar(&configFile, "config", "", "")
 	if err := fs.Parse(knownConfigArgs(fs, cmdline[1:])); err != nil {
-		// need to tolerate parse failures: reconstruct as much as we can.
-		return nil //nolint:nilerr
+		return fmt.Errorf("parse driver command line %q; use a gatherinfo binary matching the running driver version: %w", cs.DriverCmdlinePath, err)
 	}
 
-	// intentionally ignore errors: gatherinfo tolerates partial config
 	if configFile != "" {
-		// resolve the path in the container namespace
-		configFile = driverFilesystemPath(cs.DriverCmdlinePath, configFile)
-		_ = driverconfig.FromFile(configFile).Apply(logger, cfg)
+		configPath := driverFilesystemPath(cs.DriverCmdlinePath, configFile)
+		if err := driverconfig.FromFile(configPath).Apply(logger, cfg); err != nil {
+			return fmt.Errorf("load driver configuration %q; check the file is readable and valid in the driver's filesystem: %w", configFile, err)
+		}
 	}
 
 	// flags applied last so they win over file values
-	_ = confSrc.Apply(logger, cfg)
+	if err := confSrc.Apply(logger, cfg); err != nil {
+		return fmt.Errorf("apply detected driver flags: %w", err)
+	}
 	return nil
 }
 
