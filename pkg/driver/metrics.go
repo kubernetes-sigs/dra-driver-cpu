@@ -31,6 +31,10 @@ type Recorder interface {
 	RecordNRICreateContainer(err error, claimCount int, elapsed time.Duration)
 	RecordNRIStopContainer(err error, claimCount int, elapsed time.Duration)
 	RecordNRIRemoveContainer(err error, claimCount int, elapsed time.Duration)
+	RecordCheckpointWrite(err error, elapsed time.Duration)
+	RecordCheckpointSerialize(err error, elapsed time.Duration)
+	RecordCheckpointStore(err error, elapsed time.Duration)
+	RecordCheckpointLoad(err error, elapsed time.Duration)
 }
 
 // refreshAllocationMetrics requires stateMu once the driver is serving callbacks.

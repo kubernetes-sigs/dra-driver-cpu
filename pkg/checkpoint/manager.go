@@ -28,6 +28,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/google/uuid"
@@ -38,6 +39,39 @@ import (
 type Checkpoint interface {
 	MarshalCheckpoint() ([]byte, error)
 	UnmarshalCheckpoint(blob []byte) error
+}
+
+// Recorder receives checkpoint persistence observations. Defining it here,
+// where the observations are reported, keeps this package independent of the
+// metrics implementation and follows Go's consumer-defined interface
+// convention. Implementations must be safe for concurrent use.
+type Recorder interface {
+	// RecordCheckpointWrite reports one checkpoint write, from the checkpoint
+	// serialization to the completed file write.
+	RecordCheckpointWrite(err error, elapsed time.Duration)
+	// RecordCheckpointSerialize reports the serialization part of one checkpoint
+	// write, so the encoding cost stays separable from the storage cost.
+	RecordCheckpointSerialize(err error, elapsed time.Duration)
+	// RecordCheckpointStore reports one allocation state store operation, which
+	// includes the boot ID check, the checkpoint construction, the serialization
+	// and the file write.
+	RecordCheckpointStore(err error, elapsed time.Duration)
+	// RecordCheckpointLoad reports one attempt to load the allocation state
+	// checkpoint.
+	RecordCheckpointLoad(err error, elapsed time.Duration)
+}
+
+// noopRecorder discards every observation.
+type noopRecorder struct{}
+
+func (noopRecorder) RecordCheckpointWrite(error, time.Duration)     {}
+func (noopRecorder) RecordCheckpointSerialize(error, time.Duration) {}
+func (noopRecorder) RecordCheckpointStore(error, time.Duration)     {}
+func (noopRecorder) RecordCheckpointLoad(error, time.Duration)      {}
+
+// NoopRecorder returns a Recorder which discards every observation.
+func NoopRecorder() Recorder {
+	return noopRecorder{}
 }
 
 // Manager persists a single checkpoint.
@@ -51,10 +85,14 @@ type Manager interface {
 	GetPath() string
 	// GetBootID returns the kernel boot ID, or an empty string if it could not be read.
 	GetBootID() string
+	// Recorder returns the recorder persistence observations are reported to.
+	// It never returns nil.
+	Recorder() Recorder
 }
 
 type noopImpl struct {
-	bootID string
+	bootID   string
+	recorder Recorder
 }
 
 func (mgr noopImpl) Save(checkpoint Checkpoint) error {
@@ -73,24 +111,57 @@ func (mgr noopImpl) GetBootID() string {
 	return mgr.bootID
 }
 
+func (mgr noopImpl) Recorder() Recorder {
+	return mgr.recorder
+}
+
 func NewNOOPManager() Manager {
 	return noopImpl{
-		bootID: uuid.New().String(),
+		bootID:   uuid.New().String(),
+		recorder: NoopRecorder(),
 	}
 }
 
 type impl struct {
-	path   string
-	name   string
-	bootID string
-	store  *fileStore
-	mutex  sync.Mutex
+	path     string
+	name     string
+	bootID   string
+	store    *fileStore
+	recorder Recorder
+	mutex    sync.Mutex
+}
+
+// Option configures the checkpoint manager returned by NewManager.
+type Option func(*managerOptions)
+
+type managerOptions struct {
+	recorder Recorder
+}
+
+// WithRecorder makes the manager report persistence observations to recorder.
+// A nil recorder is ignored, which leaves the default no-op recorder in place.
+func WithRecorder(recorder Recorder) Option {
+	return func(opts *managerOptions) {
+		if recorder != nil {
+			opts.recorder = recorder
+		}
+	}
 }
 
 // NewManager binds a manager to one checkpoint name in checkpointDir.
-func NewManager(logger logr.Logger, checkpointDir, checkpointName string) (Manager, error) {
+// Without options the manager reports no persistence metrics.
+func NewManager(logger logr.Logger, checkpointDir, checkpointName string, opts ...Option) (Manager, error) {
 	if err := validateName(checkpointName); err != nil {
 		return nil, fmt.Errorf("invalid checkpoint name; use 1-%d alphanumeric, dash, underscore or dot characters, starting and ending with an alphanumeric character: %w", nameMaxLength, err)
+	}
+
+	options := managerOptions{
+		recorder: NoopRecorder(),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&options)
+		}
 	}
 
 	bootIDPath := filepath.Join(cpuinfo.ProcfsRoot(), "sys", "kernel", "random", "boot_id")
@@ -110,10 +181,11 @@ func NewManager(logger logr.Logger, checkpointDir, checkpointName string) (Manag
 	}
 
 	return &impl{
-		bootID: bootID,
-		path:   filepath.Join(checkpointDir, checkpointName),
-		name:   checkpointName,
-		store:  store,
+		bootID:   bootID,
+		path:     filepath.Join(checkpointDir, checkpointName),
+		name:     checkpointName,
+		store:    store,
+		recorder: options.recorder,
 	}, nil
 }
 
@@ -121,16 +193,27 @@ func (manager *impl) GetBootID() string {
 	return manager.bootID
 }
 
+func (manager *impl) Recorder() Recorder {
+	return manager.recorder
+}
+
 // Save replaces the persisted checkpoint.
 func (manager *impl) Save(checkpoint Checkpoint) error {
 	manager.mutex.Lock()
 	defer manager.mutex.Unlock()
 
+	// The write metric intentionally ignores lock wait time. The serialization
+	// is timed separately so a slow write can be told apart from a slow encoder.
+	start := time.Now()
 	blob, err := checkpoint.MarshalCheckpoint()
+	manager.recorder.RecordCheckpointSerialize(err, time.Since(start))
 	if err != nil {
+		manager.recorder.RecordCheckpointWrite(err, time.Since(start))
 		return err
 	}
-	return manager.store.Write(manager.name, append([]byte(Magic), blob...))
+	err = manager.store.Write(manager.name, append([]byte(Magic), blob...))
+	manager.recorder.RecordCheckpointWrite(err, time.Since(start))
+	return err
 }
 
 // Load loads the persisted checkpoint.
