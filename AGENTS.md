@@ -27,7 +27,7 @@ This file gives rules to AI coding agents and AI review tools. The details are i
 - **Generated files are read-only.** Do not edit `deployment/helm/dra-driver-cpu/README.md` or `deployment/helm/dra-driver-cpu/values.schema.json` manually. To update them, run `make helm-docs` and `make helm-schema`.
 - **Boilerplate required.** Put the standard Kubernetes Apache-2.0 license header in each `.go` file.
 - **More generated content:** to change the chart README, edit `README.md.gotmpl` and the `values.yaml` annotations. `driverconfig.schema.json` is generated and is not in git. CI checks for drift with `make helm-docs-check` and `make helm-schema-check`.
-- **Docs have one copy:** write documentation in [docs/](docs/) only. The Hugo site in [site/](site/) includes these files.
+- **Docs have one copy:** keep user and developer documentation in [docs/](docs/). The Hugo site in [site/](site/) includes these files. Design proposals and their process live in [keps/](keps/README.md).
 - **Dependencies need a reason:** add a dependency only if it is necessary and actively maintained. Do not add a CLI framework. Do not import `k8s.io/kubernetes`.
 - **Minimal privileges:** do not give the driver new capabilities or host access. The driver must not read the kubelet configuration.
 - **Borrowed upstream code stays verbatim.** [pkg/cpumanager/](pkg/cpumanager/) and [pkg/device/qualifiedname.go](pkg/device/qualifiedname.go) are copies of upstream code. The file headers give the upstream version. Do not refactor this code. To change it, copy it again from upstream.
